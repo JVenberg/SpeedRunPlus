@@ -9,11 +9,12 @@ import org.bukkit.entity.Mob;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 
+import java.util.Arrays;
 import java.util.Objects;
 import java.util.stream.Stream;
 
 /**
- * Stops a paused run's worlds: mob AI, mob spawning, time, weather, fire and random ticks.
+ * Stops a paused or counting-down run's worlds: mob AI, mob spawning, time, weather, fire and random ticks.
  *
  * <p>Mobs it stops are tagged, so they wake up on resume even after a restart or a chunk reload.</p>
  */
@@ -45,7 +46,10 @@ public final class WorldFreezer {
         world.setGameRule(GameRule.DO_WEATHER_CYCLE, !frozen);
         world.setGameRule(GameRule.DO_FIRE_TICK, !frozen);
         world.setGameRule(GameRule.RANDOM_TICK_SPEED, frozen ? 0 : DEFAULT_RANDOM_TICK_SPEED);
-        world.getLivingEntities().forEach(entity -> setFrozen(entity, frozen));
+        // getLivingEntities skips mobs in chunks that are not fully loaded yet
+        Arrays.stream(world.getLoadedChunks())
+                .flatMap(chunk -> Arrays.stream(chunk.getEntities()))
+                .forEach(entity -> setFrozen(entity, frozen));
     }
 
     /**

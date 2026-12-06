@@ -857,9 +857,10 @@ public class GameManager {
      */
     public void handleChunkLoad(Chunk chunk) {
         if (worldManager.getWorldOwnerUUID(chunk.getWorld()).isEmpty()) return;
-        boolean frozen = isFrozenRunWorld(chunk.getWorld());
         Bukkit.getScheduler().runTask(plugin, () -> {
-            if (chunk.isLoaded()) Arrays.stream(chunk.getEntities()).forEach(entity -> WorldFreezer.setFrozen(entity, frozen));
+            if (!chunk.isLoaded()) return;
+            boolean frozen = isFrozenRunWorld(chunk.getWorld());
+            Arrays.stream(chunk.getEntities()).forEach(entity -> WorldFreezer.setFrozen(entity, frozen));
         });
     }
 

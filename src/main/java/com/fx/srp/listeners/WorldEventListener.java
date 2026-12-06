@@ -1,5 +1,6 @@
 package com.fx.srp.listeners;
 
+import com.destroystokyo.paper.event.entity.EntityAddToWorldEvent;
 import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent;
 import com.fx.srp.config.ConfigHandler;
 import com.fx.srp.managers.GameManager;
@@ -12,7 +13,9 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.entity.Creeper;
 import org.bukkit.entity.EnderSignal;
+import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -20,6 +23,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason;
 import org.bukkit.event.entity.EntitySpawnEvent;
+import org.bukkit.event.entity.ExplosionPrimeEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.world.ChunkLoadEvent;
 
@@ -224,5 +228,29 @@ public class WorldEventListener implements Listener {
             return;
         }
         WorldFreezer.setFrozen(event.getEntity(), true);
+    }
+
+    /**
+     * Freezes any mob that enters a frozen run's world, such as one in a chunk that just finished loading.
+     *
+     * @param event the entity add event
+     */
+    @EventHandler
+    public void onEntityAddToWorld(EntityAddToWorldEvent event) {
+        if (event.getEntity() instanceof Mob && gameManager.isFrozenRunWorld(event.getEntity().getWorld())) {
+            WorldFreezer.setFrozen(event.getEntity(), true);
+        }
+    }
+
+    /**
+     * Stops a creeper that was already swelling from exploding while its run is frozen.
+     *
+     * @param event the explosion prime event
+     */
+    @EventHandler(ignoreCancelled = true)
+    public void onExplosionPrime(ExplosionPrimeEvent event) {
+        if (event.getEntity() instanceof Creeper && gameManager.isFrozenRunWorld(event.getEntity().getWorld())) {
+            event.setCancelled(true);
+        }
     }
 }

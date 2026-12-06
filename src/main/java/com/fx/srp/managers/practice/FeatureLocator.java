@@ -50,6 +50,7 @@ public class FeatureLocator {
     private static final int MAX_ATTEMPTS = 12;
     private static final int CHOOSY_ATTEMPTS = 24;
     private static final int LANDING_COLUMNS = 24;
+    private static final int SIGHT_COLUMNS = 64;
     private static final long TIMEOUT_MS = 40_000;
     private static final BlockFace[] SIDES = {BlockFace.NORTH, BlockFace.SOUTH, BlockFace.EAST, BlockFace.WEST};
     // How far around a landing spot the safety checks read blocks
@@ -290,7 +291,8 @@ public class FeatureLocator {
         if (aim.center == null) aim.center = aim.target;
         if (aim.facing == null) aim.facing = aim.target;
 
-        List<int[]> columns = landingColumns(aim.center, aim.minDistance, aim.maxDistance);
+        int count = aim.sight.isEmpty() ? LANDING_COLUMNS : SIGHT_COLUMNS;
+        List<int[]> columns = landingColumns(aim.center, aim.minDistance, aim.maxDistance, count);
         Set<Long> landingChunks = new HashSet<>();
         columns.forEach(column -> {
             for (int dx = -SCAN; dx <= SCAN; dx += 2 * SCAN) {
@@ -312,9 +314,10 @@ public class FeatureLocator {
         if (landing == null) landing = fallback(world, columns, job.feature.isNether(), aim.targetY);
         face(landing, aim.facing);
         visited(job.world).add(chunkKey(structure));
-        plugin.getLogger().info(String.format("[SRP] Practice locate %s: found %s, target %s, landing %s (%s), attempts %d%s",
+        String view = aim.sight.isEmpty() ? "" : sees(world, landing, aim.sight) ? ", portal in view" : ", portal not in view";
+        plugin.getLogger().info(String.format("[SRP] Practice locate %s: found %s, target %s, landing %s (%s), attempts %d%s%s",
                 job.feature.getId(), coords(structure), coords(aim.target), coords(landing), world.getName(), job.attempts,
-                again ? ", visited before" : ""));
+                view, again ? ", visited before" : ""));
         job.callback.accept(new Result(landing, aim.target, aim.type, again), null);
     }
 
@@ -332,9 +335,9 @@ public class FeatureLocator {
         });
     }
 
-    private List<int[]> landingColumns(Location center, int minDistance, int maxDistance) {
+    private List<int[]> landingColumns(Location center, int minDistance, int maxDistance, int count) {
         List<int[]> columns = new ArrayList<>();
-        for (int i = 0; i < LANDING_COLUMNS; i++) {
+        for (int i = 0; i < count; i++) {
             double angle = random.nextDouble() * Math.PI * 2;
             double distance = minDistance + random.nextDouble() * (maxDistance - minDistance);
             Location column = new Location(center.getWorld(), center.getX() + Math.cos(angle) * distance, 64,

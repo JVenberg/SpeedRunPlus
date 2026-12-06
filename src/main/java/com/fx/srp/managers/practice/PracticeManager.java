@@ -867,7 +867,7 @@ public class PracticeManager {
     }
 
     private boolean canEnter(Player player) {
-        return player.isOnline() && !gameManager.isInRun(player) && isInLobby(player);
+        return player.isOnline() && !player.isDead() && !gameManager.isInRun(player) && isInLobby(player);
     }
 
     private boolean refuses(Player player) {
@@ -1013,10 +1013,21 @@ public class PracticeManager {
     // No-kit keeps the inventory, but the nether still gets a gold helmet
     private String equip(Player player, Start start) {
         if (!start.noKit) start.feature.getKit().give(player);
-        boolean helmet = player.getWorld().getEnvironment() == World.Environment.NETHER && isInGrounds(player)
-                && PracticeKit.goldHelmet(player);
+        boolean nether = player.getWorld().getEnvironment() == World.Environment.NETHER && isInGrounds(player);
+        PracticeKit.Helmet helmet = nether ? PracticeKit.goldHelmet(player) : PracticeKit.Helmet.ALREADY_GOLD;
         if (!start.noKit) return ChatColor.GRAY + "Kit for " + start.feature.getKit().getDescription() + ".";
-        return ChatColor.GRAY + "Kept your inventory" + (helmet ? ", with a gold helmet on." : ".");
+        switch (helmet) {
+            case PUT_ON:
+                return ChatColor.GRAY + "Kept your inventory, with a gold helmet on.";
+            case OLD_IN_ENDER_CHEST:
+                return ChatColor.GRAY + "Kept your inventory, with a gold helmet on. Your old helmet is in your"
+                        + " ender chest.";
+            case NO_ROOM:
+                return ChatColor.GRAY + "Kept your inventory. " + ChatColor.YELLOW
+                        + "It's full, so put on some gold yourself before the piglins see you.";
+            default:
+                return ChatColor.GRAY + "Kept your inventory.";
+        }
     }
 
     private static void morning(PracticeGrounds set) {

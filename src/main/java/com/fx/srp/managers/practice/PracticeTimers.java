@@ -98,7 +98,9 @@ public class PracticeTimers {
             if (from.getWorld() != to.getWorld()) return;
             double dx = to.getX() - from.getX();
             double dz = to.getZ() - from.getZ();
-            if (dx * dx + dz * dz > 0.01 || Math.abs(to.getY() - from.getY()) > 0.6) timer.startedAt = System.currentTimeMillis();
+            // Sinking after a landing in water isn't the player moving
+            boolean movedVertically = !to.getBlock().isLiquid() && Math.abs(to.getY() - from.getY()) > 0.6;
+            if (dx * dx + dz * dz > 0.01 || movedVertically) timer.startedAt = System.currentTimeMillis();
             return;
         }
         if (timer.goal == PracticeGoal.BASTION && timer.target != null && to.getWorld() == timer.target.getWorld()

@@ -47,6 +47,7 @@ public class FeatureLocator {
     // How far around a landing spot the safety checks read blocks
     private static final int SCAN = 3;
     private static final int MAX_STEP_DOWN = 3;
+    private static final int VIEW = 16;
 
     /** Where to land, what is there, and which way to look. */
     @Getter
@@ -182,6 +183,10 @@ public class FeatureLocator {
             for (int dx = -SCAN; dx <= SCAN; dx += 2 * SCAN) {
                 for (int dz = -SCAN; dz <= SCAN; dz += 2 * SCAN) all.add(chunkKey((column[0] + dx) >> 4, (column[1] + dz) >> 4));
             }
+            for (int step = 1; step <= VIEW; step++) {
+                int[] ahead = towards(column[0], column[1], structure, step);
+                all.add(chunkKey(ahead[0] >> 4, ahead[1] >> 4));
+            }
         });
 
         CompletableFuture<?>[] loads = all.stream()
@@ -221,7 +226,7 @@ public class FeatureLocator {
         Location target = structure.clone();
         target.setY(job.feature.isNether() ? targetY : world.getHighestBlockYAt(structure.getBlockX(), structure.getBlockZ()));
 
-        Location landing = job.feature.isNether() ? netherLanding(world, columns, targetY) : overworldLanding(world, columns);
+        Location landing = job.feature.isNether() ? netherLanding(world, columns, targetY, target) : overworldLanding(world, columns);
         if (landing == null) landing = fallback(world, columns, job.feature, targetY);
         face(landing, target);
         visited(world).add(chunkKey(structure));
@@ -295,17 +300,18 @@ public class FeatureLocator {
         return water;
     }
 
-    private static Location netherLanding(World world, List<int[]> columns, int targetY) {
+    private static Location netherLanding(World world, List<int[]> columns, int targetY, Location target) {
         Location best = null;
         int bestScore = Integer.MAX_VALUE;
         int top = Math.min(118, targetY + 24);
         int bottom = Math.max(8, targetY - 24);
         for (int[] column : columns) {
             for (int y = top; y >= bottom; y--) {
-                int score = Math.abs(y - targetY);
-                if (score >= bestScore) continue;
+                if (Math.abs(y - targetY) >= bestScore) continue;
                 Block feet = world.getBlockAt(column[0], y, column[1]);
-                if (isNetherStand(feet)) {
+                if (!isNetherStand(feet)) continue;
+                int score = Math.abs(y - targetY) + 2 * (VIEW - view(feet, target));
+                if (score < bestScore) {
                     best = center(feet);
                     bestScore = score;
                 }
@@ -327,6 +333,23 @@ public class FeatureLocator {
             if (next.isPassable() && !hasFloor(next)) return false;
         }
         return !nearBastion(feet);
+    }
+
+    // Open ground facing the target beats a pocket in the netherrack
+    private static int view(Block feet, Location target) {
+        for (int step = 1; step <= VIEW; step++) {
+            int[] ahead = towards(feet.getX(), feet.getZ(), target, step);
+            Block eye = feet.getWorld().getBlockAt(ahead[0], feet.getY() + 1, ahead[1]);
+            if (!eye.isPassable() && !eye.getRelative(BlockFace.UP).isPassable()) return step - 1;
+        }
+        return VIEW;
+    }
+
+    private static int[] towards(int x, int z, Location target, int step) {
+        double dx = target.getX() - (x + 0.5);
+        double dz = target.getZ() - (z + 0.5);
+        double length = Math.max(1, Math.sqrt(dx * dx + dz * dz));
+        return new int[]{(int) Math.floor(x + 0.5 + dx / length * step), (int) Math.floor(z + 0.5 + dz / length * step)};
     }
 
     // One step off the spot must not be a fall that hurts

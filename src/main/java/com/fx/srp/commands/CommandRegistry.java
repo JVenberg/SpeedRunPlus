@@ -202,7 +202,7 @@ public class CommandRegistry {
         register.accept(root.literal(PracticeManager.SOLO), (player, ctx) -> practice.enter(player, true));
         register.accept(root.literal("leave"), (player, ctx) -> practice.leave(player));
         register.accept(root.literal("tp")
-                        .argument(suggesting("feature", PracticeManager::featureSuggestions, false))
+                        .argument(suggesting("feature", PracticeManager::firstWordSuggestions, false))
                         .argument(tpOption(TP_OPTIONS.get(0)))
                         .argument(tpOption(TP_OPTIONS.get(1)))
                         .argument(tpOption(TP_OPTIONS.get(2))),

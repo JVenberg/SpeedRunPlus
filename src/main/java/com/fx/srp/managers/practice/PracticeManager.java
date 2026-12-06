@@ -862,13 +862,22 @@ public class PracticeManager {
     }
 
     private Optional<Choice> parse(Player player, String first, List<String> options) {
-        Optional<PracticeFeature> feature = PracticeFeature.byId(first);
+        List<String> words = new ArrayList<>();
+        words.add(first);
+        words.addAll(options);
+        Optional<String> place = words.stream().filter(word -> !isFlag(word)).findFirst();
+        if (place.isEmpty()) {
+            player.sendMessage(ChatColor.RED + "Where to? Try " + String.join(", ", featureSuggestions()) + ".");
+            return Optional.empty();
+        }
+        Optional<PracticeFeature> feature = PracticeFeature.byId(place.get());
         if (feature.isEmpty()) {
-            player.sendMessage(ChatColor.RED + "Unknown place: " + first + ". Try " + String.join(", ", featureSuggestions()) + ".");
+            player.sendMessage(ChatColor.RED + "Unknown place: " + place.get() + ". Try " + String.join(", ", featureSuggestions()) + ".");
             return Optional.empty();
         }
         Choice choice = new Choice(feature.get());
-        for (String option : options) {
+        words.remove(place.get());
+        for (String option : words) {
             String word = option.toLowerCase(Locale.ROOT);
             Optional<BastionType> type = BastionType.byId(word);
             if (word.equals(NO_KIT) || word.equals("nokit")) {
@@ -886,7 +895,7 @@ public class PracticeManager {
                 return Optional.empty();
             } else {
                 player.sendMessage(ChatColor.RED + "Unknown option: " + option + ". Add "
-                        + String.join(", ", optionSuggestions(first, List.of())) + ".");
+                        + String.join(", ", optionSuggestions(place.get(), List.of())) + ".");
                 return Optional.empty();
             }
         }
@@ -1003,17 +1012,35 @@ public class PracticeManager {
                 .collect(Collectors.toList());
     }
 
-    /** The words that can follow a feature, minus those already given. */
-    public static List<String> optionSuggestions(String feature, List<String> given) {
-        Set<String> used = given.stream().map(word -> word.toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
+    /** The words that can come next after {@code /srp practice tp <first>}, minus those already given. */
+    public static List<String> optionSuggestions(String first, List<String> given) {
+        List<String> words = new ArrayList<>();
+        words.add(first);
+        words.addAll(given);
+        Set<String> used = words.stream().map(word -> word.toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
+        String feature = words.stream().filter(word -> !isFlag(word)).findFirst().orElse(null);
         List<String> options = new ArrayList<>();
         boolean variant = used.stream().anyMatch(word -> BastionType.byId(word).isPresent()
                 || word.equals("hunt") || word.equals("blind") || word.equals("nether"));
+        if (feature == null) options.addAll(featureSuggestions());
         if ("bastion".equalsIgnoreCase(feature) && !variant) options.addAll(bastionSuggestions());
         if ("stronghold".equalsIgnoreCase(feature) && !variant) options.addAll(List.of("hunt", "blind"));
         if (!used.contains(NO_KIT)) options.add(NO_KIT);
         if (!used.contains(SOLO)) options.add(SOLO);
         return options;
+    }
+
+    /** What the first word after {@code /srp practice tp} can be: a place or a flag. */
+    public static List<String> firstWordSuggestions() {
+        List<String> words = new ArrayList<>(featureSuggestions());
+        words.add(NO_KIT);
+        words.add(SOLO);
+        return words;
+    }
+
+    private static boolean isFlag(String word) {
+        String lower = word.toLowerCase(Locale.ROOT);
+        return lower.equals(NO_KIT) || lower.equals("nokit") || lower.equals(SOLO);
     }
 
     public static List<String> bastionSuggestions() {

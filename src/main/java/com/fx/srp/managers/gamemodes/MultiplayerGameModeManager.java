@@ -10,8 +10,10 @@ import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -242,5 +244,40 @@ public abstract class MultiplayerGameModeManager<T extends Speedrun>
 
     protected boolean allowsMultipleRequests() {
         return false;
+    }
+
+    /**
+     * The request waiting for a player to accept or decline, if any.
+     *
+     * @param target the player who was requested
+     * @return the pending request
+     */
+    public Optional<PendingRequest> incomingRequest(UUID target) {
+        return Optional.ofNullable(pendingRequests.get(target));
+    }
+
+    /**
+     * The requests a player has sent that are still waiting for an answer.
+     *
+     * @param sender the player who sent them
+     * @return the pending requests, by the player they were sent to
+     */
+    public Map<UUID, PendingRequest> outgoingRequests(UUID sender) {
+        Map<UUID, PendingRequest> sent = new LinkedHashMap<>();
+        pendingRequests.forEach((target, request) -> {
+            if (request.isByPlayer(sender)) sent.put(target, request);
+        });
+        return sent;
+    }
+
+    /**
+     * Seconds until a request expires.
+     *
+     * @param request the pending request
+     * @return the seconds left, never negative
+     */
+    public long secondsLeft(PendingRequest request) {
+        long left = request.getTimestamp() + configHandler.getMaxRequestTime() - System.currentTimeMillis();
+        return Math.max(0L, (left + 999L) / 1000L);
     }
 }

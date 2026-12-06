@@ -1,0 +1,375 @@
+package com.fx.srp.menu;
+
+import com.fx.srp.commands.Action;
+import com.fx.srp.commands.GameMode;
+import com.fx.srp.config.ConfigHandler;
+import com.fx.srp.managers.GameManager;
+import com.fx.srp.managers.gamemodes.CoopManager;
+import com.fx.srp.managers.gamemodes.MultiplayerGameModeManager;
+import com.fx.srp.model.requests.PendingRequest;
+import com.fx.srp.model.run.CoopSpeedrun;
+import com.fx.srp.model.run.Speedrun;
+import com.fx.srp.model.seed.SeedCategory.SeedType;
+import com.fx.srp.util.time.TimeFormatter;
+import com.fx.srp.util.ui.Bearing;
+import com.fx.srp.util.ui.SidebarView;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import org.bukkit.Bukkit;
+import org.bukkit.OfflinePlayer;
+import org.bukkit.entity.Player;
+
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.EnumSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+/**
+ * What the SpeedRunPlus client menu should offer a player right now, as JSON.
+ *
+ * <p>The client only shows buttons for the {@code actions} listed here and runs the same chat commands players
+ * type, so the command handlers stay the single source of truth. The fields are described in the client mod's
+ * README.</p>
+ */
+public class MenuSnapshot {
+
+    static final int VERSION = 1;
+
+    private static final int MAX_INVITE_ENTRIES = 12;
+
+    private static final List<SeedType> SEED_TYPES = List.of(SeedType.VILLAGE, SeedType.TEMPLE, SeedType.SHIPWRECK,
+            SeedType.RUINED_PORTAL, SeedType.MAPLESS, SeedType.RANDOM, SeedType.UNFILTERED);
+
+    private static final Map<SeedType, String> SEED_HINTS = Map.of(
+            SeedType.VILLAGE, "A village near spawn",
+            SeedType.TEMPLE, "A desert temple near spawn",
+            SeedType.SHIPWRECK, "A shipwreck near spawn",
+            SeedType.RUINED_PORTAL, "A ruined portal near spawn",
+            SeedType.MAPLESS, "Buried treasure you can find without a map",
+            SeedType.RANDOM, "Any of the five filtered types",
+            SeedType.UNFILTERED, "A plain random seed"
+    );
+
+    private final GameManager gameManager;
+    private final ConfigHandler config = ConfigHandler.getInstance();
+
+    public MenuSnapshot(GameManager gameManager) {
+        this.gameManager = gameManager;
+    }
+
+    /**
+     * Builds the snapshot for one player.
+     *
+     * @param player the player whose menu this is
+     * @return the snapshot
+     */
+    public JsonObject build(Player player) {
+        UUID uuid = player.getUniqueId();
+        Optional<Speedrun> active = gameManager.getActiveRun(player);
+        Optional<Speedrun> stopped = active.isPresent() ? Optional.empty() : gameManager.getStoppedRun(uuid);
+        String where = active.map(MenuSnapshot::where).orElse(stopped.isPresent() ? "stopped" : "lobby");
+        boolean lobby = "lobby".equals(where);
+
+        Set<String> actions = new LinkedHashSet<>();
+        Map<String, String> blocked = new LinkedHashMap<>();
+        if (active.isPresent()) runActions(active.get(), actions);
+        else stopped.ifPresentOrElse(run -> stoppedActions(run, actions), () -> lobbyActions(player, actions, blocked));
+
+        JsonObject json = new JsonObject();
+        json.addProperty("v", VERSION);
+        json.addProperty("where", where);
+        json.add("modes", strings(allowedModes(player).stream().map(MenuSnapshot::id)));
+        json.add("actions", strings(actions.stream()));
+        if (!blocked.isEmpty()) {
+            JsonObject reasons = new JsonObject();
+            blocked.forEach(reasons::addProperty);
+            json.add("blocked", reasons);
+        }
+        active.or(() -> stopped).ifPresent(run -> json.add("run", run(run, where)));
+        coop().partyOf(player).ifPresent(party -> json.add("party", party(party, uuid)));
+        if (lobby) {
+            json.add("incoming", incoming(player));
+            json.add("outgoing", outgoing(uuid));
+            json.add("invite", invites(player, actions));
+            json.add("seeds", seeds());
+        }
+        if (actions.contains("view")) {
+            json.add("views", views());
+            json.addProperty("view", gameManager.getSidebarView(player).name().toLowerCase(Locale.ROOT));
+        }
+        return json;
+    }
+
+    /* ==========================================================
+     *                       WHERE AND WHAT
+     * ========================================================== */
+    private static String where(Speedrun run) {
+        switch (run.getState()) {
+            case COUNTDOWN:
+                return "countdown";
+            case RUNNING:
+                return "running";
+            case PAUSED:
+                return run.getResumeTask() != null ? "resuming" : "paused";
+            case FINISHED:
+            case CLEANING:
+                return "finished";
+            default:
+                return "creating";
+        }
+    }
+
+    private static void runActions(Speedrun run, Set<String> actions) {
+        if (!run.isInProgress()) return;
+        GameMode mode = run.getGameMode();
+        boolean paused = run.getState() == Speedrun.State.PAUSED;
+        boolean resuming = run.getResumeTask() != null;
+        offer(actions, mode, Action.PAUSE, !paused || resuming);
+        offer(actions, mode, Action.RESUME, paused && !resuming);
+        offer(actions, mode, Action.STOP, mode != GameMode.BATTLE);
+        offer(actions, mode, Action.SURRENDER, true);
+        offer(actions, mode, Action.RESET, mode == GameMode.BATTLE || !paused);
+        offer(actions, mode, Action.HERE, true);
+        offer(actions, mode, Action.WP, true);
+        offer(actions, mode, Action.VIEW, true);
+        offer(actions, mode, Action.PB, true);
+        offer(actions, mode, Action.LEAVE, true);
+    }
+
+    private static void offer(Set<String> actions, GameMode mode, Action action, boolean applies) {
+        if (applies && mode.isAllowedDuringRun(action)) actions.add(action.name().toLowerCase(Locale.ROOT));
+    }
+
+    private static void stoppedActions(Speedrun run, Set<String> actions) {
+        actions.add("resume");
+        actions.add("surrender");
+        if (run.getGameMode().getActions().contains(Action.PB)) actions.add("pb");
+    }
+
+    private void lobbyActions(Player player, Set<String> actions, Map<String, String> blocked) {
+        Set<GameMode> modes = allowedModes(player);
+        if (modes.contains(GameMode.SOLO)) {
+            actions.add("start.solo");
+            actions.add("pb.solo");
+        }
+        if (modes.contains(GameMode.COOP)) {
+            Optional<List<UUID>> party = coop().partyOf(player);
+            boolean leads = party.map(members -> members.get(0).equals(player.getUniqueId())).orElse(true);
+            if (leads) actions.add("request.coop");
+            party.ifPresent(members -> {
+                actions.add("leave");
+                actions.add("here");
+                actions.add("pb.coop");
+                String reason = coopStartBlocker(members, leads);
+                if (reason == null) actions.add("start.coop");
+                else blocked.put("start.coop", reason);
+            });
+        }
+        if (modes.contains(GameMode.BATTLE)) actions.add("request.battle");
+    }
+
+    private String coopStartBlocker(List<UUID> party, boolean leads) {
+        if (!leads) return "Only " + name(party.get(0)) + " can start the run";
+        Optional<UUID> holder = party.stream().filter(member -> gameManager.getStoppedRun(member).isPresent()).findFirst();
+        if (holder.isPresent()) return name(holder.get()) + " has a stopped run to resume or surrender first";
+        boolean anyoneFree = party.stream().skip(1).map(Bukkit::getPlayer)
+                .anyMatch(member -> member != null && !gameManager.isInRun(member));
+        return anyoneFree ? null : "Nobody in your party is free to start";
+    }
+
+    private static Set<GameMode> allowedModes(Player player) {
+        Set<GameMode> modes = EnumSet.noneOf(GameMode.class);
+        if (!player.hasPermission("srp.use")) return modes;
+        Arrays.stream(GameMode.values()).filter(mode -> player.hasPermission("srp." + id(mode))).forEach(modes::add);
+        return modes;
+    }
+
+    /* ==========================================================
+     *                       RUN AND PARTY
+     * ========================================================== */
+    private JsonObject run(Speedrun run, String where) {
+        JsonObject json = new JsonObject();
+        json.addProperty("mode", id(run.getGameMode()));
+        if (run instanceof CoopSpeedrun) json.addProperty("leader", ((CoopSpeedrun) run).getLeader().getName());
+        JsonArray members = new JsonArray();
+        run.getSpeedrunners().forEach(runner -> members.add(member(runner.getName(), runner.getUuid())));
+        json.add("members", members);
+        if (run.getSeedType() != null) json.addProperty("seedType", seedName(run.getSeedType()));
+        if (Set.of("paused", "resuming", "stopped").contains(where)) {
+            json.addProperty("time", new TimeFormatter(run.getStopWatch()).withHours().format());
+        }
+        if (run.isInProgress() && !run.isStopped()) {
+            JsonArray waypoints = new JsonArray();
+            run.getWaypoints().forEach((name, location) -> {
+                JsonObject waypoint = new JsonObject();
+                waypoint.addProperty("name", name);
+                waypoint.addProperty("at", Bearing.coordinates(location));
+                waypoints.add(waypoint);
+            });
+            json.add("waypoints", waypoints);
+            json.addProperty("maxWaypoints", GameManager.MAX_WAYPOINTS);
+            json.addProperty("maxWaypointName", GameManager.MAX_WAYPOINT_NAME);
+        }
+        return json;
+    }
+
+    private JsonObject party(List<UUID> party, UUID viewer) {
+        JsonObject json = new JsonObject();
+        json.addProperty("leader", name(party.get(0)));
+        json.addProperty("youLead", party.get(0).equals(viewer));
+        JsonArray members = new JsonArray();
+        party.forEach(uuid -> members.add(member(name(uuid), uuid)));
+        json.add("members", members);
+        return json;
+    }
+
+    private static JsonObject member(String name, UUID uuid) {
+        JsonObject json = new JsonObject();
+        json.addProperty("name", name);
+        json.addProperty("online", Bukkit.getPlayer(uuid) != null);
+        return json;
+    }
+
+    /* ==========================================================
+     *                       REQUESTS
+     * ========================================================== */
+    private JsonArray incoming(Player player) {
+        JsonArray requests = new JsonArray();
+        multiplayerModes().forEach(mode -> manager(mode).incomingRequest(player.getUniqueId()).ifPresent(request -> {
+            JsonObject json = request(mode, "from", request.getPlayerUUID(), request);
+            if (mode == GameMode.COOP && coop().partyOf(player).isPresent()) {
+                json.addProperty("blocked", "Leave your party first");
+            }
+            requests.add(json);
+        }));
+        return requests;
+    }
+
+    private JsonArray outgoing(UUID sender) {
+        JsonArray requests = new JsonArray();
+        multiplayerModes().forEach(mode -> manager(mode).outgoingRequests(sender).forEach((target, request) ->
+                requests.add(request(mode, "to", target, request))));
+        return requests;
+    }
+
+    private JsonObject request(GameMode mode, String key, UUID other, PendingRequest request) {
+        JsonObject json = new JsonObject();
+        json.addProperty(key, name(other));
+        json.addProperty("mode", id(mode));
+        json.addProperty("secondsLeft", manager(mode).secondsLeft(request));
+        return json;
+    }
+
+    /** Online players the viewer could request, per mode they can request in, with why some are busy. */
+    private JsonObject invites(Player viewer, Set<String> actions) {
+        JsonObject json = new JsonObject();
+        List<UUID> party = coop().partyOf(viewer).orElse(List.of());
+        List<Player> others = Bukkit.getOnlinePlayers().stream()
+                .filter(other -> !other.equals(viewer))
+                .sorted(Comparator.comparing(Player::getName, String.CASE_INSENSITIVE_ORDER))
+                .collect(Collectors.toList());
+        multiplayerModes().filter(mode -> actions.contains("request." + id(mode))).forEach(mode -> {
+            JsonArray entries = new JsonArray();
+            others.stream()
+                    .filter(other -> mode != GameMode.COOP || !party.contains(other.getUniqueId()))
+                    .limit(MAX_INVITE_ENTRIES)
+                    .forEach(other -> {
+                        JsonObject entry = new JsonObject();
+                        entry.addProperty("name", other.getName());
+                        String busy = busyReason(viewer, other, mode);
+                        if (busy != null) entry.addProperty("busy", busy);
+                        entries.add(entry);
+                    });
+            json.add(id(mode), entries);
+        });
+        return json;
+    }
+
+    private String busyReason(Player viewer, Player other, GameMode mode) {
+        if (gameManager.isInRun(other)) return "In a run";
+        if (mode == GameMode.COOP && coop().partyOf(other).isPresent()) return "In another party";
+        Optional<PendingRequest> pending = manager(mode).incomingRequest(other.getUniqueId());
+        if (pending.isPresent()) {
+            return pending.get().isByPlayer(viewer.getUniqueId()) ? "Already invited" : "Has another request";
+        }
+        return null;
+    }
+
+    /* ==========================================================
+     *                       SEEDS AND VIEWS
+     * ========================================================== */
+    private JsonArray seeds() {
+        JsonArray seeds = new JsonArray();
+        seeds.add(seed("", "Default", config.isFilteredSeeds(), config.isFilteredSeeds()
+                ? "One of the filtered types, picked by the server's weights" : "A plain random seed"));
+        SEED_TYPES.forEach(type -> seeds.add(seed(type.name().toLowerCase(Locale.ROOT), seedName(type),
+                type == SeedType.RANDOM || type.op().isPresent(), SEED_HINTS.get(type))));
+        return seeds;
+    }
+
+    private static JsonObject seed(String id, String name, boolean op, String hint) {
+        JsonObject json = new JsonObject();
+        json.addProperty("id", id);
+        json.addProperty("name", name);
+        json.addProperty("op", op);
+        json.addProperty("hint", hint);
+        return json;
+    }
+
+    private static String seedName(SeedType type) {
+        String base = type.base().name().replace('_', ' ').toLowerCase(Locale.ROOT);
+        return Character.toUpperCase(base.charAt(0)) + base.substring(1) + (type.isOp() ? " OP" : "");
+    }
+
+    private static JsonArray views() {
+        JsonArray views = new JsonArray();
+        Arrays.stream(SidebarView.values()).forEach(view -> {
+            JsonObject json = new JsonObject();
+            json.addProperty("id", view.name().toLowerCase(Locale.ROOT));
+            json.addProperty("hint", view.description());
+            views.add(json);
+        });
+        return views;
+    }
+
+    /* ==========================================================
+     *                       HELPERS
+     * ========================================================== */
+    private static Stream<GameMode> multiplayerModes() {
+        return Stream.of(GameMode.COOP, GameMode.BATTLE);
+    }
+
+    private static MultiplayerGameModeManager<?> manager(GameMode mode) {
+        return mode.getManager().asMultiplayerManager().orElseThrow();
+    }
+
+    private static CoopManager coop() {
+        return (CoopManager) GameMode.COOP.getManager();
+    }
+
+    private static String id(GameMode mode) {
+        return mode.name().toLowerCase(Locale.ROOT);
+    }
+
+    private static String name(UUID uuid) {
+        Player online = Bukkit.getPlayer(uuid);
+        if (online != null) return online.getName();
+        OfflinePlayer offline = Bukkit.getOfflinePlayer(uuid);
+        return offline.getName() != null ? offline.getName() : "?";
+    }
+
+    private static JsonArray strings(Stream<String> values) {
+        JsonArray array = new JsonArray();
+        values.forEach(array::add);
+        return array;
+    }
+}

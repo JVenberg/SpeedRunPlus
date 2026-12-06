@@ -27,6 +27,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
 
@@ -72,6 +73,24 @@ public class SplitManager {
         save();
 
         trackers.put(run, new SplitTracker(key, readTimes(path + ".pb"), readTimes(path + ".best")));
+    }
+
+    public Optional<SplitTracker> trackerOf(Speedrun run) {
+        return Optional.ofNullable(trackers.get(run));
+    }
+
+    /**
+     * Resumes tracking a run restored from disk, without counting a new attempt.
+     *
+     * @param run     the restored run
+     * @param key     the group key the run was tracked under
+     * @param fill    puts back the splits already reached
+     */
+    public void restoreTracking(Speedrun run, String key, Consumer<SplitTracker> fill) {
+        String path = path(key);
+        SplitTracker tracker = new SplitTracker(key, readTimes(path + ".pb"), readTimes(path + ".best"));
+        fill.accept(tracker);
+        trackers.put(run, tracker);
     }
 
     public void stopTracking(Speedrun run) {
@@ -254,8 +273,8 @@ public class SplitManager {
 
     private static List<Player> playersOf(Speedrun run) {
         return run.getSpeedrunners().stream()
+                .filter(Speedrunner::isOnline)
                 .map(Speedrunner::getPlayer)
-                .filter(Player::isOnline)
                 .collect(Collectors.toList());
     }
 

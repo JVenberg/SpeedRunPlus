@@ -26,7 +26,10 @@ import java.util.concurrent.ConcurrentHashMap;
 @Getter
 public class Speedrunner {
 
-    private final Player player;
+    private final UUID uuid;
+    private final String name;
+    // Null or stale while the player is offline
+    private Player player;
 
     // Saved pre-speedrun state
     @Setter private ItemStack[] savedInventory;
@@ -53,8 +56,26 @@ public class Speedrunner {
      * @param stopWatch The stopwatch to track the player's run time.
      */
     public Speedrunner(Player player, StopWatch stopWatch) {
+        this.uuid = player.getUniqueId();
+        this.name = player.getName();
         this.player = player;
         this.stopWatch = stopWatch;
+    }
+
+    /** A runner restored from disk, whose player is offline until they rejoin. */
+    public Speedrunner(UUID uuid, String name, StopWatch stopWatch) {
+        this.uuid = uuid;
+        this.name = name;
+        this.stopWatch = stopWatch;
+    }
+
+    /**
+     * Points this runner at the player's new session after they rejoin. The freeze state they logged out with is
+     * unknown, so callers follow with {@link #unfreeze()} and freeze again if needed.
+     */
+    public void rebind(Player player) {
+        this.player = player;
+        this.playerFreeze = true;
     }
 
     /* ==========================================================
@@ -78,6 +99,7 @@ public class Speedrunner {
      * Freezes the player: disables movement.
      */
     public void freeze(){
+        if (!isOnline()) return;
         if (!isFrozen()){
             player.setWalkSpeed(0f);
             player.setFlySpeed(0f);
@@ -98,6 +120,7 @@ public class Speedrunner {
      * Unfreezes the player, restoring movement.
      */
     public void unfreeze(){
+        if (!isOnline()) return;
         if (isFrozen()){
             player.setWalkSpeed(0.2f);
             player.setFlySpeed(0.1f);
@@ -162,6 +185,10 @@ public class Speedrunner {
      */
     public void restoreState(){
         if (!isOnline()) return;
+        if (getSavedInventory() == null) {
+            PlayerStateStore.getInstance().restorePending(player);
+            return;
+        }
         clearState();
 
         // Get the player and their inventory
@@ -185,7 +212,7 @@ public class Speedrunner {
 
     /** Whether this player object is the current login, not a disconnected one. */
     public boolean isOnline(){
-        return Bukkit.getPlayer(player.getUniqueId()) == player;
+        return player != null && Bukkit.getPlayer(uuid) == player;
     }
 
     /* ==========================================================

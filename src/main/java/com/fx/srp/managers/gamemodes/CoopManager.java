@@ -105,6 +105,13 @@ public class CoopManager extends MultiplayerGameModeManager<CoopSpeedrun> {
 
     /** Leaves the player's party; a leader leaving disbands it. */
     public void leave(Player player) {
+        Optional<Speedrun> current = gameManager.getActiveRun(player).filter(CoopSpeedrun.class::isInstance);
+        if (current.isPresent()) {
+            handleLeave((CoopSpeedrun) current.get(), player);
+            player.teleport(Bukkit.getWorlds().get(0).getSpawnLocation());
+            player.sendMessage(YELLOW + "You left the run and your items are back.");
+            return;
+        }
         UUID uuid = player.getUniqueId();
         if (parties.containsKey(uuid)) {
             tellParty(uuid, GRAY + player.getName() + YELLOW + " disbanded the party.");
@@ -122,6 +129,15 @@ public class CoopManager extends MultiplayerGameModeManager<CoopSpeedrun> {
     }
 
     /** Drops a player who disconnected from any party. */
+    /** Brings back the party of a run restored from disk, so the group can start their next run together. */
+    public void restoreParty(UUID leader, Collection<UUID> members) {
+        if (isInParty(leader)) return;
+        Set<UUID> rest = new LinkedHashSet<>(members);
+        rest.remove(leader);
+        rest.removeIf(this::isInParty);
+        if (!rest.isEmpty()) parties.put(leader, rest);
+    }
+
     public void handleQuit(Player player) {
         UUID uuid = player.getUniqueId();
         if (parties.containsKey(uuid)) {
@@ -223,14 +239,16 @@ public class CoopManager extends MultiplayerGameModeManager<CoopSpeedrun> {
         gameManager.getSplitManager().withoutSplits(leaver, runner.get()::restoreState);
 
         if (!run.isInProgress() || !run.removeSpeedrunner(runner.get())) {
-            abort(run, null, leaver.getName() + " left the game!");
+            abort(run, null, leaver.getName() + " left the run!");
             return;
         }
         gameManager.removeFromRun(leaver);
+        gameManager.saveRuns();
 
-        List<Player> remaining = run.getPlayers();
-        remaining.forEach(player -> player.sendMessage(GRAY + leaver.getName() + YELLOW + " left the run. "
-                + remaining.size() + (remaining.size() == 1 ? " player is" : " players are") + " still going."));
+        int left = run.getSpeedrunners().size();
+        run.getPlayers().forEach(player -> player.sendMessage(GRAY + leaver.getName() + YELLOW + " left the run. "
+                + left + (left == 1 ? " player is" : " players are") + " still in it."));
+        if (run.getPlayers().isEmpty()) pause(run, leaver.getName() + " left the run.");
     }
 
     @Override
@@ -265,10 +283,12 @@ public class CoopManager extends MultiplayerGameModeManager<CoopSpeedrun> {
     /** One sidebar line per teammate: direction and distance, or their dimension, then optionally x and z. */
     @Override
     protected List<String> extraSidebarLines(CoopSpeedrun run, Player viewer, boolean withCoords) {
-        return run.getPlayers().stream()
-                .filter(mate -> !mate.equals(viewer) && mate.isOnline())
+        return run.getSpeedrunners().stream()
+                .filter(mate -> !mate.getUuid().equals(viewer.getUniqueId()))
                 .limit(MAX_TEAMMATE_LINES)
-                .map(mate -> locationLine(viewer, mate, withCoords))
+                .map(mate -> mate.isOnline()
+                        ? locationLine(viewer, mate.getPlayer(), withCoords)
+                        : ChatColor.DARK_AQUA + mate.getName() + GRAY + " offline")
                 .collect(Collectors.toList());
     }
 

@@ -23,7 +23,7 @@ public enum GameMode {
                     Action.PB, Action.HERE, Action.VIEW, Action.PAUSE, Action.RESUME, Action.WAYPOINT, Action.WP),
 
             // All commands allowed during a coop speedrun
-            EnumSet.of(Action.STOP, Action.PB, Action.HERE, Action.VIEW, Action.PAUSE, Action.RESUME, Action.WAYPOINT, Action.WP)
+            EnumSet.of(Action.LEAVE, Action.STOP, Action.PB, Action.HERE, Action.VIEW, Action.PAUSE, Action.RESUME, Action.WAYPOINT, Action.WP)
     ),
 
     // Multiplayer (1v1) speedrun

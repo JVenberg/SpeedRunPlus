@@ -19,6 +19,7 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.spigotmc.event.player.PlayerSpawnLocationEvent;
 
 /**
  * Listens for player-related events and delegates handling to {@link GameManager}.
@@ -70,6 +71,11 @@ public class PlayerEventListener implements Listener {
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         gameManager.handlePlayerJoin(event.getPlayer());
+    }
+
+    @EventHandler
+    public void onSpawnLocation(PlayerSpawnLocationEvent event) {
+        gameManager.handleSpawnLocation(event);
     }
 
     @EventHandler

@@ -20,6 +20,7 @@ import org.bukkit.util.Consumer;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -91,8 +92,9 @@ public class WorldManager {
      * Constructs the world manager and removes leftover SRP worlds from previous sessions.
      *
      * @param plugin The main plugin instance.
+     * @param keep   names of worlds that belong to saved runs and must survive the cleanup
      */
-    public WorldManager(SpeedRunPlus plugin, SeedManager seedManager) {
+    public WorldManager(SpeedRunPlus plugin, SeedManager seedManager, Set<String> keep) {
         this.mvWorldManager = plugin.getMvWorldManager();
         this.portalManager = plugin.getPortalManager();
         this.plugin = plugin;
@@ -101,7 +103,22 @@ public class WorldManager {
         this.seedManager = seedManager;
 
         // Cleanup leftover worlds
-        cleanupLeftoverSrpWorlds();
+        cleanupLeftoverSrpWorlds(keep);
+    }
+
+    /**
+     * Finds the worlds of a run saved before a restart, linking their portals again.
+     *
+     * @return the world set, or empty if any of the worlds is gone
+     */
+    public Optional<WorldSet> loadWorldSet(String overworldName, String netherName, String endName,
+                                           SeedCategory.SeedType seedType) {
+        MultiverseWorld overworld = mvWorldManager.getMVWorld(overworldName);
+        MultiverseWorld nether = mvWorldManager.getMVWorld(netherName);
+        MultiverseWorld end = mvWorldManager.getMVWorld(endName);
+        if (overworld == null || nether == null || end == null) return Optional.empty();
+        linkWorlds(overworldName, netherName, endName);
+        return Optional.of(new WorldSet(overworld, nether, end, seedType));
     }
 
     /**
@@ -305,13 +322,15 @@ public class WorldManager {
         mvWorldManager.deleteWorld(endName);
     }
 
-    private void cleanupLeftoverSrpWorlds() {
+    private void cleanupLeftoverSrpWorlds(Set<String> keep) {
         String owPrefix = configHandler.getOverworldPrefix();
         String netherPrefix = configHandler.getNetherPrefix();
         String endPrefix = configHandler.getEndPrefix();
 
         mvWorldManager.getMVWorlds().forEach(world -> {
             String name = world.getName();
+
+            if (keep.contains(name)) return;
 
             if (name.startsWith(owPrefix) ||
                     name.startsWith(netherPrefix) ||

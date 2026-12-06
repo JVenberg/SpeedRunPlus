@@ -53,6 +53,14 @@ public class SplitTracker {
         return gold;
     }
 
+    /** Puts back a split recorded before the run was saved, leaving best segments as they are. */
+    public void restore(Split split, long time, long segment, boolean gold) {
+        times.put(split, time);
+        segments.put(split, segment);
+        golds.put(split, gold);
+        order.add(split);
+    }
+
     public Long getTime(Split split) {
         return times.get(split);
     }

@@ -9,6 +9,7 @@ import com.fx.srp.commands.GameMode;
 import com.fx.srp.managers.util.AfkManager;
 import com.fx.srp.managers.util.LeaderboardManager;
 import com.fx.srp.managers.util.PlayerStateStore;
+import com.fx.srp.managers.util.RunStore;
 import com.fx.srp.managers.util.SeedManager;
 import com.fx.srp.managers.util.SplitManager;
 import com.fx.srp.managers.util.TriangulationManager;
@@ -21,6 +22,8 @@ import com.fx.srp.model.run.CoopSpeedrun;
 import com.fx.srp.model.seed.SeedCategory;
 import com.fx.srp.util.ui.Bearing;
 import com.fx.srp.util.ui.SidebarView;
+import com.fx.srp.util.time.ResumedStopWatch;
+import com.fx.srp.util.time.TimeFormatter;
 import lombok.Getter;
 import lombok.NonNull;
 import org.bukkit.Bukkit;
@@ -32,10 +35,13 @@ import org.bukkit.advancement.Advancement;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.EnderSignal;
 import org.bukkit.entity.Player;
+import org.spigotmc.event.player.PlayerSpawnLocationEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
@@ -45,6 +51,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.HashSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -76,9 +83,11 @@ public class GameManager {
     private final LeaderboardManager leaderboardManager;
     private final TriangulationManager triangulationManager;
     @Getter private final SplitManager splitManager;
+    private final RunStore runStore;
 
     private static final int MAX_WAYPOINTS = 6;
     private static final int MAX_WAYPOINT_NAME = 16;
+    private static final long SAVE_INTERVAL_TICKS = 20L * 30;
 
     private final Map<UUID, SidebarView> sidebarViews = new HashMap<>();
 
@@ -95,7 +104,11 @@ public class GameManager {
         this.seedManager = new SeedManager(plugin);
         this.triangulationManager = new TriangulationManager();
         this.splitManager = new SplitManager(plugin);
-        this.worldManager = new WorldManager(plugin, seedManager);
+        this.runStore = new RunStore(plugin);
+        List<RunStore.SavedRun> savedRuns = runStore.load();
+        Set<String> savedWorlds = new HashSet<>();
+        savedRuns.forEach(saved -> savedWorlds.addAll(saved.getWorlds()));
+        this.worldManager = new WorldManager(plugin, seedManager, savedWorlds);
 
         // Game mode managers
         this.soloManager = new SoloManager(plugin, this, worldManager);
@@ -106,6 +119,10 @@ public class GameManager {
         GameMode.SOLO.bindManager(soloManager);
         GameMode.BATTLE.bindManager(battleManager);
         GameMode.COOP.bindManager(coopManager);
+
+        savedRuns.forEach(this::restoreRun);
+        saveRuns();
+        Bukkit.getScheduler().runTaskTimer(plugin, this::saveRuns, SAVE_INTERVAL_TICKS, SAVE_INTERVAL_TICKS);
     }
 
     /* ==========================================================
@@ -156,7 +173,7 @@ public class GameManager {
      */
     public void registerRun(Speedrun run) {
         run.getSpeedrunners().forEach(player ->
-                runRegistry.addRun(player.getPlayer().getUniqueId(), run)
+                runRegistry.addRun(player.getUuid(), run)
         );
 
         // Start AFK monitoring once we have at least one active run
@@ -172,13 +189,65 @@ public class GameManager {
      */
     public void unregisterRun(Speedrun run) {
         run.getSpeedrunners().forEach(player ->
-                runRegistry.removeRun(player.getPlayer().getUniqueId())
+                runRegistry.removeRun(player.getUuid())
         );
 
         // Stop AFK monitoring when there are no active runs
         if (runRegistry.getAllRuns().isEmpty()) {
             afkManager.stopAfkChecker();
         }
+        saveRuns();
+    }
+
+    /* ==========================================================
+     *                    Saved Runs
+     * ========================================================== */
+    /** Whether a player who disconnects keeps their place, and the run survives restarts. */
+    public boolean holdsPlace(Speedrun run) {
+        return (run instanceof SoloSpeedrun || run instanceof CoopSpeedrun) && run.isInProgress();
+    }
+
+    /** Writes every run that survives restarts to disk. */
+    public void saveRuns() {
+        runStore.save(distinctRuns().stream().filter(this::holdsPlace).collect(Collectors.toList()), splitManager);
+    }
+
+    private Set<Speedrun> distinctRuns() {
+        Set<Speedrun> runs = Collections.newSetFromMap(new IdentityHashMap<>());
+        runs.addAll(runRegistry.getAllRuns());
+        return runs;
+    }
+
+    private void restoreRun(RunStore.SavedRun saved) {
+        List<String> names = saved.getWorlds();
+        Optional<WorldManager.WorldSet> worlds = worldManager.loadWorldSet(names.get(0), names.get(1), names.get(2),
+                saved.getSeedType());
+        String who = String.join(", ", saved.getMembers().values());
+        if (worlds.isEmpty()) {
+            Bukkit.getLogger().warning("[SRP] Could not restore the run of " + who + ": its worlds are gone");
+            return;
+        }
+
+        ResumedStopWatch stopWatch = new ResumedStopWatch(saved.getElapsed());
+        List<Speedrunner> runners = new ArrayList<>();
+        saved.getMembers().forEach((uuid, name) -> {
+            Speedrunner runner = new Speedrunner(uuid, name, stopWatch);
+            runner.setWorldSet(worlds.get());
+            runners.add(runner);
+        });
+        Speedrun run = saved.getMode() == GameMode.SOLO || runners.size() == 1
+                ? new SoloSpeedrun(GameMode.SOLO, runners.get(0), stopWatch, saved.getSeed())
+                : new CoopSpeedrun(GameMode.COOP, runners.get(0), runners.subList(1, runners.size()), stopWatch,
+                        saved.getSeed());
+        run.setSeedType(saved.getSeedType());
+        run.getWaypoints().putAll(saved.waypointLocations());
+        if (saved.getSplitGroup() != null) splitManager.restoreTracking(run, saved.getSplitGroup(), saved::fillSplits);
+        run.getGameMode().getManager().adoptRestored(run);
+        registerRun(run);
+        if (run instanceof CoopSpeedrun) coopManager.restoreParty(runners.get(0).getUuid(), saved.getMembers().keySet());
+
+        Bukkit.getLogger().info("[SRP] Restored the paused " + run.getGameMode().name().toLowerCase(Locale.ROOT)
+                + " run of " + who + " at " + new TimeFormatter(stopWatch).withHours().format());
     }
 
     /**
@@ -209,13 +278,17 @@ public class GameManager {
     }
 
     /**
-     * Returns everyone in a run to the lobby with their pre-run state, right away, because a stopping
-     * plugin cannot schedule the usual cleanup. Leftover worlds are removed on the next start.
+     * Saves solo and coop runs in progress so they wait, paused, for their players after the restart. Any other
+     * run ends right away, returning its players to the lobby with their pre-run state, because a stopping plugin
+     * cannot schedule the usual cleanup. Leftover worlds are removed on the next start.
      */
     public void shutdown() {
         Location lobby = Bukkit.getWorlds().get(0).getSpawnLocation();
-        Set<Speedrun> runs = Collections.newSetFromMap(new IdentityHashMap<>());
-        runs.addAll(runRegistry.getAllRuns());
+        Set<Speedrun> runs = distinctRuns();
+        List<Speedrun> held = runs.stream().filter(this::holdsPlace).collect(Collectors.toList());
+        held.forEach(run -> run.getGameMode().getManager().suspendForShutdown(run));
+        runStore.save(held, splitManager);
+        runs.removeAll(held);
 
         runs.forEach(run -> {
             run.setState(Speedrun.State.FINISHED);
@@ -227,7 +300,7 @@ public class GameManager {
                 runner.restoreState();
                 player.sendMessage(ChatColor.YELLOW + "The server is stopping, so your run ended and your items are back.");
             });
-            run.getSpeedrunners().forEach(runner -> runRegistry.removeRun(runner.getPlayer().getUniqueId()));
+            run.getSpeedrunners().forEach(runner -> runRegistry.removeRun(runner.getUuid()));
         });
     }
 
@@ -250,7 +323,7 @@ public class GameManager {
         run.getGameMode().getManager().abort(run, sender, reason);
 
         run.getSpeedrunners().forEach(runner ->
-                runRegistry.removeRun(runner.getPlayer().getUniqueId())
+                runRegistry.removeRun(runner.getUuid())
         );
     }
 
@@ -289,7 +362,7 @@ public class GameManager {
      */
     public Optional<Speedrunner> getSpeedrunner(Player player) {
         return getActiveRun(player).flatMap(run -> run.getSpeedrunners().stream()
-                .filter(runner -> runner.getPlayer().equals(player))
+                .filter(runner -> runner.getUuid().equals(player.getUniqueId()))
                 .findFirst());
     }
 
@@ -354,23 +427,47 @@ public class GameManager {
     }
 
     /**
-     * Handles player quit events by notifying the active run they left.
+     * Handles player quit events. A solo or coop run in progress keeps the player's place and pauses;
+     * other runs are told the player left.
      *
      * @param player the player who quit
      */
     public void handlePlayerQuit(Player player) {
-        getActiveRun(player).ifPresent(run -> run.onPlayerLeave(player));
+        Optional<Speedrun> run = getActiveRun(player);
+        if (run.isPresent() && holdsPlace(run.get())) {
+            run.get().getGameMode().getManager().holdPlace(run.get(), player);
+            saveRuns();
+            return;
+        }
+        run.ifPresent(r -> r.onPlayerLeave(player));
         coopManager.handleQuit(player);
     }
 
     /**
-     * Sends a player who logs in inside a speedrun world they no longer belong to back to the lobby,
-     * and gives back any pre-run state that a run left unrestored.
+     * Puts a player who logs back in into the run they left. Otherwise, sends a player who logs in inside
+     * a speedrun world they no longer belong to back to the lobby, and gives back any pre-run state that
+     * a run left unrestored.
      *
      * @param player the joining player
      */
+    /**
+     * Sends a player whose run ended while they were offline to the lobby spawn.
+     *
+     * @param event the spawn location event for a joining player
+     */
+    public void handleSpawnLocation(PlayerSpawnLocationEvent event) {
+        Player player = event.getPlayer();
+        if (getActiveRun(player).isPresent() || !PlayerStateStore.getInstance().hasPending(player.getUniqueId())) return;
+        event.setSpawnLocation(Bukkit.getWorlds().get(0).getSpawnLocation());
+    }
+
     public void handlePlayerJoin(Player player) {
-        if (isInRun(player)) return;
+        Optional<Speedrun> run = getActiveRun(player);
+        if (run.isPresent()) {
+            if (holdsPlace(run.get())) run.get().getGameMode().getManager().rejoin(run.get(), player);
+            else getSpeedrunner(player).ifPresent(runner -> runner.rebind(player));
+            return;
+        }
         if (worldManager.getWorldOwnerUUID(player.getWorld()).isPresent()) {
             player.teleport(Bukkit.getWorlds().get(0).getSpawnLocation());
         }
@@ -491,8 +588,7 @@ public class GameManager {
 
     private void announceWaypoint(Speedrun run, Player by, String what) {
         String message = ChatColor.GOLD + "[Waypoint] " + ChatColor.WHITE + by.getName() + " " + what;
-        run.getSpeedrunners().forEach(runner -> {
-            Player player = runner.getPlayer();
+        run.getOnlinePlayers().forEach(player -> {
             player.sendMessage(message);
             if (!player.equals(by)) player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 1f, 1.2f);
         });
@@ -553,9 +649,13 @@ public class GameManager {
                 () -> getAllPlayersInRuns().stream()
                         .filter(player -> getActiveRun(player).map(run -> run.getState() != Speedrun.State.PAUSED).orElse(true))
                         .collect(Collectors.toList()),
-                player -> getActiveRun(player).ifPresent(run ->
-                        abortRun(run, null, "AFK")
-                )
+                player -> getActiveRun(player).ifPresent(run -> {
+                    if (holdsPlace(run)) {
+                        run.getGameMode().getManager().pause(run, player.getName() + " has been idle, so the run is paused.");
+                    } else {
+                        abortRun(run, null, "AFK");
+                    }
+                })
         );
     }
 
@@ -651,7 +751,7 @@ public class GameManager {
             sender.sendMessage(yellow + "/srp coop accept" + white + " - Join the party that invited you");
             sender.sendMessage(yellow + "/srp coop decline" + white + " - Decline a party invite");
             sender.sendMessage(yellow + "/srp coop start [seed type]" + white + " - Start a run for your whole party (leader)");
-            sender.sendMessage(yellow + "/srp coop leave" + white + " - Leave your party, or disband it (leader)");
+            sender.sendMessage(yellow + "/srp coop leave" + white + " - Leave your party (leader disbands it); mid-run, quit the run with your items back");
             sender.sendMessage(yellow + "/srp coop stop" + white + " - Stop the coop speedrun for everyone");
             sender.sendMessage(yellow + "/srp coop pb" + white + " - Show your party's PB and best segments");
             sender.sendMessage(yellow + "/srp coop here [note]" + white + " - Share your coordinates with your team");
@@ -659,6 +759,7 @@ public class GameManager {
             sender.sendMessage(yellow + "/srp coop pause" + white + ", " + yellow + "/srp coop resume" + white + " - Pause the clock and freeze everyone");
             sender.sendMessage(yellow + "/srp coop wp <name>" + white + " - Mark your spot in everyone's sidebar");
             sender.sendMessage(yellow + "/srp coop wp remove <name>" + white + ", " + yellow + "wp clear" + white + ", " + yellow + "wp" + white + " - Remove, clear, or list waypoints");
+            sender.sendMessage(white + "Disconnecting mid-run keeps your spot and pauses the run; rejoin to pick up where you left off.");
         }
         if (mode != GameMode.BATTLE) {
             sender.sendMessage(white + "Seed types: village, temple, shipwreck, ruined_portal, mapless, "

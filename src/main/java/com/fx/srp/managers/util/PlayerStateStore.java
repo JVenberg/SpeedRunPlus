@@ -122,6 +122,10 @@ public final class PlayerStateStore {
         return true;
     }
 
+    public boolean hasPending(UUID uuid) {
+        return file(uuid).exists();
+    }
+
     private File file(UUID uuid) {
         return new File(dir, uuid + ".yml");
     }

@@ -16,6 +16,9 @@ import org.bukkit.scheduler.BukkitTask;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Represents a generic speedrun session for a player or group of players.
@@ -75,6 +78,20 @@ public abstract class Speedrun implements ISpeedrun {
      */
     public List<Speedrunner> getSpeedrunners() {
         return List.of(owner);
+    }
+
+    /** Runners who are online now. */
+    public List<Speedrunner> getOnlineSpeedrunners() {
+        return getSpeedrunners().stream().filter(Speedrunner::isOnline).collect(Collectors.toList());
+    }
+
+    /** Players of the runners who are online now. */
+    public List<Player> getOnlinePlayers() {
+        return getOnlineSpeedrunners().stream().map(Speedrunner::getPlayer).collect(Collectors.toList());
+    }
+
+    public Optional<Speedrunner> getSpeedrunner(UUID uuid) {
+        return getSpeedrunners().stream().filter(runner -> runner.getUuid().equals(uuid)).findFirst();
     }
 
     /**

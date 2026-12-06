@@ -56,11 +56,11 @@ public class CoopSpeedrun extends Speedrun {
     }
 
     public List<Player> getPlayers() {
-        return speedrunners.stream().map(Speedrunner::getPlayer).collect(Collectors.toList());
+        return getOnlinePlayers();
     }
 
     public Optional<Speedrunner> getSpeedrunner(Player player) {
-        return speedrunners.stream().filter(runner -> runner.getPlayer().equals(player)).findFirst();
+        return getSpeedrunner(player.getUniqueId());
     }
 
     /**

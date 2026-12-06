@@ -68,6 +68,21 @@ public interface IGameModeManager {
     /** Counts down, then unfreezes everyone and restarts the clock. */
     void resume(Speedrun run, Player by);
 
+    /** Pauses a running run for a reason other than a player asking, such as someone leaving. */
+    void pause(Speedrun run, String reason);
+
+    /** Keeps a disconnecting player's place in the run, pausing it if it was running. */
+    void holdPlace(Speedrun run, Player leaver);
+
+    /** Puts a player who logged back in into the run they left. */
+    void rejoin(Speedrun run, Player player);
+
+    /** Pauses a run quietly so it can be saved while the server stops. */
+    void suspendForShutdown(Speedrun run);
+
+    /** Takes over a run restored from disk, leaving it paused. */
+    void adoptRestored(Speedrun run);
+
     /**
      * Exposes this manager as a MultiplayerGameModeManager if supported.
      */

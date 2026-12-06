@@ -79,6 +79,7 @@ public class AfkManager {
      * @param handler the callback handler invoked when a player reaches the AFK timeout
      */
     public void startAfkChecker(Supplier<Collection<Player>> activePlayersSupplier, AfkTimeoutHandler handler) {
+        if (running) return;
         long interval = config.getAfkCheckInterval();
         running = true;
 
@@ -165,7 +166,7 @@ public class AfkManager {
 
         if (timeAfk >= warnTime && !warnedPlayers.contains(uuid)) {
             warnedPlayers.add(uuid);
-            player.sendMessage(ChatColor.YELLOW + "You’ve been inactive. Run ends in 1 minute if AFK!");
+            player.sendMessage(ChatColor.YELLOW + "You’ve been inactive. Move within a minute or your run will be paused (battles end).");
         }
     }
 

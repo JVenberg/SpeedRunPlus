@@ -100,6 +100,23 @@ For additional info and help, see the subsections below or use the `/srp help` c
 | `/srp coop decline`          | Decline a request to a cooperative speedrun            |
 | `/srp coop surrender`        | Stop the current cooperative speedrun - no winners     |
 
+#### 🎯 **Practice grounds**
+
+Shared natural worlds (overworld, nether, end) inside a world border, for practicing parts of a run together. A teleport
+arms a timer that starts when you move and stops at the goal; best times are kept per feature. Starting or resuming a
+run takes you out of the grounds.
+
+| Command                         | Description                                                                                   |
+|:--------------------------------|:----------------------------------------------------------------------------------------------|
+| `/srp practice`                 | Enter the practice grounds                                                                    |
+| `/srp practice tp <feature>`    | Teleport near a fresh `ruined_portal`, `village`, `shipwreck`, `temple`, `fortress`, `stronghold` or `end` |
+| `/srp practice tp bastion [type]` | Teleport near a bastion, optionally `treasure`, `bridge`, `hoglin` or `housing`             |
+| `/srp practice kit <kit>`       | Get a `portal`, `bastion`, `fortress`, `stronghold` or `end` kit                              |
+| `/srp practice bring`           | Bring your co-op party to you                                                                 |
+| `/srp practice reset [yes\|no]` | Vote to rebuild the grounds with a new seed; everyone inside must agree within 30 seconds    |
+| `/srp practice pb`              | Show your practice best times                                                                 |
+| `/srp practice leave`           | Go back to the lobby (`/srp leave` works too while inside)                                    |
+
 ### 🛡️ Admin commands
 
 Administrative commands exist for managing runs, troubleshooting issues, and performing maintenance actions.
@@ -252,6 +269,7 @@ Below is a brief overview of permissions, but be sure to see the `plugin.yml` fo
 | `srp.solo`   | Allows the player to use all Solo commands          | _True_  |
 | `srp.battle` | Allows the player to use all Battle commands        | _True_  |
 | `srp.coop`   | Allows the player to use all Co-op commands         | _True_  |
+| `srp.practice` | Allows the player to use the practice grounds     | _True_  |
 | `srp.admin`  | Allows the player to use all administrator commands | _False_ |
 
 ## 🤝 Support & Contact

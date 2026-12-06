@@ -13,6 +13,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.Optional;
 
@@ -56,6 +57,8 @@ public class CommandListener implements Listener {
         Optional<Speedrun> run = gameManager.getActiveRun(player);
         if (run.isEmpty()) return;
 
+        if (isHelp(event.getMessage())) return;
+
         // If the run is not in a running state, block it
         if (!run.get().getState().equals(ISpeedrun.State.RUNNING)) {
             block(event, player, "Please wait...");
@@ -69,6 +72,16 @@ public class CommandListener implements Listener {
         if (parts.length < 3 || !"srp".equalsIgnoreCase(parts[0]) || !isValid(parts[1], parts[2])) {
             block(event, player,"You cannot use this command during a run!");
         }
+    }
+
+    // /srp, /srp help and /srp <mode> only print help
+    private boolean isHelp(String message) {
+        String[] parts = message.substring(1).trim().split("\\s+");
+        if (!"srp".equalsIgnoreCase(parts[0])) return false;
+        if (parts.length == 1) return true;
+        if (parts.length != 2) return false;
+        return "help".equalsIgnoreCase(parts[1])
+                || Arrays.stream(GameMode.values()).anyMatch(mode -> mode.name().equalsIgnoreCase(parts[1]));
     }
 
     private boolean isValid(String gameModePart, String actionPart) {

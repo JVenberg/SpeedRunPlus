@@ -37,11 +37,13 @@ public final class SeedTypeDisplay {
     /**
      * Returns the seed type formatted for display, colored and with underscores
      * replaced by spaces, e.g. {@code "RUINED PORTAL"} in dark purple.
+     * {@code RANDOM} shows as {@code "UNFILTERED"}, since {@code start random} picks a filtered type.
      *
      * @param type the seed type
      * @return the colored display string
      */
     public static String format(SeedCategory.SeedType type) {
-        return colorFor(type) + type.name().replace('_', ' ');
+        String name = type == SeedCategory.SeedType.RANDOM ? "UNFILTERED" : type.name().replace('_', ' ');
+        return colorFor(type) + name;
     }
 }

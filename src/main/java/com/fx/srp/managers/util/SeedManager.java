@@ -3,6 +3,7 @@ package com.fx.srp.managers.util;
 import com.fx.srp.SpeedRunPlus;
 import com.fx.srp.config.ConfigHandler;
 import com.fx.srp.model.seed.SeedCategory;
+import com.fx.srp.model.seed.SeedTypeDisplay;
 import com.fx.srp.model.seed.SelectedSeed;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
@@ -287,14 +288,19 @@ public class SeedManager {
      * Picks a seed of the requested type and passes it to {@code callback} on the main thread.
      *
      * <p>A fresh seed from the filtered seeds API is preferred, then a saved one of that type, then a
-     * random seed. Without a requested type, a type is picked by the configured weights.</p>
+     * random seed. Without a requested type, a type is picked by the configured weights; {@code RANDOM}
+     * picks one of the filtered types with equal chance.</p>
      *
      * @param requested the seed type to use, or {@code null} to pick one
-     * @param notify    receives a message when the requested type could not be used
+     * @param notify    receives the random pick, and a message when the requested type could not be used
      * @param callback  receives the selected seed
      */
     public void resolveSeed(SeedCategory.SeedType requested, Consumer<String> notify, Consumer<SelectedSeed> callback) {
-        SeedCategory.SeedType type = requested != null ? requested : pickWeightedType();
+        SeedCategory.SeedType type = requested == null ? pickWeightedType()
+                : requested == SeedCategory.SeedType.RANDOM ? pickAnyFilteredType() : requested;
+        if (requested == null || requested == SeedCategory.SeedType.RANDOM) {
+            notify.accept(ChatColor.YELLOW + "Seed type: " + SeedTypeDisplay.format(type));
+        }
         if (type == SeedCategory.SeedType.RANDOM) {
             callback.accept(new SelectedSeed(SeedCategory.SeedType.RANDOM, null));
             return;
@@ -307,7 +313,7 @@ public class SeedManager {
                 fresh.ifPresent(seed -> rememberSeed(type, seed));
                 Long seed = fresh.orElseGet(() -> storedSeed(type));
                 if (seed == null) {
-                    notify.accept(ChatColor.YELLOW + "Couldn't get a " + typeName + " seed, using a random seed.");
+                    notify.accept(ChatColor.YELLOW + "Couldn't get a " + typeName + " seed, using an unfiltered seed.");
                     callback.accept(new SelectedSeed(SeedCategory.SeedType.RANDOM, null));
                     return;
                 }
@@ -318,6 +324,13 @@ public class SeedManager {
                 callback.accept(new SelectedSeed(type, seed));
             });
         });
+    }
+
+    private SeedCategory.SeedType pickAnyFilteredType() {
+        SeedCategory.SeedType[] filtered = Arrays.stream(SeedCategory.SeedType.values())
+                .filter(type -> type != SeedCategory.SeedType.RANDOM)
+                .toArray(SeedCategory.SeedType[]::new);
+        return filtered[ThreadLocalRandom.current().nextInt(filtered.length)];
     }
 
     private SeedCategory.SeedType pickWeightedType() {

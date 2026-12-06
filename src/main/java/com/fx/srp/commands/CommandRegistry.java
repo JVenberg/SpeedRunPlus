@@ -124,6 +124,19 @@ public class CommandRegistry {
                         .handler(ctx -> gameManager.sendHelpMessage(ctx.getSender()))
         );
 
+        // Bare /srp and /srp <mode> show help too
+        commandManager.command(
+                commandManager.commandBuilder(BASE_COMMAND)
+                        .permission(usagePermission)
+                        .handler(ctx -> gameManager.sendHelpMessage(ctx.getSender()))
+        );
+        Arrays.stream(GameMode.values()).forEach(gameMode -> commandManager.command(
+                commandManager.commandBuilder(BASE_COMMAND)
+                        .literal(gameMode.name().toLowerCase())
+                        .permission(usagePermission)
+                        .handler(ctx -> gameManager.sendHelpMessage(ctx.getSender(), gameMode))
+        ));
+
         // Register assisted triangulation reset command
         commandManager.command(
                 commandManager.commandBuilder(BASE_COMMAND)

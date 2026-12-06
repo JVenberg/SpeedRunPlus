@@ -9,6 +9,10 @@ import com.fx.srp.model.run.Speedrun;
 import com.fx.srp.model.seed.SeedTypeDisplay;
 import com.fx.srp.util.ui.TimerUtil;
 import lombok.AllArgsConstructor;
+import net.md_5.bungee.api.chat.ClickEvent;
+import net.md_5.bungee.api.chat.ComponentBuilder;
+import net.md_5.bungee.api.chat.HoverEvent;
+import net.md_5.bungee.api.chat.TextComponent;
 import lombok.NonNull;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
@@ -132,6 +136,7 @@ public abstract class GameModeManager<T extends Speedrun> implements IGameModeMa
                     Bukkit.getScheduler().runTaskLater(plugin, () -> p.getPlayer().resetTitle(), 40L);
                     p.unfreeze();
                 });
+                sendSeed(run, players);
 
                 // Begin timer HUD
                 scheduleRepeatingTickTask(run, r -> {
@@ -318,6 +323,15 @@ public abstract class GameModeManager<T extends Speedrun> implements IGameModeMa
      *                       SPLITS SIDEBAR
      * ========================================================== */
     /** Whether runs of this game mode record splits. */
+    private void sendSeed(Speedrun run, Collection<Speedrunner> players) {
+        if (run.getSeed() == null) return;
+        String type = run.getSeedType() != null ? ChatColor.GRAY + " (" + SeedTypeDisplay.format(run.getSeedType()) + ChatColor.GRAY + ")" : "";
+        TextComponent message = new TextComponent(ChatColor.YELLOW + "Seed: " + ChatColor.WHITE + run.getSeed() + type);
+        message.setClickEvent(new ClickEvent(ClickEvent.Action.COPY_TO_CLIPBOARD, String.valueOf(run.getSeed())));
+        message.setHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, new ComponentBuilder("Click to copy").create()));
+        players.forEach(p -> p.getPlayer().spigot().sendMessage(message));
+    }
+
     protected boolean tracksSplits() {
         return false;
     }

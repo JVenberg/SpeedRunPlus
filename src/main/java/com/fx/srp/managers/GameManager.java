@@ -7,6 +7,7 @@ import com.fx.srp.managers.gamemodes.CoopManager;
 import com.fx.srp.commands.GameMode;
 import com.fx.srp.managers.util.AfkManager;
 import com.fx.srp.managers.util.LeaderboardManager;
+import com.fx.srp.managers.util.PlayerStateStore;
 import com.fx.srp.managers.util.SeedManager;
 import com.fx.srp.managers.util.SplitManager;
 import com.fx.srp.managers.util.TriangulationManager;
@@ -21,6 +22,7 @@ import lombok.Getter;
 import lombok.NonNull;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
+import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.advancement.Advancement;
 import org.bukkit.command.CommandSender;
@@ -30,9 +32,12 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -191,6 +196,29 @@ public class GameManager {
     }
 
     /**
+     * Returns everyone in a run to the lobby with their pre-run state, right away, because a stopping
+     * plugin cannot schedule the usual cleanup. Leftover worlds are removed on the next start.
+     */
+    public void shutdown() {
+        Location lobby = Bukkit.getWorlds().get(0).getSpawnLocation();
+        Set<Speedrun> runs = Collections.newSetFromMap(new IdentityHashMap<>());
+        runs.addAll(runRegistry.getAllRuns());
+
+        runs.forEach(run -> {
+            run.setState(Speedrun.State.FINISHED);
+            splitManager.stopTracking(run);
+            run.getSpeedrunners().stream().filter(Speedrunner::isOnline).forEach(runner -> {
+                Player player = runner.getPlayer();
+                runner.unfreeze();
+                if (worldManager.getWorldOwnerUUID(player.getWorld()).isPresent()) player.teleport(lobby);
+                runner.restoreState();
+                player.sendMessage(ChatColor.YELLOW + "The server is stopping, so your run ended and your items are back.");
+            });
+            run.getSpeedrunners().forEach(runner -> runRegistry.removeRun(runner.getPlayer().getUniqueId()));
+        });
+    }
+
+    /**
      * Abort a player's active run.
      *
      * @param player the player's run to abort (including all other players in the same run)
@@ -323,14 +351,19 @@ public class GameManager {
     }
 
     /**
-     * Sends a player who logs in inside a speedrun world they no longer belong to back to the lobby.
+     * Sends a player who logs in inside a speedrun world they no longer belong to back to the lobby,
+     * and gives back any pre-run state that a run left unrestored.
      *
      * @param player the joining player
      */
     public void handlePlayerJoin(Player player) {
         if (isInRun(player)) return;
-        if (worldManager.getWorldOwnerUUID(player.getWorld()).isEmpty()) return;
-        player.teleport(Bukkit.getWorlds().get(0).getSpawnLocation());
+        if (worldManager.getWorldOwnerUUID(player.getWorld()).isPresent()) {
+            player.teleport(Bukkit.getWorlds().get(0).getSpawnLocation());
+        }
+        if (PlayerStateStore.getInstance().restorePending(player)) {
+            player.sendMessage(ChatColor.YELLOW + "Your items from before your last run are back.");
+        }
     }
 
     /**
@@ -440,32 +473,55 @@ public class GameManager {
      * @param sender the {@link CommandSender} to send command help
      */
     public void sendHelpMessage(CommandSender sender) {
+        sendHelpMessage(sender, null);
+    }
+
+    /**
+     * Sends the commands of one game mode, or of every mode when {@code mode} is {@code null}.
+     *
+     * @param sender the {@link CommandSender} to send command help
+     * @param mode   the game mode to show, or {@code null} for all
+     */
+    public void sendHelpMessage(CommandSender sender, GameMode mode) {
         ChatColor green = ChatColor.GREEN;
         ChatColor yellow = ChatColor.YELLOW;
         ChatColor white = ChatColor.WHITE;
 
         sender.sendMessage(green + "===== SpeedRunPlus Help =====");
-        sender.sendMessage(yellow + "/srp help" + white + " - Show this help message");
-        sender.sendMessage("");
-        sender.sendMessage(yellow + "/srp solo start [seed type]" + white + " - Start a solo speedrun");
-        sender.sendMessage(yellow + "/srp solo reset" + white + " - Reset your solo speedrun");
-        sender.sendMessage(yellow + "/srp solo stop" + white + " - Stop your solo speedrun");
-        sender.sendMessage(yellow + "/srp solo pb" + white + " - Show your PB and best segments");
-        sender.sendMessage("");
-        sender.sendMessage(yellow + "/srp battle request <player>" + white + " - Challenge a player to a battle");
-        sender.sendMessage(yellow + "/srp battle accept" + white + " - Accept a request to battle");
-        sender.sendMessage(yellow + "/srp battle decline" + white + " - Decline a request to battle");
-        sender.sendMessage(yellow + "/srp battle surrender" + white + " - Surrender the battle speedrun");
-        sender.sendMessage("");
-        sender.sendMessage(yellow + "/srp coop request <player>" + white + " - Invite a player to your coop party");
-        sender.sendMessage(yellow + "/srp coop accept" + white + " - Join the party that invited you");
-        sender.sendMessage(yellow + "/srp coop decline" + white + " - Decline a party invite");
-        sender.sendMessage(yellow + "/srp coop start [seed type]" + white + " - Start a run for your whole party (leader)");
-        sender.sendMessage(yellow + "/srp coop leave" + white + " - Leave your party, or disband it (leader)");
-        sender.sendMessage(yellow + "/srp coop stop" + white + " - Stop the coop speedrun for everyone");
-        sender.sendMessage(yellow + "/srp coop pb" + white + " - Show your party's PB and best segments");
-        sender.sendMessage(yellow + "/srp coop here [note]" + white + " - Share your coordinates with your team");
-        sender.sendMessage(white + "Seed types: mapless, village, temple, shipwreck, ruined_portal, random");
+        if (mode == null) {
+            sender.sendMessage(yellow + "/srp help" + white + " - Show this help message");
+            sender.sendMessage(yellow + "/srp solo" + white + ", " + yellow + "/srp coop" + white + ", "
+                    + yellow + "/srp battle" + white + " - Show one mode's commands");
+        }
+        if (mode == null || mode == GameMode.SOLO) {
+            if (mode == null) sender.sendMessage("");
+            sender.sendMessage(yellow + "/srp solo start [seed type]" + white + " - Start a solo speedrun");
+            sender.sendMessage(yellow + "/srp solo reset" + white + " - Reset your solo speedrun");
+            sender.sendMessage(yellow + "/srp solo stop" + white + " - Stop your solo speedrun");
+            sender.sendMessage(yellow + "/srp solo pb" + white + " - Show your PB and best segments");
+        }
+        if (mode == null || mode == GameMode.BATTLE) {
+            if (mode == null) sender.sendMessage("");
+            sender.sendMessage(yellow + "/srp battle request <player>" + white + " - Challenge a player to a battle");
+            sender.sendMessage(yellow + "/srp battle accept" + white + " - Accept a request to battle");
+            sender.sendMessage(yellow + "/srp battle decline" + white + " - Decline a request to battle");
+            sender.sendMessage(yellow + "/srp battle surrender" + white + " - Surrender the battle speedrun");
+        }
+        if (mode == null || mode == GameMode.COOP) {
+            if (mode == null) sender.sendMessage("");
+            sender.sendMessage(yellow + "/srp coop request <player>" + white + " - Invite a player to your coop party");
+            sender.sendMessage(yellow + "/srp coop accept" + white + " - Join the party that invited you");
+            sender.sendMessage(yellow + "/srp coop decline" + white + " - Decline a party invite");
+            sender.sendMessage(yellow + "/srp coop start [seed type]" + white + " - Start a run for your whole party (leader)");
+            sender.sendMessage(yellow + "/srp coop leave" + white + " - Leave your party, or disband it (leader)");
+            sender.sendMessage(yellow + "/srp coop stop" + white + " - Stop the coop speedrun for everyone");
+            sender.sendMessage(yellow + "/srp coop pb" + white + " - Show your party's PB and best segments");
+            sender.sendMessage(yellow + "/srp coop here [note]" + white + " - Share your coordinates with your team");
+        }
+        if (mode != GameMode.BATTLE) {
+            sender.sendMessage(white + "Seed types: village, temple, shipwreck, ruined_portal, mapless, "
+                    + "or random (any of those). With no type, one is picked by weight.");
+        }
         sender.sendMessage(green + "===========================");
     }
 

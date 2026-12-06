@@ -1,5 +1,6 @@
 package com.fx.srp.model.player;
 
+import com.fx.srp.managers.util.PlayerStateStore;
 import com.fx.srp.managers.util.WorldManager;
 import com.fx.srp.model.EyeThrow;
 import lombok.Getter;
@@ -137,10 +138,14 @@ public class Speedrunner {
      *     <li>Inventory cleared</li>
      *     <li>Advancements revoked</li>
      * </ul>
-     * Prepares the player for a fresh speedrun attempt.
+     * Prepares the player for a fresh speedrun attempt. The captured state is saved to disk first.
      */
     public void resetState(){
-        // Reset the player state
+        PlayerStateStore.getInstance().save(this);
+        clearState();
+    }
+
+    private void clearState(){
         resetPlayerStats(player);
         clearPlayerInventory(player);
         clearPlayerAdvancements(player);
@@ -152,10 +157,11 @@ public class Speedrunner {
     /**
      * Restores the player's state to the previously captured state.
      * This includes inventory, armor, level, experience, game mode, and awarded advancements.
+     * If the player has logged out, the state stays on disk and is restored when they next join.
      */
     public void restoreState(){
-        // Reset the player state
-        resetState();
+        if (!isOnline()) return;
+        clearState();
 
         // Get the player and their inventory
         PlayerInventory inventory = player.getInventory();
@@ -173,6 +179,12 @@ public class Speedrunner {
         player.setLevel(getSavedLevel());
         player.setExp(getSavedExp());
         player.setGameMode(getSavedGameMode());
+        PlayerStateStore.getInstance().delete(player.getUniqueId());
+    }
+
+    /** Whether this player object is the current login, not a disconnected one. */
+    public boolean isOnline(){
+        return Bukkit.getPlayer(player.getUniqueId()) == player;
     }
 
     /* ==========================================================

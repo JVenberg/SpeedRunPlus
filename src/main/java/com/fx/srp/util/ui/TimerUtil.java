@@ -30,7 +30,7 @@ public class TimerUtil {
     private static final String TEAM_SIDEBAR_ANCHOR = "§a";
     private static final String TEAM_TIMER_ANCHOR = "§f";
     private static final String LINE_TEAM_PREFIX = "SRP_L";
-    private static final int MAX_LINES = 14;
+    public static final int MAX_LINES = 14;
     private static final int MAX_AFFIX_LENGTH = 64;
 
     /**
@@ -93,6 +93,14 @@ public class TimerUtil {
         if (timer == null) return;
         DisplaySlot slot = visible ? DisplaySlot.SIDEBAR : null;
         if (timer.getDisplaySlot() != slot) timer.setDisplaySlot(slot);
+    }
+
+    /** Titles the sidebar "Paused" while the run is paused. */
+    public static void setPaused(Player player, boolean paused) {
+        if (player == null || !player.isOnline()) return;
+        Objective timer = player.getScoreboard().getObjective(TIMER_OBJECTIVE_ID);
+        if (timer == null) return;
+        timer.setDisplayName(paused ? ChatColor.YELLOW + "Paused" : TIMER_TITLE);
     }
 
     /**

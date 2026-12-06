@@ -9,13 +9,13 @@ import com.fx.srp.model.run.CoopSpeedrun;
 import com.fx.srp.model.run.Speedrun;
 import com.fx.srp.model.seed.SeedCategory;
 import com.fx.srp.util.time.TimeFormatter;
+import com.fx.srp.util.ui.Bearing;
 import lombok.NonNull;
 import org.apache.commons.lang.time.StopWatch;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Location;
 import org.bukkit.Sound;
-import org.bukkit.World;
 import org.bukkit.entity.Player;
 
 import java.util.Collection;
@@ -42,7 +42,6 @@ public class CoopManager extends MultiplayerGameModeManager<CoopSpeedrun> {
     private static final ChatColor GRAY = ChatColor.GRAY;
     private static final ChatColor RED = ChatColor.RED;
     private static final int MAX_TEAMMATE_LINES = 5;
-    private static final String[] ARROWS = {"\u2191", "\u2197", "\u2192", "\u2198", "\u2193", "\u2199", "\u2190", "\u2196"};
 
     // Party leader -> members who accepted, in join order; only touched on the main thread
     private final Map<UUID, Set<UUID>> parties = new ConcurrentHashMap<>();
@@ -223,7 +222,7 @@ public class CoopManager extends MultiplayerGameModeManager<CoopSpeedrun> {
         runner.get().unfreeze();
         gameManager.getSplitManager().withoutSplits(leaver, runner.get()::restoreState);
 
-        if (run.getState() != Speedrun.State.RUNNING || !run.removeSpeedrunner(runner.get())) {
+        if (!run.isInProgress() || !run.removeSpeedrunner(runner.get())) {
             abort(run, null, leaver.getName() + " left the game!");
             return;
         }
@@ -277,8 +276,7 @@ public class CoopManager extends MultiplayerGameModeManager<CoopSpeedrun> {
     public void shareLocation(Player player, String note) {
         Location location = player.getLocation();
         String message = ChatColor.AQUA + "[Ping] " + ChatColor.WHITE + player.getName() + " " + GRAY
-                + dimensionName(location.getWorld()) + " " + location.getBlockX() + " " + location.getBlockY()
-                + " " + location.getBlockZ() + (note == null || note.isBlank() ? "" : ChatColor.WHITE + " " + note);
+                + Bearing.coordinates(location) + (note == null || note.isBlank() ? "" : ChatColor.WHITE + " " + note);
 
         List<Player> recipients = gameManager.getActiveRun(player)
                 .filter(CoopSpeedrun.class::isInstance)
@@ -305,39 +303,7 @@ public class CoopManager extends MultiplayerGameModeManager<CoopSpeedrun> {
     }
 
     private static String locationLine(Player viewer, Player mate, boolean withCoords) {
-        Location from = viewer.getLocation();
-        Location to = mate.getLocation();
-        StringBuilder line = new StringBuilder().append(ChatColor.AQUA).append(mate.getName()).append(' ');
-        if (Objects.equals(from.getWorld(), to.getWorld())) {
-            double dx = to.getX() - from.getX();
-            double dz = to.getZ() - from.getZ();
-            long distance = Math.round(Math.sqrt(dx * dx + dz * dz));
-            line.append(ChatColor.WHITE).append(arrow(from.getYaw(), dx, dz, distance))
-                    .append(' ').append(GRAY).append(distance).append('m');
-        } else {
-            line.append(ChatColor.LIGHT_PURPLE).append(dimensionName(to.getWorld()));
-        }
-        if (withCoords) {
-            line.append(' ').append(ChatColor.DARK_GRAY).append(to.getBlockX()).append(' ').append(to.getBlockZ());
-        }
-        return line.toString();
-    }
-
-    // Minecraft yaw 0 faces +z and grows clockwise, so the target's yaw is atan2(-dx, dz)
-    private static String arrow(float viewerYaw, double dx, double dz, long distance) {
-        if (distance < 2) return "•";
-        double targetYaw = Math.toDegrees(Math.atan2(-dx, dz));
-        double relative = ((targetYaw - viewerYaw) % 360 + 360) % 360;
-        return ARROWS[(int) Math.round(relative / 45) % ARROWS.length];
-    }
-
-    private static String dimensionName(World world) {
-        if (world == null) return "?";
-        switch (world.getEnvironment()) {
-            case NETHER: return "Nether";
-            case THE_END: return "End";
-            default: return "Overworld";
-        }
+        return ChatColor.AQUA + mate.getName() + " " + Bearing.describe(viewer, mate.getLocation(), withCoords);
     }
 
     /* ==========================================================

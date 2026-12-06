@@ -45,7 +45,8 @@ public class CommandRegistry {
         PLAYER_TARGET("target"),
         SEED_TYPE("type"),
         NOTE("note"),
-        VIEW("view");
+        VIEW("view"),
+        WAYPOINT("waypoint");
 
         @Getter private final String key;
 

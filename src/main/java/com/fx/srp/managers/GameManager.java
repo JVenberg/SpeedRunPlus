@@ -4,6 +4,7 @@ import com.fx.srp.SpeedRunPlus;
 import com.fx.srp.managers.gamemodes.SoloManager;
 import com.fx.srp.managers.gamemodes.BattleManager;
 import com.fx.srp.managers.gamemodes.CoopManager;
+import com.fx.srp.commands.Action;
 import com.fx.srp.commands.GameMode;
 import com.fx.srp.managers.util.AfkManager;
 import com.fx.srp.managers.util.LeaderboardManager;
@@ -18,12 +19,14 @@ import com.fx.srp.model.run.SoloSpeedrun;
 import com.fx.srp.model.run.BattleSpeedrun;
 import com.fx.srp.model.run.CoopSpeedrun;
 import com.fx.srp.model.seed.SeedCategory;
+import com.fx.srp.util.ui.Bearing;
 import com.fx.srp.util.ui.SidebarView;
 import lombok.Getter;
 import lombok.NonNull;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Location;
+import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.advancement.Advancement;
 import org.bukkit.command.CommandSender;
@@ -37,6 +40,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -72,6 +76,9 @@ public class GameManager {
     private final LeaderboardManager leaderboardManager;
     private final TriangulationManager triangulationManager;
     @Getter private final SplitManager splitManager;
+
+    private static final int MAX_WAYPOINTS = 6;
+    private static final int MAX_WAYPOINT_NAME = 16;
 
     private final Map<UUID, SidebarView> sidebarViews = new HashMap<>();
 
@@ -391,6 +398,106 @@ public class GameManager {
         getActiveRun(player).ifPresent(run -> splitManager.handleAdvancement(run, player, advancement));
     }
 
+    /** Restarts the player's AFK clock, so time spent paused does not count. */
+    public void refreshActivity(Player player) {
+        afkManager.updateActivity(player);
+    }
+
+    /** Whether the player is frozen by a countdown or a pause. */
+    public boolean isFrozen(Player player) {
+        return getSpeedrunner(player).map(Speedrunner::isFrozen).orElse(false);
+    }
+
+    /**
+     * Pauses or resumes the player's run.
+     *
+     * @param player the player asking
+     * @param pause  {@code true} to pause, {@code false} to resume
+     */
+    public void pauseRun(Player player, boolean pause) {
+        Optional<Speedrun> found = getActiveRun(player);
+        if (found.isEmpty()) {
+            player.sendMessage(ChatColor.RED + "You are not in a speedrun!");
+            return;
+        }
+        Speedrun run = found.get();
+        if (!run.getGameMode().getActions().contains(Action.PAUSE)) {
+            player.sendMessage(ChatColor.RED + "This kind of run cannot be paused.");
+            return;
+        }
+        if (pause) run.getGameMode().getManager().pause(run, player);
+        else run.getGameMode().getManager().resume(run, player);
+    }
+
+    /**
+     * Sets, removes, clears or lists the waypoints everyone in the player's run sees in their sidebar.
+     *
+     * @param player the player asking
+     * @param input  a name to set at the player's position, "remove name", "clear", or empty to list
+     */
+    public void handleWaypoint(Player player, String input) {
+        Optional<Speedrun> found = getActiveRun(player).filter(Speedrun::isInProgress);
+        if (found.isEmpty()) {
+            player.sendMessage(ChatColor.RED + "Waypoints can only be set during a run.");
+            return;
+        }
+        Speedrun run = found.get();
+        Map<String, Location> waypoints = run.getWaypoints();
+        String text = ChatColor.stripColor(input == null ? "" : input).trim();
+        String[] words = text.split("\\s+", 2);
+        String verb = words[0].toLowerCase(Locale.ROOT);
+
+        if (text.isEmpty()) {
+            if (waypoints.isEmpty()) {
+                player.sendMessage(ChatColor.YELLOW + "No waypoints yet. Set one with /srp "
+                        + run.getGameMode().name().toLowerCase(Locale.ROOT) + " wp <name>.");
+            }
+            waypoints.forEach((name, location) -> player.sendMessage(ChatColor.GOLD + "◆ " + name + " "
+                    + ChatColor.GRAY + Bearing.coordinates(location)));
+            return;
+        }
+        if (text.equalsIgnoreCase("clear")) {
+            waypoints.clear();
+            announceWaypoint(run, player, ChatColor.YELLOW + "cleared all waypoints");
+            return;
+        }
+        if (words.length == 2 && (verb.equals("remove") || verb.equals("delete"))) {
+            Optional<String> name = findWaypoint(waypoints, words[1]);
+            if (name.isEmpty()) {
+                player.sendMessage(ChatColor.RED + "No waypoint named " + words[1] + ".");
+                return;
+            }
+            waypoints.remove(name.get());
+            announceWaypoint(run, player, ChatColor.YELLOW + "removed " + ChatColor.GOLD + name.get());
+            return;
+        }
+
+        String name = text.length() > MAX_WAYPOINT_NAME ? text.substring(0, MAX_WAYPOINT_NAME) : text;
+        Optional<String> existing = findWaypoint(waypoints, name);
+        if (existing.isEmpty() && waypoints.size() >= MAX_WAYPOINTS) {
+            player.sendMessage(ChatColor.RED + "A run can have " + MAX_WAYPOINTS + " waypoints. Remove one with /srp "
+                    + run.getGameMode().name().toLowerCase(Locale.ROOT) + " wp remove <name>.");
+            return;
+        }
+        Location location = player.getLocation();
+        waypoints.put(existing.orElse(name), location);
+        announceWaypoint(run, player, ChatColor.YELLOW + (existing.isPresent() ? "moved " : "set ") + ChatColor.GOLD
+                + existing.orElse(name) + ChatColor.GRAY + " at " + Bearing.coordinates(location));
+    }
+
+    private static Optional<String> findWaypoint(Map<String, Location> waypoints, String name) {
+        return waypoints.keySet().stream().filter(key -> key.equalsIgnoreCase(name.trim())).findFirst();
+    }
+
+    private void announceWaypoint(Speedrun run, Player by, String what) {
+        String message = ChatColor.GOLD + "[Waypoint] " + ChatColor.WHITE + by.getName() + " " + what;
+        run.getSpeedrunners().forEach(runner -> {
+            Player player = runner.getPlayer();
+            player.sendMessage(message);
+            if (!player.equals(by)) player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 1f, 1.2f);
+        });
+    }
+
     /** The player's chosen sidebar view, {@link SidebarView#FULL} until they pick one. */
     public SidebarView getSidebarView(Player player) {
         return sidebarViews.getOrDefault(player.getUniqueId(), SidebarView.FULL);
@@ -443,7 +550,9 @@ public class GameManager {
      * ========================================================== */
     private void startAfkMonitoring() {
         afkManager.startAfkChecker(
-                this::getAllPlayersInRuns,
+                () -> getAllPlayersInRuns().stream()
+                        .filter(player -> getActiveRun(player).map(run -> run.getState() != Speedrun.State.PAUSED).orElse(true))
+                        .collect(Collectors.toList()),
                 player -> getActiveRun(player).ifPresent(run ->
                         abortRun(run, null, "AFK")
                 )
@@ -525,6 +634,9 @@ public class GameManager {
             sender.sendMessage(yellow + "/srp solo stop" + white + " - Stop your solo speedrun");
             sender.sendMessage(yellow + "/srp solo pb" + white + " - Show your PB and best segments");
             sender.sendMessage(yellow + "/srp solo view [view]" + white + " - Switch your sidebar; with no view, cycles");
+            sender.sendMessage(yellow + "/srp solo pause" + white + ", " + yellow + "/srp solo resume" + white + " - Pause the clock and freeze everyone");
+            sender.sendMessage(yellow + "/srp solo wp <name>" + white + " - Mark your spot in your sidebar");
+            sender.sendMessage(yellow + "/srp solo wp remove <name>" + white + ", " + yellow + "wp clear" + white + ", " + yellow + "wp" + white + " - Remove, clear, or list waypoints");
         }
         if (mode == null || mode == GameMode.BATTLE) {
             if (mode == null) sender.sendMessage("");
@@ -544,11 +656,14 @@ public class GameManager {
             sender.sendMessage(yellow + "/srp coop pb" + white + " - Show your party's PB and best segments");
             sender.sendMessage(yellow + "/srp coop here [note]" + white + " - Share your coordinates with your team");
             sender.sendMessage(yellow + "/srp coop view [view]" + white + " - Switch your sidebar; with no view, cycles");
+            sender.sendMessage(yellow + "/srp coop pause" + white + ", " + yellow + "/srp coop resume" + white + " - Pause the clock and freeze everyone");
+            sender.sendMessage(yellow + "/srp coop wp <name>" + white + " - Mark your spot in everyone's sidebar");
+            sender.sendMessage(yellow + "/srp coop wp remove <name>" + white + ", " + yellow + "wp clear" + white + ", " + yellow + "wp" + white + " - Remove, clear, or list waypoints");
         }
         if (mode != GameMode.BATTLE) {
             sender.sendMessage(white + "Seed types: village, temple, shipwreck, ruined_portal, mapless, "
                     + "or random (any of those). With no type, one is picked by weight.");
-            sender.sendMessage(white + "Sidebar views: full, compact (last and next split), coords (teammates only), "
+            sender.sendMessage(white + "Sidebar views: full, compact (last and next split), coords (teammates and waypoints), "
                     + "timer, off.");
         }
         sender.sendMessage(green + "===========================");

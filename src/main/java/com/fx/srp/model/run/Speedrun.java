@@ -13,7 +13,9 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.scheduler.BukkitTask;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Represents a generic speedrun session for a player or group of players.
@@ -40,6 +42,16 @@ public abstract class Speedrun implements ISpeedrun {
     @Getter @Setter protected BukkitTask timeoutTask;
 
     @Getter @Setter private SeedCategory.SeedType seedType;
+
+    @Getter @Setter private BukkitTask resumeTask;
+
+    /** Named waypoints shared by everyone in the run, in the order they were set. */
+    @Getter private final Map<String, Location> waypoints = new LinkedHashMap<>();
+
+    /** Whether the run has started and not ended, paused or not. */
+    public boolean isInProgress() {
+        return state == State.RUNNING || state == State.PAUSED;
+    }
 
     /**
      * Constructs a new speedrun instance.

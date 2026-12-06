@@ -10,20 +10,20 @@ public enum GameMode {
     // Single player speedrun
     SOLO(
             // All actions (subcommands) for the solo game mode
-            EnumSet.of(Action.START, Action.RESET, Action.STOP, Action.PB, Action.VIEW),
+            EnumSet.of(Action.START, Action.RESET, Action.STOP, Action.PB, Action.VIEW, Action.PAUSE, Action.RESUME, Action.WAYPOINT, Action.WP),
 
             // All commands allowed during a solo speedrun
-            EnumSet.of(Action.RESET, Action.STOP, Action.PB, Action.VIEW)
+            EnumSet.of(Action.RESET, Action.STOP, Action.PB, Action.VIEW, Action.PAUSE, Action.RESUME, Action.WAYPOINT, Action.WP)
     ),
 
     // Multiplayer coop speedrun
     COOP(
             // All actions (subcommands) for the coop game mode
             EnumSet.of(Action.REQUEST, Action.ACCEPT, Action.DECLINE, Action.START, Action.LEAVE, Action.STOP,
-                    Action.PB, Action.HERE, Action.VIEW),
+                    Action.PB, Action.HERE, Action.VIEW, Action.PAUSE, Action.RESUME, Action.WAYPOINT, Action.WP),
 
             // All commands allowed during a coop speedrun
-            EnumSet.of(Action.STOP, Action.PB, Action.HERE, Action.VIEW)
+            EnumSet.of(Action.STOP, Action.PB, Action.HERE, Action.VIEW, Action.PAUSE, Action.RESUME, Action.WAYPOINT, Action.WP)
     ),
 
     // Multiplayer (1v1) speedrun

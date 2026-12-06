@@ -124,6 +124,11 @@ public class SoloManager extends GameModeManager<SoloSpeedrun> {
 
         // Get the run
         SoloSpeedrun soloSpeedrun = (SoloSpeedrun) optional.get();
+        if (soloSpeedrun.getState() == Speedrun.State.PAUSED) {
+            player.sendMessage(ChatColor.RED + "Resume the run before resetting it.");
+            return;
+        }
+        soloSpeedrun.getWaypoints().clear();
 
         // Update the state
         soloSpeedrun.setState(Speedrun.State.CREATING_WORLDS);

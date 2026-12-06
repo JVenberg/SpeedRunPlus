@@ -104,6 +104,7 @@ public class Speedrunner {
             player.removePotionEffect(PotionEffectType.JUMP);
             this.playerFreeze = false;
         }
+        player.setInvulnerable(false);
     }
 
     /**

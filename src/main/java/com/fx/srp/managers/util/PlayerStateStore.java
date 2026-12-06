@@ -113,7 +113,8 @@ public final class PlayerStateStore {
         runner.setSavedArmor(readItems(yaml, ARMOR));
         runner.setSavedAdvancements(readAdvancements(yaml));
 
-        // A crash during the countdown leaves the player frozen
+        // A crash during the countdown or a pause leaves the player frozen
+        player.setInvulnerable(false);
         player.setWalkSpeed(0.2f);
         player.setFlySpeed(0.1f);
         runner.restoreState();

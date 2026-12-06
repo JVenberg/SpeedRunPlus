@@ -15,7 +15,7 @@ import java.util.List;
  */
 public interface ISpeedrun {
     // State of the run
-    enum State { WAITING, CREATING_WORLDS, COUNTDOWN, RUNNING, FINISHED, CLEANING }
+    enum State { WAITING, CREATING_WORLDS, COUNTDOWN, RUNNING, PAUSED, FINISHED, CLEANING }
 
     /**
      * Gets the current state of the speedrun.

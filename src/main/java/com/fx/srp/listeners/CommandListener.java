@@ -3,7 +3,6 @@ package com.fx.srp.listeners;
 import com.fx.srp.commands.Action;
 import com.fx.srp.commands.GameMode;
 import com.fx.srp.managers.GameManager;
-import com.fx.srp.model.run.ISpeedrun;
 import com.fx.srp.model.run.Speedrun;
 import lombok.AllArgsConstructor;
 import org.bukkit.ChatColor;
@@ -60,7 +59,7 @@ public class CommandListener implements Listener {
         if (isHelp(event.getMessage())) return;
 
         // If the run is not in a running state, block it
-        if (!run.get().getState().equals(ISpeedrun.State.RUNNING)) {
+        if (!run.get().isInProgress()) {
             block(event, player, "Please wait...");
             return;
         }

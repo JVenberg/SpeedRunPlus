@@ -8,6 +8,7 @@ import com.fx.srp.managers.util.WorldManager;
 import com.fx.srp.model.player.Speedrunner;
 import com.fx.srp.model.run.Speedrun;
 import com.fx.srp.model.seed.SeedTypeDisplay;
+import com.fx.srp.util.ui.Bearing;
 import com.fx.srp.util.ui.SidebarView;
 import com.fx.srp.util.ui.TimerUtil;
 import lombok.AllArgsConstructor;
@@ -18,6 +19,7 @@ import net.md_5.bungee.api.chat.TextComponent;
 import lombok.NonNull;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
+import org.bukkit.GameRule;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitRunnable;
@@ -27,6 +29,8 @@ import org.bukkit.util.Consumer;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -52,6 +56,8 @@ public abstract class GameModeManager<T extends Speedrun> implements IGameModeMa
 
     protected final GameManager gameManager;
     protected final WorldManager worldManager;
+
+    private static final int RESUME_COUNTDOWN_SECONDS = 3;
 
     @Override
     public void abort(@NonNull Speedrun run, CommandSender sender, String reason) {
@@ -280,8 +286,8 @@ public abstract class GameModeManager<T extends Speedrun> implements IGameModeMa
      * @param run the run to monitor
      * @param timeoutHandler the action to execute on timeout
      */
-    protected void scheduleTimeoutTask(T run, Runnable timeoutHandler) {
-        long ticks = configHandler.getMaxRunTime() / 50L;
+    protected void scheduleTimeoutTask(Speedrun run, Runnable timeoutHandler) {
+        long ticks = Math.max(0L, configHandler.getMaxRunTime() - run.getStopWatch().getTime()) / 50L;
         BukkitTask task = Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (run.getState() == Speedrun.State.RUNNING) {
                 timeoutHandler.run();
@@ -301,7 +307,7 @@ public abstract class GameModeManager<T extends Speedrun> implements IGameModeMa
      */
     protected void scheduleRepeatingTickTask(T run, Consumer<T> tickAction) {
         BukkitTask task = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
-            if (run.getState() == Speedrun.State.RUNNING) {
+            if (run.isInProgress()) {
                 tickAction.accept(run);
             }},
             0L,
@@ -322,9 +328,110 @@ public abstract class GameModeManager<T extends Speedrun> implements IGameModeMa
     }
 
     /* ==========================================================
+     *                       PAUSE / RESUME
+     * ========================================================== */
+    @Override
+    public void pause(Speedrun run, Player by) {
+        if (run.getResumeTask() != null) {
+            run.getResumeTask().cancel();
+            run.setResumeTask(null);
+            run.getSpeedrunners().forEach(runner -> {
+                runner.getPlayer().resetTitle();
+                runner.getPlayer().sendMessage(ChatColor.YELLOW + by.getName() + " stopped the resume.");
+            });
+            return;
+        }
+        if (run.getState() != Speedrun.State.RUNNING) {
+            by.sendMessage(ChatColor.RED + (run.getState() == Speedrun.State.PAUSED
+                    ? "The run is already paused." : "The run has not started yet."));
+            return;
+        }
+
+        run.getStopWatch().suspend();
+        run.setState(Speedrun.State.PAUSED);
+        if (run.getTimeoutTask() != null) run.getTimeoutTask().cancel();
+        run.setTimeoutTask(null);
+        setDaylightCycle(run, false);
+
+        String resumeCommand = "/srp " + run.getGameMode().name().toLowerCase(Locale.ROOT) + " resume";
+        TextComponent message = new TextComponent(ChatColor.YELLOW + by.getName() + " paused the run. ");
+        TextComponent resume = new TextComponent(ChatColor.GREEN + "[Resume]");
+        resume.setClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, resumeCommand));
+        resume.setHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, new ComponentBuilder(resumeCommand).create()));
+        message.addExtra(resume);
+
+        run.getSpeedrunners().forEach(runner -> {
+            Player player = runner.getPlayer();
+            runner.freeze();
+            player.setInvulnerable(true);
+            player.sendTitle(ChatColor.YELLOW + "PAUSED", ChatColor.GRAY + "by " + by.getName(), 0, 60, 20);
+            TimerUtil.setPaused(player, true);
+            player.spigot().sendMessage(message);
+        });
+    }
+
+    @Override
+    public void resume(Speedrun run, Player by) {
+        if (run.getState() != Speedrun.State.PAUSED) {
+            by.sendMessage(ChatColor.RED + "The run is not paused.");
+            return;
+        }
+        if (run.getResumeTask() != null) {
+            by.sendMessage(ChatColor.RED + "The run is already resuming.");
+            return;
+        }
+        run.getSpeedrunners().forEach(runner ->
+                runner.getPlayer().sendMessage(ChatColor.YELLOW + by.getName() + " is resuming the run."));
+
+        run.setResumeTask(new BukkitRunnable() {
+            /* default */ int seconds = RESUME_COUNTDOWN_SECONDS;
+
+            @Override
+            public void run() {
+                if (run.getState() != Speedrun.State.PAUSED) {
+                    cancel();
+                    run.setResumeTask(null);
+                    return;
+                }
+                if (seconds > 0) {
+                    run.getSpeedrunners().forEach(runner -> runner.getPlayer()
+                            .sendTitle(ChatColor.YELLOW + "Resuming in " + seconds + "...", "", 0, 25, 0));
+                    seconds--;
+                    return;
+                }
+                cancel();
+                run.setResumeTask(null);
+                unpause(run);
+            }
+        }.runTaskTimer(plugin, 0L, 20L));
+    }
+
+    private void unpause(Speedrun run) {
+        run.getSpeedrunners().forEach(runner -> {
+            Player player = runner.getPlayer();
+            runner.unfreeze();
+            gameManager.refreshActivity(player);
+            TimerUtil.setPaused(player, false);
+            player.sendTitle(ChatColor.GREEN + "GO!", "", 0, 30, 10);
+        });
+        setDaylightCycle(run, true);
+        run.getStopWatch().resume();
+        run.setState(Speedrun.State.RUNNING);
+        scheduleTimeoutTask(run, () -> abort(run, null, "Times up!"));
+    }
+
+    private void setDaylightCycle(Speedrun run, boolean enabled) {
+        run.getSpeedrunners().stream()
+                .map(Speedrunner::getWorldSet)
+                .filter(Objects::nonNull)
+                .map(worlds -> worlds.getOverworld().getCBWorld())
+                .distinct()
+                .forEach(world -> world.setGameRule(GameRule.DO_DAYLIGHT_CYCLE, enabled));
+    }
+
+    /* ==========================================================
      *                       SPLITS SIDEBAR
      * ========================================================== */
-    /** Whether runs of this game mode record splits. */
     private void sendSeed(Speedrun run, Collection<Speedrunner> players) {
         if (run.getSeed() == null) return;
         String type = run.getSeedType() != null ? ChatColor.GRAY + " (" + SeedTypeDisplay.format(run.getSeedType()) + ChatColor.GRAY + ")" : "";
@@ -334,6 +441,7 @@ public abstract class GameModeManager<T extends Speedrun> implements IGameModeMa
         players.forEach(p -> p.getPlayer().spigot().sendMessage(message));
     }
 
+    /** Whether runs of this game mode record splits. */
     protected boolean tracksSplits() {
         return false;
     }
@@ -354,13 +462,23 @@ public abstract class GameModeManager<T extends Speedrun> implements IGameModeMa
             TimerUtil.setVisible(viewer, view != SidebarView.OFF);
             if (view == SidebarView.OFF) return;
 
-            List<String> lines = new ArrayList<>();
-            if (view.showsSplits()) lines.addAll(view == SidebarView.COMPACT ? compactSplits : fullSplits);
+            List<String> places = new ArrayList<>();
             if (view.showsTeammates()) {
-                List<String> extra = extraSidebarLines((T) run, viewer, view.showsCoords());
-                if (!extra.isEmpty() && !lines.isEmpty()) lines.add("");
-                lines.addAll(extra);
+                places.addAll(extraSidebarLines((T) run, viewer, view.showsCoords()));
+                run.getWaypoints().forEach((name, location) -> places.add(ChatColor.GOLD + "◆ " + name + " "
+                        + Bearing.describe(viewer, location, view.showsCoords())));
             }
+
+            // Full splits collapse to compact when they would push places off the sidebar
+            List<String> splits = List.of();
+            if (view.showsSplits()) {
+                boolean fits = fullSplits.size() + 1 + places.size() <= TimerUtil.MAX_LINES;
+                splits = view == SidebarView.FULL && fits ? fullSplits : compactSplits;
+            }
+
+            List<String> lines = new ArrayList<>(splits);
+            if (!splits.isEmpty() && !places.isEmpty()) lines.add("");
+            lines.addAll(places);
             TimerUtil.setLines(viewer, lines);
         });
     }

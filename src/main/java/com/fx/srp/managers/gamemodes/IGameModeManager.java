@@ -62,6 +62,12 @@ public interface IGameModeManager {
      */
     void abort(@NonNull Speedrun run, CommandSender sender, String reason);
 
+    /** Stops the clock and freezes everyone in the run, or stops a resume countdown. */
+    void pause(Speedrun run, Player by);
+
+    /** Counts down, then unfreezes everyone and restarts the clock. */
+    void resume(Speedrun run, Player by);
+
     /**
      * Exposes this manager as a MultiplayerGameModeManager if supported.
      */

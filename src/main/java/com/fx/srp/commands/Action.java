@@ -86,7 +86,24 @@ public enum Action {
         GameMode gameMode = ctx.get(CommandRegistry.ContextKeys.GAME_MODE.getKey());
         SidebarView view = ctx.<SidebarView>getOrDefault(CommandRegistry.ContextKeys.VIEW.getKey(), null);
         gameManager.setSidebarView((Player) ctx.getSender(), view, gameMode);
-    }, EnumArgument.optional(SidebarView.class, CommandRegistry.ContextKeys.VIEW.getKey()));
+    }, EnumArgument.optional(SidebarView.class, CommandRegistry.ContextKeys.VIEW.getKey())),
+
+    PAUSE((gameManager, ctx) -> gameManager.pauseRun((Player) ctx.getSender(), true)),
+
+    RESUME((gameManager, ctx) -> gameManager.pauseRun((Player) ctx.getSender(), false)),
+
+    WAYPOINT(Action::waypoint, waypointArgument()),
+
+    WP(Action::waypoint, waypointArgument());
+
+    private static void waypoint(GameManager gameManager, CommandContext<CommandSender> ctx) {
+        String input = ctx.<String>getOrDefault(CommandRegistry.ContextKeys.WAYPOINT.getKey(), "");
+        gameManager.handleWaypoint((Player) ctx.getSender(), input);
+    }
+
+    private static CommandArgument<CommandSender, String> waypointArgument() {
+        return StringArgument.optional(CommandRegistry.ContextKeys.WAYPOINT.getKey(), StringArgument.StringMode.GREEDY);
+    }
 
     private final BiConsumer<GameManager, CommandContext<CommandSender>> executor;
     private final List<CommandArgument<CommandSender, ?>> arguments;

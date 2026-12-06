@@ -4,9 +4,9 @@ import java.util.Locale;
 
 /** What a player's run sidebar shows under the timer. */
 public enum SidebarView {
-    FULL("all splits and teammates"),
-    COMPACT("last and next split, teammate directions"),
-    COORDS("teammate directions and coordinates"),
+    FULL("all splits, teammates and waypoints"),
+    COMPACT("last and next split, teammate and waypoint directions"),
+    COORDS("teammates and waypoints with coordinates"),
     TIMER("timer only"),
     OFF("hidden");
 

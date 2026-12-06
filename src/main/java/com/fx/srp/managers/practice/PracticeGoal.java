@@ -9,8 +9,8 @@ import org.bukkit.Material;
 @Getter
 public enum PracticeGoal {
     PORTAL("light a nether portal", null, null, 0),
-    BASTION("hold 12 ender pearls", "into the bastion", Material.ENDER_PEARL, 12),
-    BLAZE_ROD("hold 6 blaze rods", "first blaze rod", Material.BLAZE_ROD, 6),
+    BASTION("get 12 ender pearls", "into the bastion", Material.ENDER_PEARL, 12),
+    BLAZE_ROD("get 6 blaze rods", "first blaze rod", Material.BLAZE_ROD, 6),
     END("enter the End", null, null, 0),
     HUNT("find the stronghold, then enter the End", "found the stronghold", null, 0),
     DRAGON("kill the dragon", null, null, 0);

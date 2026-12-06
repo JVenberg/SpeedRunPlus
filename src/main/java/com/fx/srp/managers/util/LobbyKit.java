@@ -53,7 +53,7 @@ public final class LobbyKit {
             "§lPractice drills§r\n\n"
                     + CMD + "tp stronghold hunt" + TEXT + ": find it with eyes.\n"
                     + CMD + "tp stronghold blind" + TEXT + ": get there from the nether.\n\n"
-                    + "Bastion: hold 12 pearls. Fortress: hold 6 rods.\n\n"
+                    + "Bastion: get 12 pearls. Fortress: get 6 rods.\n\n"
                     + "Add " + CMD + "solo" + TEXT + " to go alone, " + CMD + "no-kit" + TEXT + " to keep your stuff.",
             "§lPractice, again§r\n\n"
                     + CMD + "/srp practice retry" + TEXT + " goes back to the last start, fresh kit and timer.\n\n"

@@ -1041,6 +1041,7 @@ public class GameManager {
                     + yellow + "pb" + white + ", " + yellow + "leave" + white + " - Back to the last start, and the rest");
             sender.sendMessage(yellow + "/srp practice rebuild [seed]" + white + " - New practice worlds for your party; "
                     + yellow + "rebuild cancel" + white + " stops a countdown, " + yellow + "info" + white + " shows the seed and slots");
+            sender.sendMessage(yellow + "/srp parkour quit" + white + " - Leave the lobby parkour; right-click any lobby sign to use it");
             sender.sendMessage(yellow + "/srp solo" + white + ", " + yellow + "/srp coop" + white + ", "
                     + yellow + "/srp battle" + white + " - Show one mode's full commands");
         }
@@ -1114,6 +1115,8 @@ public class GameManager {
         sender.sendMessage(red + "/srp admin practice list" + white + " - List practice world sets and load slots");
         sender.sendMessage(red + "/srp admin practice unload <id>" + white + " - Save and unload a set");
         sender.sendMessage(red + "/srp admin practice delete <id>" + white + " - Delete a set's worlds");
+        sender.sendMessage("");
+        sender.sendMessage(red + "/srp admin hub rebuild" + white + " - Clear and rebuild the lobby hub around the lobby spawn");
         sender.sendMessage(red + "===========================");
     }
 }

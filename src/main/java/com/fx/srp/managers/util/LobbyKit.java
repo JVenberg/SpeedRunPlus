@@ -28,6 +28,11 @@ public final class LobbyKit {
                     + "Coop: invite with\n" + CMD + "/srp coop request\n<name>" + TEXT + ". They type\n"
                     + CMD + "/srp coop accept" + TEXT + ".\nThen the leader types " + CMD + "/srp start" + TEXT + ".\n\n"
                     + "Press " + CMD + "J" + TEXT + " for a menu.",
+            "§lThe lobby§r\n\n"
+                    + "Right-click the signs. Booths for " + CMD + "Solo" + TEXT + ", " + CMD + "Coop" + TEXT + ", "
+                    + CMD + "Battle" + TEXT + " and this " + CMD + "Guide" + TEXT + ".\n\n"
+                    + "Practice hall to the south: one sign per drill. Sneak-click to go solo.\n\n"
+                    + "PBs on the west wall, parkour through the east gate.",
             "§lSeed types§r\n\n"
                     + CMD + "/srp start village" + TEXT + "\n\n"
                     + "village, temple, shipwreck, ruined_portal or mapless. No type picks one for you.\n\n"
@@ -112,7 +117,8 @@ public final class LobbyKit {
         });
     }
 
-    private static ItemStack guide() {
+    /** A fresh copy of the guide book. */
+    public static ItemStack guide() {
         ItemStack book = new ItemStack(Material.WRITTEN_BOOK);
         BookMeta meta = (BookMeta) book.getItemMeta();
         if (meta == null) return book;

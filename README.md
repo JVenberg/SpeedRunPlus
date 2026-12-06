@@ -129,6 +129,24 @@ nether portal, bastions when you hold 12 ender pearls (split on entering the bas
 rods (split on the first), strongholds when you enter the End, and the End when the dragon dies. Assisted triangulation
 works in the practice overworld when it is enabled, and `/srp triangulation reset` resets it there.
 
+#### 🏛️ **Lobby hub**
+
+On first start the plugin builds a hub around the lobby spawn, a few thousand blocks per tick, and moves the world spawn
+to its entrance. Everything is right-click: a welcome board with the basics, booths for **Solo** (seed picker),
+**Coop** (party status, invites and pending requests) and **Battle** (challenges), a **Guide** booth that hands out
+the guide book again, a practice hall with one sign per drill (sneak-click any practice sign to go solo), a board of
+the best practice time per drill, and a timed parkour with two checkpoints and a top 5. Lobby players can't change
+the hub; ops in creative can.
+
+| Command                  | Description                                                     |
+|:-------------------------|:----------------------------------------------------------------|
+| `/srp parkour quit`      | Leave the parkour (walking off or teleporting away also ends it) |
+| `/srp admin hub rebuild` | Ops: clear the hub's area and build it again                    |
+
+The hub is versioned in `plugins/SRP/hub.yml`, which keeps its origin; a plugin update with a new hub layout rebuilds
+it on the next start. Rebuilding only touches the hub's own box and logs what it cleared. Parkour bests are in
+`parkour.yml`. Set `hub.enabled: false` in `config.yml` to never build it.
+
 ### 🛡️ Admin commands
 
 Administrative commands exist for managing runs, troubleshooting issues, and performing maintenance actions.

@@ -75,6 +75,7 @@ public class PracticeTimers {
     private final File recordsFile;
     private final YamlConfiguration records;
     private final Map<UUID, Timer> timers = new HashMap<>();
+    private final List<Runnable> recordListeners = new ArrayList<>();
     private BukkitTask ticker;
 
     public PracticeTimers(Plugin plugin) {
@@ -251,6 +252,7 @@ public class PracticeTimers {
         if (record) {
             records.set(path, time);
             saveRecords();
+            recordListeners.forEach(Runnable::run);
         }
         String pb = record
                 ? ChatColor.GOLD + "New PB!" + (best > 0 ? ChatColor.GRAY + " (was " + format(best) + ")" : "")
@@ -276,6 +278,24 @@ public class PracticeTimers {
         if (team == null || team.members.size() < 2 || team.finished || team.startedAt == 0) return "";
         team.finished = true;
         return ChatColor.GRAY + "  team time " + ChatColor.WHITE + format(now - team.startedAt);
+    }
+
+    /** Runs {@code listener} each time a new personal best is saved. */
+    public void onRecord(Runnable listener) {
+        recordListeners.add(listener);
+    }
+
+    /** Every player's best time in milliseconds, by player and then by drill key. */
+    public Map<UUID, Map<String, Long>> allRecords() {
+        Map<UUID, Map<String, Long>> all = new HashMap<>();
+        for (String uuid : records.getKeys(false)) {
+            ConfigurationSection section = records.getConfigurationSection(uuid);
+            if (section == null) continue;
+            Map<String, Long> times = new HashMap<>();
+            section.getKeys(false).forEach(key -> times.put(key, section.getLong(key)));
+            all.put(UUID.fromString(uuid), times);
+        }
+        return all;
     }
 
     /** Lists the player's practice personal bests. */
@@ -326,7 +346,7 @@ public class PracticeTimers {
         return Math.sqrt(dx * dx + dz * dz);
     }
 
-    static String format(long millis) {
+    public static String format(long millis) {
         long minutes = millis / 60000;
         long seconds = (millis / 1000) % 60;
         return String.format("%d:%02d.%03d", minutes, seconds, millis % 1000);

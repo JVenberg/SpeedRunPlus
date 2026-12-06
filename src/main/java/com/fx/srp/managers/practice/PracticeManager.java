@@ -67,7 +67,7 @@ public class PracticeManager {
     private final GameManager gameManager;
     @Getter private final PracticeSets sets;
     private final FeatureLocator locator;
-    private final PracticeTimers timers;
+    @Getter private final PracticeTimers timers;
     private final NamespacedKey legacyMarker;
     private final NamespacedKey setKey;
     private final NamespacedKey returnKey;

@@ -92,3 +92,9 @@ afk:
   # Minimum number of blocks the player needs to move
   # to be considered active between each AFK check
   min-distance: 1.0
+
+# Lobby hub: a plaza around the lobby spawn with right-click stations, a practice hall and a parkour
+hub:
+
+  # Build the hub on startup when it isn't built yet or its layout changed (/srp admin hub rebuild rebuilds it)
+  enabled: true

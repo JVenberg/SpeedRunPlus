@@ -9,6 +9,7 @@ import com.fx.srp.listeners.PlayerEventListener;
 import com.fx.srp.listeners.PracticeListener;
 import com.fx.srp.listeners.WorldEventListener;
 import com.fx.srp.commands.CommandRegistry;
+import com.fx.srp.hub.LobbyHub;
 import com.fx.srp.managers.GameManager;
 import com.fx.srp.menu.MenuChannel;
 import com.onarandombox.MultiverseCore.MultiverseCore;
@@ -38,6 +39,7 @@ public class SpeedRunPlus extends JavaPlugin {
     // External plugin APIs
     @Getter private MVWorldManager mvWorldManager;
     @Getter private MultiverseNetherPortals portalManager;
+    private LobbyHub hub;
 
     /**
      * Loading the plugin when enabled by Bukkit
@@ -52,6 +54,7 @@ public class SpeedRunPlus extends JavaPlugin {
 
         // Initialize the game manager
         gameManager = new GameManager(this);
+        hub = new LobbyHub(this, gameManager);
 
         // Initialize Cloud Command framework
         initializeCloudCommands(gameManager);
@@ -61,6 +64,7 @@ public class SpeedRunPlus extends JavaPlugin {
 
         // Feed the client mod's menu
         new MenuChannel(this, gameManager).register();
+        hub.start();
 
         // Plugin server console banner
         String reset = "\u001B[0m";
@@ -81,6 +85,7 @@ public class SpeedRunPlus extends JavaPlugin {
      */
     @Override
     public void onDisable() {
+        hub.shutdown();
         gameManager.shutdown();
         logger.info("[SRP] The plugin has stopped successfully!");
     }
@@ -119,6 +124,7 @@ public class SpeedRunPlus extends JavaPlugin {
 
             // Register commands
             CommandRegistry.registerCommands(commandManager, gameManager);
+            hub.registerCommands(commandManager);
 
         } catch (Exception e) {
             logger.severe("Failed to initialize commands");
@@ -150,6 +156,7 @@ public class SpeedRunPlus extends JavaPlugin {
         Bukkit.getPluginManager().registerEvents(new WorldEventListener(gameManager), this);
         Bukkit.getPluginManager().registerEvents(new CommandListener(gameManager), this);
         Bukkit.getPluginManager().registerEvents(new PracticeListener(gameManager.getPracticeManager()), this);
+        Bukkit.getPluginManager().registerEvents(hub.getListener(), this);
     }
 
     private boolean isPaper() {

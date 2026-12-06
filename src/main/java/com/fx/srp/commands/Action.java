@@ -110,7 +110,7 @@ public enum Action {
     }
 
     private static final String SEED_TYPES_HINT = "Seed types: village, temple, shipwreck, ruined_portal, mapless, "
-            + "random, unfiltered; add op for a stronger seed (stricter filter).";
+            + "random, unfiltered; add op for a much closer bastion and fortress.";
 
     private static void start(GameManager gameManager, CommandContext<CommandSender> ctx) {
         Player sender = (Player) ctx.getSender();

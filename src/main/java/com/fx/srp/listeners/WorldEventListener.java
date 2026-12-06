@@ -212,13 +212,13 @@ public class WorldEventListener implements Listener {
     }
 
     /**
-     * Blocks new mobs from appearing in a paused run's worlds, and freezes any that still do.
+     * Blocks new mobs from appearing in a frozen run's worlds, and freezes any that still do.
      *
      * @param event the creature spawn event
      */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onCreatureSpawn(CreatureSpawnEvent event) {
-        if (!gameManager.isPausedRunWorld(event.getLocation().getWorld())) return;
+        if (!gameManager.isFrozenRunWorld(event.getLocation().getWorld())) return;
         if (BLOCKED_WHILE_PAUSED.contains(event.getSpawnReason())) {
             event.setCancelled(true);
             return;

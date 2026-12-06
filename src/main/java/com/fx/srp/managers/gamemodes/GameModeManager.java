@@ -99,13 +99,14 @@ public abstract class GameModeManager<T extends Speedrun> implements IGameModeMa
      * @param players the collection of {@link Speedrunner}s participating
      */
     protected void startCountdown(T run, Collection<Speedrunner> players) {
+        run.setState(Speedrun.State.COUNTDOWN);
+        setWorldsFrozen(run, true);
         // Delay slightly to let the world load
         Bukkit.getScheduler().runTaskLater(plugin, () -> start(run, players), 20L);
     }
 
     private void start(T run, Collection<Speedrunner> players) {
-        // Create the timer and update the game state
-        run.setState(Speedrun.State.COUNTDOWN);
+        if (run.getState() != Speedrun.State.COUNTDOWN) return;
         run.initializeTimers();
 
         new BukkitRunnable() {
@@ -113,8 +114,8 @@ public abstract class GameModeManager<T extends Speedrun> implements IGameModeMa
 
             @Override
             public void run() {
-                // All players must stay online
-                if (players.stream().anyMatch(p -> !p.getPlayer().isOnline())) {
+                // All players must stay online, and the run must not have ended
+                if (run.getState() != Speedrun.State.COUNTDOWN || players.stream().anyMatch(p -> !p.getPlayer().isOnline())) {
                     cancel();
                     return;
                 }
@@ -133,6 +134,8 @@ public abstract class GameModeManager<T extends Speedrun> implements IGameModeMa
                     seconds--;
                     return;
                 }
+
+                setWorldsFrozen(run, false);
 
                 // Start stopwatch
                 run.getStopWatch().reset();

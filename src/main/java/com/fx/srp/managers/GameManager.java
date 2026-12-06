@@ -851,27 +851,28 @@ public class GameManager {
     }
 
     /**
-     * Keeps mobs in a newly loaded chunk of a run world in step with whether the run is paused.
+     * Keeps mobs in a newly loaded chunk of a run world in step with whether the run is frozen.
      *
      * @param chunk the chunk
      */
     public void handleChunkLoad(Chunk chunk) {
         if (worldManager.getWorldOwnerUUID(chunk.getWorld()).isEmpty()) return;
-        boolean paused = isPausedRunWorld(chunk.getWorld());
+        boolean frozen = isFrozenRunWorld(chunk.getWorld());
         Bukkit.getScheduler().runTask(plugin, () -> {
-            if (chunk.isLoaded()) Arrays.stream(chunk.getEntities()).forEach(entity -> WorldFreezer.setFrozen(entity, paused));
+            if (chunk.isLoaded()) Arrays.stream(chunk.getEntities()).forEach(entity -> WorldFreezer.setFrozen(entity, frozen));
         });
     }
 
     /**
-     * Whether a world belongs to a run that is paused.
+     * Whether a world belongs to a run that is paused or counting down to its start.
      *
      * @param world the world
-     * @return {@code true} if the world's run is paused
+     * @return {@code true} if the world's run is frozen
      */
-    public boolean isPausedRunWorld(World world) {
+    public boolean isFrozenRunWorld(World world) {
         if (world == null || worldManager.getWorldOwnerUUID(world).isEmpty()) return false;
-        return getActiveRun(world).map(run -> run.getState() == Speedrun.State.PAUSED).orElse(false);
+        return getActiveRun(world).map(run -> run.getState() == Speedrun.State.PAUSED
+                || run.getState() == Speedrun.State.COUNTDOWN).orElse(false);
     }
 
     /**
@@ -1040,8 +1041,9 @@ public class GameManager {
         if (mode != GameMode.BATTLE) {
             sender.sendMessage(white + "Seed types: village, temple, shipwreck, ruined_portal, mapless, random (any of those), "
                     + "or unfiltered (a plain random seed). With no type, one of the five is picked by weight. "
-                    + "Add op for a stronger seed: filteredseed.com's stricter OP filter for that type, e.g. start village op "
-                    + "(village, temple, shipwreck and mapless have one; ruined_portal does not).");
+                    + "Add op for a stricter filter, e.g. start village op: the bastion is within 32 blocks instead of 96, "
+                    + "and the fortress within 112 of it instead of 256. Mapless op also brings spawn and a ravine closer "
+                    + "and guarantees 2 TNT; shipwreck op brings the ravine closer. ruined_portal has no op version.");
             sender.sendMessage(white + "Sidebar views: full, compact (last and next split), coords (teammates and waypoints), "
                     + "timer, off.");
         }

@@ -80,7 +80,7 @@ public class PracticeManager {
     private final Map<UUID, List<EyeThrow>> eyeThrows = new HashMap<>();
     // Player -> id of the set they died in, so they respawn there
     private final Map<UUID, String> diedIn = new HashMap<>();
-    // Players who logged off inside and are waiting in the lobby for their set to load
+    // Players who logged off inside, waiting in the lobby for their set to load
     private final Set<UUID> returning = new HashSet<>();
     // Set id -> rebuild counting down
     private final Map<String, PendingRebuild> rebuilds = new HashMap<>();
@@ -173,7 +173,7 @@ public class PracticeManager {
         });
     }
 
-    /** Cleans up practice worlds left from before the restart and restores the parties that were practicing. */
+    /** Cleans up practice worlds from before the restart and restores practicing parties. */
     public void start() {
         sets.startup();
         sets.takeSavedParties().forEach(gameManager::restoreParty);
@@ -192,7 +192,7 @@ public class PracticeManager {
         sets.shutdown(owner -> Optional.ofNullable(Bukkit.getPlayer(owner)).flatMap(gameManager::partyOf).orElse(List.of()));
     }
 
-    // Drops searches, retry starts and eye throws that point into a set about to unload or be deleted
+    // Drops searches, retry starts and eye throws pointing into a set that is going away
     private void release(PracticeGrounds set) {
         List<Search> stale = searches.values().stream().filter(search -> set.getId().equals(search.setId))
                 .distinct().collect(Collectors.toList());
@@ -274,19 +274,16 @@ public class PracticeManager {
         Search search = startSearch(player, solo);
         search.setId = set.get().getId();
         Location landing = start.landing;
-        PracticeGrounds.loadAround(world, landing.getBlockX() >> 4, landing.getBlockZ() >> 4, 1).whenComplete((ignored, error) -> {
-            if (!plugin.isEnabled()) return;
-            Bukkit.getScheduler().runTask(plugin, () -> {
-                if (search.cancelled || !sets.isCurrent(world)) return;
-                List<Player> movers = claim(search, set.get());
-                if (movers.isEmpty()) return;
-                if (error != null) {
-                    movers.forEach(member -> member.sendMessage(ChatColor.RED + "The start took too long to load. Try again."));
-                    return;
-                }
-                begin(set.get(), movers, start, search.initiator, ChatColor.GREEN + "Retry: " + ChatColor.WHITE + start.label + ".");
-            });
-        });
+        PracticeGrounds.loadAround(world, landing.getBlockX() >> 4, landing.getBlockZ() >> 4, 1).whenComplete((ignored, error) -> sync(() -> {
+            if (search.cancelled || !sets.isCurrent(world)) return;
+            List<Player> movers = claim(search, set.get());
+            if (movers.isEmpty()) return;
+            if (error != null) {
+                movers.forEach(member -> member.sendMessage(ChatColor.RED + "The start took too long to load. Try again."));
+                return;
+            }
+            begin(set.get(), movers, start, search.initiator, ChatColor.GREEN + "Retry: " + ChatColor.WHITE + start.label + ".");
+        }));
     }
 
     /** Replaces the player's inventory with a speedrun kit. */
@@ -358,11 +355,7 @@ public class PracticeManager {
         timers.sendRecords(player);
     }
 
-    /**
-     * The old name for {@link #rebuild}, kept for older clients; answers to the votes it used to start are gone.
-     *
-     * @param answer {@code yes} or {@code no} from an old vote button, or {@code null}
-     */
+    /** Rebuilds under the old name that older clients still send. */
     public void reset(Player player, String answer) {
         if (answer != null) {
             player.sendMessage(ChatColor.YELLOW + "Votes are gone: anyone in your party can rebuild your practice worlds with "
@@ -450,7 +443,6 @@ public class PracticeManager {
         comingBack.add(requester);
         PracticeGrounds fresh = sets.rebuild(old, seed);
         comingBack.forEach(uuid -> Optional.ofNullable(Bukkit.getPlayer(uuid)).ifPresent(player -> {
-            player.sendMessage(ChatColor.YELLOW + "Rebuilding your practice worlds " + (seed == null ? "with a new seed" : "with seed " + seed) + "...");
             sets.whenReady(fresh, player, set -> set.entry(entry -> {
                 if (!player.isOnline() || !canEnter(player) || !sets.resolves(player, set)) return;
                 moveAlive(player, entry);
@@ -459,7 +451,7 @@ public class PracticeManager {
         }));
     }
 
-    // Numbers are used as they are; any other text is hashed the way the game does it
+    // Numbers are used as is; other text is hashed the way the game does it
     private static long parseSeed(String text) {
         try {
             return Long.parseLong(text.trim());
@@ -579,7 +571,7 @@ public class PracticeManager {
     }
 
     /**
-     * Welcomes back a player who logged off in practice, taking them back to where they were if they can.
+     * Welcomes back a player who logged off in practice, returning them to their spot.
      *
      * @return {@code true} if the player keeps their practice state
      */
@@ -621,7 +613,11 @@ public class PracticeManager {
         };
         returning.add(uuid);
         boolean accepted = sets.ensureReady(player, null, ready -> {
-            if (!returning.contains(uuid) || !player.isOnline() || !isInLobby(player) || gameManager.isInRun(player)) return;
+            if (!returning.contains(uuid)) return;
+            if (!player.isOnline() || !isInLobby(player) || gameManager.isInRun(player)) {
+                returning.remove(uuid);
+                return;
+            }
             World world = Bukkit.getWorld(spot[5]);
             if (world == null || !ready.contains(world)) {
                 ready.entry(entry -> arrive(player, entry));
@@ -635,11 +631,10 @@ public class PracticeManager {
                 ready.entry(entry -> arrive(player, entry));
                 return;
             }
-            PracticeGrounds.loadAround(world, to.getBlockX() >> 4, to.getBlockZ() >> 4, 1).whenComplete((ignored, error) ->
-                    Bukkit.getScheduler().runTask(plugin, () -> {
-                        if (ready.isReady()) arrive(player, to);
-                        else giveUp.run();
-                    }));
+            PracticeGrounds.loadAround(world, to.getBlockX() >> 4, to.getBlockZ() >> 4, 1).whenComplete((ignored, error) -> sync(() -> {
+                if (ready.isReady()) arrive(player, to);
+                else giveUp.run();
+            }));
         }, giveUp);
         if (!accepted) {
             returning.remove(uuid);
@@ -650,9 +645,14 @@ public class PracticeManager {
     }
 
     private void arrive(Player player, Location to) {
-        if (!returning.contains(player.getUniqueId()) || !player.isOnline() || !isInLobby(player)) return;
+        UUID uuid = player.getUniqueId();
+        if (!returning.contains(uuid)) return;
+        if (!player.isOnline() || !isInLobby(player)) {
+            returning.remove(uuid);
+            return;
+        }
         player.teleport(to);
-        returning.remove(player.getUniqueId());
+        returning.remove(uuid);
         player.getPersistentDataContainer().remove(returnKey);
         player.sendMessage(ChatColor.GREEN + "Back in your practice worlds.");
     }
@@ -683,7 +683,7 @@ public class PracticeManager {
      *                      Party changes
      * ========================================================== */
 
-    /** Moves a player who joined a party into the party's worlds, or hands the party theirs. */
+    /** Moves a new party member into the party's worlds, or hands the party theirs. */
     public void onPartyJoined(UUID leader, Player joiner) {
         Optional<PracticeGrounds> own = sets.forOwner(joiner.getUniqueId());
         boolean practicing = own.isPresent() && own.get().contains(joiner.getWorld());
@@ -715,7 +715,7 @@ public class PracticeManager {
         sendOutAlone(member, leader, "You left the party");
     }
 
-    /** Sends the members of a disbanded party out of its worlds, which stay with the leader. */
+    /** Sends a disbanded party's members out of its worlds, which stay with the leader. */
     public void onPartyDisbanded(UUID leader, Collection<UUID> members) {
         members.forEach(uuid -> {
             lastStarts.remove(uuid);
@@ -834,7 +834,7 @@ public class PracticeManager {
         }
     }
 
-    /** Sends the end exit back into the set, and stops pearls and gateways from passing the border. */
+    /** Sends the end exit back into the set; pearls and gateways stop at the border. */
     public void handleTeleport(PlayerTeleportEvent event) {
         Location to = event.getTo();
         World from = event.getFrom().getWorld();
@@ -882,6 +882,10 @@ public class PracticeManager {
         return false;
     }
 
+    private void sync(Runnable task) {
+        if (plugin.isEnabled()) Bukkit.getScheduler().runTask(plugin, task);
+    }
+
     // A player on the death screen can't be teleported, and would keep a world from unloading
     private static void moveAlive(Player player, Location to) {
         if (player.isDead()) player.spigot().respawn();
@@ -893,7 +897,8 @@ public class PracticeManager {
         data.set(setKey, PersistentDataType.STRING, id);
         data.remove(legacyMarker);
         sendMenu(player);
-        if (returning.contains(player.getUniqueId())) return;
+        PracticeAdvancements.remember(player, advancementsKey);
+        if (returning.remove(player.getUniqueId())) return;
         PlayerInventory inventory = player.getInventory();
         inventory.clear();
         inventory.setArmorContents(null);
@@ -909,7 +914,6 @@ public class PracticeManager {
         player.setFallDistance(0f);
         player.setGameMode(GameMode.SURVIVAL);
         player.setScoreboard(Bukkit.getScoreboardManager().getMainScoreboard());
-        PracticeAdvancements.remember(player, advancementsKey);
         // Multiverse applies the world's game mode a tick after a world change
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (player.isOnline() && isInGrounds(player)) player.setGameMode(GameMode.SURVIVAL);
@@ -972,20 +976,17 @@ public class PracticeManager {
 
     private void teleportToEnd(Search search, PracticeGrounds set, boolean noKit) {
         World end = set.end();
-        PracticeGrounds.loadAround(end, 6, 0, 1).whenComplete((ignored, error) -> {
-            if (!plugin.isEnabled()) return;
-            Bukkit.getScheduler().runTask(plugin, () -> {
-                if (search.cancelled || !sets.isCurrent(end)) return;
-                List<Player> movers = claim(search, set);
-                if (movers.isEmpty()) return;
-                if (error != null) {
-                    movers.forEach(member -> member.sendMessage(ChatColor.RED + "The End took too long to load. Try again."));
-                    return;
-                }
-                Start start = new Start(PracticeFeature.END, new Location(end, 100.5, 49, 0.5, 90f, 0f), null, null, noKit);
-                begin(set, movers, start, search.initiator, ChatColor.GREEN + "The End.");
-            });
-        });
+        PracticeGrounds.loadAround(end, 6, 0, 1).whenComplete((ignored, error) -> sync(() -> {
+            if (search.cancelled || !sets.isCurrent(end)) return;
+            List<Player> movers = claim(search, set);
+            if (movers.isEmpty()) return;
+            if (error != null) {
+                movers.forEach(member -> member.sendMessage(ChatColor.RED + "The End took too long to load. Try again."));
+                return;
+            }
+            Start start = new Start(PracticeFeature.END, new Location(end, 100.5, 49, 0.5, 90f, 0f), null, null, noKit);
+            begin(set, movers, start, search.initiator, ChatColor.GREEN + "The End.");
+        }));
     }
 
     /** Starts an attempt for everyone: teleport, kit, armed timer, shared team time. */
@@ -1083,7 +1084,7 @@ public class PracticeManager {
                 .map(Bukkit::getPlayer).filter(member -> member != null).collect(Collectors.toList());
     }
 
-    // Free to move within the set: not in a run, and in the lobby or the set
+    // Free to move within the set: not in a run, in the lobby or set
     private boolean eligible(Player player, PracticeGrounds set) {
         return player.isOnline() && !player.isDead() && !gameManager.isInRun(player) && sets.resolves(player, set)
                 && (set.contains(player.getWorld()) || isInLobby(player));
@@ -1370,7 +1371,7 @@ public class PracticeManager {
         return wait > 0 ? Optional.of("Just rebuilt: wait " + (wait + 999) / 1000 + " s") : Optional.empty();
     }
 
-    /** Online players in the same set as the viewer, or in the viewer's own set from the lobby. */
+    /** Online players in the viewer's set, or in their own set from the lobby. */
     public List<Player> setPlayers(Player viewer) {
         Optional<PracticeGrounds> set = sets.byWorld(viewer.getWorld());
         if (set.isEmpty()) set = sets.forPlayer(viewer);

@@ -27,7 +27,7 @@ import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.stream.Stream;
 
-/** Runs practice world work one step at a time, ticks apart, so the server never stalls for long. */
+/** Runs practice world work one step at a time, ticks apart, so nothing stalls. */
 public class WorldOps implements Listener {
 
     /** One unit of main-thread work that calls {@code done} when finished, possibly ticks later. */
@@ -35,7 +35,7 @@ public class WorldOps implements Listener {
         void run(Runnable done) throws Exception;
     }
 
-    /** A queued series of steps that run in order, each a few ticks after the last finished. */
+    /** Queued steps that run in order, each a few ticks after the last finished. */
     public final class Job {
         private final String label;
         private final List<String> names = new ArrayList<>();
@@ -127,26 +127,29 @@ public class WorldOps implements Listener {
 
     private void pump() {
         if (stepRunning || pending != null) return;
-        if (current == null || current.cancelled || current.next >= current.steps.size()) {
-            current = queue.poll();
-            if (current == null) return;
-            current.onStart.run();
-        }
-        Job job = current;
-        int index = job.next++;
-        String name = job.names.get(index);
-        long started = System.nanoTime();
-        stepRunning = true;
         boolean[] finished = {false};
-        Runnable done = () -> {
-            if (finished[0]) return;
-            finished[0] = true;
-            plugin.getLogger().info("Practice " + job.label + ": " + name + " took "
-                    + (System.nanoTime() - started) / 1_000_000 + " ms");
-            stepRunning = false;
-            schedulePump();
-        };
+        Job job = current;
+        String name = "start";
         try {
+            if (job == null || job.cancelled || job.next >= job.steps.size()) {
+                current = job = queue.poll();
+                if (job == null) return;
+                job.onStart.run();
+            }
+            Job running = job;
+            int index = job.next++;
+            String step = job.names.get(index);
+            name = step;
+            long started = System.nanoTime();
+            stepRunning = true;
+            Runnable done = () -> {
+                if (finished[0]) return;
+                finished[0] = true;
+                plugin.getLogger().info("Practice " + running.label + ": " + step + " took "
+                        + (System.nanoTime() - started) / 1_000_000 + " ms");
+                stepRunning = false;
+                schedulePump();
+            };
             job.steps.get(index).run(done);
         } catch (Exception e) {
             finished[0] = true;
@@ -154,7 +157,8 @@ public class WorldOps implements Listener {
             job.cancelled = true;
             plugin.getLogger().log(Level.SEVERE, "Practice " + job.label + " failed at " + name, e);
             job.onFailure.accept(e);
-            schedulePump();
+        } finally {
+            if (!stepRunning && !isIdle()) schedulePump();
         }
     }
 
@@ -178,7 +182,7 @@ public class WorldOps implements Listener {
      *                      World helpers
      * ========================================================== */
 
-    // Spawn chunks of a practice world are never kept loaded, so skip generating them at creation
+    // Practice worlds never keep spawn chunks loaded, so skip generating them at creation
     @EventHandler
     public void onWorldInit(WorldInitEvent event) {
         if (PracticeGrounds.idOf(event.getWorld().getName()).isPresent()) {
@@ -207,7 +211,10 @@ public class WorldOps implements Listener {
     public void unload(String name, boolean save) {
         World world = Bukkit.getWorld(name);
         if (world != null) {
-            for (Player player : world.getPlayers()) player.teleport(GameManager.lobbySpawn());
+            for (Player player : world.getPlayers()) {
+                if (player.isDead()) player.spigot().respawn();
+                player.teleport(GameManager.lobbySpawn());
+            }
             if (mvWorldManager.getMVWorld(name) != null) mvWorldManager.unloadWorld(name, false);
             if (!Bukkit.unloadWorld(world, save)) throw new IllegalStateException("Could not unload " + name);
         }
@@ -238,7 +245,7 @@ public class WorldOps implements Listener {
         return result;
     }
 
-    // Only ever deletes a direct child of the world container whose name is a practice world's
+    // Only deletes direct children of the world container with practice world names
     private boolean deleteFolder(File container, File folder) {
         try {
             File canonical = folder.getCanonicalFile();

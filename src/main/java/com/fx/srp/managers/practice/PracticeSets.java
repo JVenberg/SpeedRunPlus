@@ -15,6 +15,7 @@ import org.bukkit.World;
 import org.bukkit.boss.BarColor;
 import org.bukkit.boss.BarStyle;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
@@ -23,6 +24,11 @@ import org.bukkit.scheduler.BukkitTask;
 import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -46,7 +52,7 @@ public class PracticeSets {
 
     /** What the practice manager does when a set's worlds go away. */
     public interface Hooks {
-        /** The set is about to unload or be deleted: drop anything that points into its worlds. */
+        /** The set is unloading or being deleted: drop anything pointing into its worlds. */
         void releasing(PracticeGrounds set);
 
         /** The set's worlds are gone for good. */
@@ -60,11 +66,18 @@ public class PracticeSets {
     private static final long EVICT_MIN_IDLE_MS = 10_000L;
     private static final String ID_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789";
     private static final String HEADER = "Practice sets. The settings are read when the server starts.";
+    private static final String LOAD_FAILED = "Your practice worlds couldn't be loaded. /srp practice rebuild replaces them with new ones.";
 
     private final SpeedRunPlus plugin;
     private final MVWorldManager mvWorldManager;
     private final MultiverseNetherPortals portalManager;
     private final File file;
+    // practice.yml didn't parse, so it is left alone and no stored set is deleted
+    private final boolean readOnly;
+    // Only a file with every top level key can call a set folder orphaned
+    private final boolean complete;
+    private ConfigurationSection knownSettings;
+    private String lastSaved;
     @Getter private final PracticeSettings settings;
     private final WorldOps ops;
     private final Function<Player, UUID> ownerOf;
@@ -73,7 +86,7 @@ public class PracticeSets {
 
     private final Map<UUID, PracticeGrounds> byOwner = new HashMap<>();
     private final Map<String, PracticeGrounds> byId = new LinkedHashMap<>();
-    // Sets that never became ready or are being deleted; their worlds go at the next chance
+    // Sets never ready or being deleted; their worlds go at the next chance
     private final Set<String> pendingDeletes = new LinkedHashSet<>();
     private final Set<String> purging = new HashSet<>();
     private final Set<String> straysUnloading = new HashSet<>();
@@ -87,13 +100,56 @@ public class PracticeSets {
         this.ownerOf = ownerOf;
         this.hooks = hooks;
         this.file = new File(plugin.getDataFolder(), "practice.yml");
-        YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file);
+        YamlConfiguration yaml = new YamlConfiguration();
+        boolean parsed = true;
+        if (file.exists()) {
+            try {
+                yaml.load(file);
+            } catch (IOException | InvalidConfigurationException e) {
+                parsed = false;
+                setAside("practice.yml could not be read, so no practice worlds are deleted and it is not written until"
+                        + " it is fixed and the server restarts", e);
+                yaml = settingsOnly(file);
+            }
+        }
+        this.readOnly = !parsed;
+        this.complete = parsed && yaml.contains("version") && yaml.contains("pending-deletes");
         ConfigurationSection section = yaml.getConfigurationSection("settings");
         if (section == null) section = yaml.createSection("settings");
         PracticeSettings.fillDefaults(section);
+        this.knownSettings = section;
         this.settings = PracticeSettings.of(section);
         this.ops = new WorldOps(plugin, mvWorldManager, settings);
-        read(yaml);
+        if (parsed) read(yaml);
+    }
+
+    // The settings block alone often still parses when the sets below it are what broke
+    private static YamlConfiguration settingsOnly(File file) {
+        YamlConfiguration yaml = new YamlConfiguration();
+        try {
+            StringBuilder block = new StringBuilder();
+            boolean inside = false;
+            for (String line : new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8).split("\\R")) {
+                if (!line.isEmpty() && !Character.isWhitespace(line.charAt(0)) && !line.startsWith("#")) {
+                    inside = line.startsWith("settings:");
+                }
+                if (inside) block.append(line).append('\n');
+            }
+            yaml.loadFromString(block.toString());
+            return yaml;
+        } catch (IOException | InvalidConfigurationException | RuntimeException e) {
+            return new YamlConfiguration();
+        }
+    }
+
+    private void setAside(String message, Exception error) {
+        File broken = new File(file.getParentFile(), "practice.yml.broken");
+        try {
+            Files.copy(file.toPath(), broken.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            plugin.getLogger().log(Level.SEVERE, message + ". A copy is in practice.yml.broken.", error);
+        } catch (IOException e) {
+            plugin.getLogger().log(Level.SEVERE, message + ". It could not be copied to practice.yml.broken.", error);
+        }
     }
 
     private void read(YamlConfiguration yaml) {
@@ -170,7 +226,7 @@ public class PracticeSets {
                 && byOwner.get(set.getOwner()) == set;
     }
 
-    /** Whether {@code world} is the loaded world of a ready set, not one being replaced or unloaded. */
+    /** Whether {@code world} is the loaded world of a ready set, not one going away. */
     public boolean isCurrent(World world) {
         return world != null && byWorld(world).filter(PracticeGrounds::isReady).isPresent()
                 && world.equals(Bukkit.getWorld(world.getName()));
@@ -181,7 +237,7 @@ public class PracticeSets {
         return (int) byId.values().stream().filter(PracticeSets::holdsSlot).count();
     }
 
-    // Unloading sets keep their slot until their worlds are gone, unless they were evicted for another set
+    // Unloading sets keep their slot until their worlds are gone, unless evicted for another
     private static boolean holdsSlot(PracticeGrounds set) {
         switch (set.getState()) {
             case QUEUED:
@@ -215,7 +271,7 @@ public class PracticeSets {
      *                      Getting a set ready
      * ========================================================== */
 
-    /** Runs {@code action} once the requester's set is ready; {@code false} if every slot is taken. */
+    /** Runs {@code action} once the requester's set is ready; {@code false} if slots are full. */
     public boolean ensureReady(Player requester, Long seed, Consumer<PracticeGrounds> action, Runnable dropped) {
         UUID owner = ownerOf(requester);
         PracticeGrounds set = byOwner.get(owner);
@@ -268,13 +324,16 @@ public class PracticeSets {
                 + (hasSet ? " Your worlds are saved; try again in a few minutes." : " Try again in a few minutes.");
     }
 
-    /** Runs {@code action} for the player when the set is ready, showing the build progress until then. */
+    /** Runs {@code action} for the player when the set is ready, showing progress meanwhile. */
     public void whenReady(PracticeGrounds set, Player player, Consumer<PracticeGrounds> action, Runnable dropped) {
         if (set.isReady()) {
             action.accept(set);
             return;
         }
-        set.waiters.removeIf(waiter -> waiter.player.equals(player.getUniqueId()));
+        List<Waiter> replaced = set.waiters.stream().filter(waiter -> waiter.player.equals(player.getUniqueId()))
+                .collect(Collectors.toList());
+        set.waiters.removeAll(replaced);
+        replaced.forEach(waiter -> waiter.dropped.run());
         set.waiters.add(new Waiter(player.getUniqueId(), action, dropped));
         if (set.bossBar == null) set.bossBar = Bukkit.createBossBar("", BarColor.GREEN, BarStyle.SEGMENTED_10);
         set.bossBar.addPlayer(player);
@@ -308,7 +367,7 @@ public class PracticeSets {
             case LOADING:
                 return "Loading your practice worlds...";
             case REBUILDING:
-                return "Rebuilding your practice worlds. You'll go in when they're ready.";
+                return "Rebuilding your practice worlds with seed " + set.getSeed() + ". You'll go in when they're ready.";
             default:
                 return isFresh(set) ? "Building your practice worlds. This takes a few seconds; you'll go in when they're ready."
                         : "Loading your practice worlds...";
@@ -350,7 +409,7 @@ public class PracticeSets {
      *                      Lifecycle
      * ========================================================== */
 
-    /** Starts building a new set for {@code owner}; the caller makes sure a slot is free. */
+    /** Starts building a new set for {@code owner}; the caller frees a slot first. */
     PracticeGrounds create(UUID owner, String ownerName, Long seed, boolean rebuild) {
         String id = newId();
         long now = System.currentTimeMillis();
@@ -373,7 +432,7 @@ public class PracticeSets {
         String id = set.getId();
         long seed = set.getSeed();
         set.setProgress(0);
-        set.job = ops.job((fresh ? "build " : "load ") + id)
+        WorldOps.Job job = ops.job((fresh ? "build " : "load ") + id)
                 .onStart(() -> {
                     if (set.getState() == State.QUEUED) set.setState(fresh ? State.CREATING : State.LOADING);
                     refreshBars();
@@ -401,12 +460,14 @@ public class PracticeSets {
                             .whenComplete((ignored, error) -> sync(done));
                 })
                 .step("ready", () -> ready(set))
-                .onFailure(error -> failed(set, fresh))
-                .submit();
+                .onFailure(error -> failed(set, fresh));
+        set.job = job;
+        job.submit();
         refreshBars();
     }
 
     private void ready(PracticeGrounds set) {
+        if (set.getState() == State.DELETING) return;
         set.setState(State.READY);
         set.setProgress(100);
         set.job = null;
@@ -426,9 +487,14 @@ public class PracticeSets {
 
     private void failed(PracticeGrounds set, boolean fresh) {
         set.job = null;
-        dropWaiters(set, "Your practice worlds couldn't be " + (fresh ? "built" : "loaded") + ". See the server log.");
-        if (fresh) delete(set, "it could not be built");
-        else unload(set, false);
+        if (fresh) {
+            dropWaiters(set, "Your practice worlds couldn't be built. See the server log.");
+            delete(set, "it could not be built");
+            return;
+        }
+        set.loadFailed = true;
+        dropWaiters(set, LOAD_FAILED);
+        teardown(set, false);
     }
 
     private void dropWaiters(PracticeGrounds set, String message) {
@@ -446,29 +512,46 @@ public class PracticeSets {
     /** Saves and unloads a loaded set; it loads again the next time someone goes in. */
     public void unload(PracticeGrounds set, boolean evicted) {
         if (set.getState() != State.READY) return;
+        teardown(set, evicted);
+    }
+
+    // Also undoes a load that failed partway, so it has no READY check
+    private void teardown(PracticeGrounds set, boolean evicted) {
         set.setState(State.UNLOADING);
         set.slotReleased = evicted;
         hooks.releasing(set);
-        later(DRAIN_TICKS, () -> {
-            if (set.getState() != State.UNLOADING) return;
-            WorldOps.Job job = ops.job("unload " + set.getId()).step("unlink", () -> unlink(set.getId()));
-            set.worldNames().forEach(name -> job.step("save " + name, () -> ops.unload(name, true)));
-            set.job = job.step("done", () -> unloaded(set)).onFailure(error -> unloaded(set)).submit();
-            refreshBars();
-        });
+        later(DRAIN_TICKS, () -> unloadWorlds(set));
+    }
+
+    private void unloadWorlds(PracticeGrounds set) {
+        if (set.getState() != State.UNLOADING) return;
+        WorldOps.Job job = ops.job("unload " + set.getId());
+        set.job = job;
+        job.step("unlink", () -> unlink(set.getId()));
+        set.worldNames().forEach(name -> job.step("save " + name, () -> ops.unload(name, true)));
+        job.step("done", () -> unloaded(set)).onFailure(error -> {
+            set.job = null;
+            plugin.getLogger().warning("Practice set " + set.getId() + " did not unload; trying again in " + SWEEP_TICKS / 20 + " s");
+            later(SWEEP_TICKS, () -> unloadWorlds(set));
+        }).submit();
+        refreshBars();
     }
 
     private void unloaded(PracticeGrounds set) {
         boolean evicted = set.slotReleased;
+        boolean broken = set.loadFailed;
         set.setState(State.UNLOADED);
         set.slotReleased = false;
+        set.loadFailed = false;
         set.job = null;
         set.emptySince = 0;
         set.shortGrace = false;
         plugin.getLogger().info("Practice set " + set.getId() + " unloaded");
         save();
         if (set.waiters.isEmpty()) return;
-        if (!evicted || reserveSlot()) {
+        if (broken) {
+            dropWaiters(set, LOAD_FAILED);
+        } else if (!evicted || reserveSlot()) {
             load(set);
             updateBar(set);
         } else {
@@ -525,8 +608,8 @@ public class PracticeSets {
                 .async("folders", done -> {
                     ops.deleteFolders(names).whenComplete((ok, error) -> sync(() -> {
                         purging.remove(id);
-                        byId.remove(id);
                         if (Boolean.TRUE.equals(ok)) {
+                            byId.remove(id);
                             pendingDeletes.remove(id);
                             plugin.getLogger().info("Practice set " + id + " deleted");
                         } else {
@@ -536,10 +619,7 @@ public class PracticeSets {
                     }));
                     done.run();
                 })
-                .onFailure(error -> {
-                    purging.remove(id);
-                    byId.remove(id);
-                })
+                .onFailure(error -> purging.remove(id))
                 .submit();
     }
 
@@ -587,7 +667,8 @@ public class PracticeSets {
         }
         expire(now);
         if (++sweeps % PURGE_RETRY_SWEEPS == 0) {
-            pendingDeletes.stream().filter(id -> !byId.containsKey(id) && !purging.contains(id))
+            pendingDeletes.stream()
+                    .filter(id -> !purging.contains(id) && byId(id).map(set -> set.getState() == State.DELETING).orElse(true))
                     .collect(Collectors.toList()).forEach(this::purge);
         }
         unloadStrays(false);
@@ -595,6 +676,7 @@ public class PracticeSets {
     }
 
     private void expire(long now) {
+        if (readOnly) return;
         for (PracticeGrounds set : new ArrayList<>(byId.values())) {
             if (set.getState() == State.UNLOADED && now - set.getLastUsed() >= settings.deleteAfterMillis()) {
                 delete(set, "unused for " + settings.getDeleteAfterHours() + " hours");
@@ -611,7 +693,7 @@ public class PracticeSets {
         }
     }
 
-    // A practice world loaded with no set to show for it, say by Multiverse at startup
+    // A practice world loaded with no set behind it, say by Multiverse at startup
     private void unloadStrays(boolean now) {
         for (World world : new ArrayList<>(Bukkit.getWorlds())) {
             String name = world.getName();
@@ -656,7 +738,8 @@ public class PracticeSets {
         expire(System.currentTimeMillis());
         save();
         sweepTask = Bukkit.getScheduler().runTaskTimer(plugin, this::sweep, SWEEP_TICKS, SWEEP_TICKS);
-        plugin.getLogger().info("Practice sets: " + byId.size() + " stored, " + pendingDeletes.size()
+        long stored = byId.values().stream().filter(set -> set.getState() != State.DELETING).count();
+        plugin.getLogger().info("Practice sets: " + stored + " stored, " + pendingDeletes.size()
                 + " to delete, up to " + settings.getMaxLoadedSets() + " loaded at once");
     }
 
@@ -690,7 +773,7 @@ public class PracticeSets {
         });
     }
 
-    // Removing a link leaves an empty section per world behind, which would pile up with every new set
+    // Removing a link leaves an empty world section behind, which piles up per set
     private void scrubPortalSections() {
         try {
             Field field = MultiverseNetherPortals.class.getDeclaredField("MVNPConfiguration");
@@ -715,14 +798,26 @@ public class PracticeSets {
         }
     }
 
+    // Recently used folders stay, in case practice.yml lost track of a set someone still uses
     private void deleteOrphanFolders() {
+        if (readOnly) return;
         File[] folders = Bukkit.getWorldContainer().listFiles(File::isDirectory);
         if (folders == null) return;
+        long now = System.currentTimeMillis();
         List<String> orphans = new ArrayList<>();
+        List<String> kept = new ArrayList<>();
         for (File folder : folders) {
-            Optional<String> id = PracticeGrounds.idOf(folder.getName());
-            if (id.isEmpty() || byId.containsKey(id.get()) || pendingDeletes.contains(id.get())) continue;
-            if (Bukkit.getWorld(folder.getName()) == null) orphans.add(folder.getName());
+            String name = folder.getName();
+            Optional<String> id = PracticeGrounds.idOf(name);
+            if (id.isEmpty() || byId.containsKey(id.get()) || pendingDeletes.contains(id.get()) || Bukkit.getWorld(name) != null) continue;
+            long touched = Math.max(folder.lastModified(), new File(folder, "level.dat").lastModified());
+            if (complete && now - touched >= settings.deleteAfterMillis()) orphans.add(name);
+            else kept.add(name);
+        }
+        if (!kept.isEmpty()) {
+            plugin.getLogger().warning((complete ? "Keeping practice world folders no set owns, used in the last "
+                    + settings.getDeleteAfterHours() + " hours: " : "practice.yml is missing or incomplete, so these"
+                    + " practice world folders are kept: ") + String.join(", ", kept));
         }
         if (orphans.isEmpty()) return;
         plugin.getLogger().info("Deleting practice world folders no set owns: " + String.join(", ", orphans));
@@ -756,18 +851,16 @@ public class PracticeSets {
         save();
     }
 
-    /** Writes practice.yml, keeping the settings as they are in the file. */
+    /** Writes practice.yml if anything changed, keeping the settings as they are in the file. */
     public void save() {
-        YamlConfiguration current = YamlConfiguration.loadConfiguration(file);
+        if (readOnly) return;
         YamlConfiguration out = new YamlConfiguration();
         out.options().header(HEADER);
         out.set("version", VERSION);
         ConfigurationSection settingsOut = out.createSection("settings");
-        ConfigurationSection settingsIn = current.getConfigurationSection("settings");
-        if (settingsIn != null) {
-            for (String key : settingsIn.getKeys(true)) {
-                if (!settingsIn.isConfigurationSection(key)) settingsOut.set(key, settingsIn.get(key));
-            }
+        ConfigurationSection settingsIn = currentSettings();
+        for (String key : settingsIn.getKeys(true)) {
+            if (!settingsIn.isConfigurationSection(key)) settingsOut.set(key, settingsIn.get(key));
         }
         PracticeSettings.fillDefaults(settingsOut);
         ConfigurationSection setsOut = out.createSection("sets");
@@ -785,11 +878,38 @@ public class PracticeSets {
             }
         }
         out.set("pending-deletes", new ArrayList<>(pendingDeletes));
+        String text = out.saveToString();
+        if (text.equals(lastSaved)) return;
+        Path target = file.toPath();
+        Path temp = target.resolveSibling("practice.yml.tmp");
         try {
-            out.save(file);
+            Files.createDirectories(target.getParent());
+            Files.write(temp, text.getBytes(StandardCharsets.UTF_8));
+            try {
+                Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+            lastSaved = text;
         } catch (IOException e) {
             plugin.getLogger().log(Level.WARNING, "Could not save practice.yml", e);
         }
+    }
+
+    // Edits made while the server runs apply at the next start, so they are kept
+    private ConfigurationSection currentSettings() {
+        if (!file.exists()) return knownSettings;
+        YamlConfiguration current = new YamlConfiguration();
+        try {
+            current.load(file);
+        } catch (IOException | InvalidConfigurationException e) {
+            setAside("practice.yml stopped parsing, so it is written again with the last settings that did", e);
+            lastSaved = null;
+            return knownSettings;
+        }
+        ConfigurationSection section = current.getConfigurationSection("settings");
+        if (section != null) knownSettings = section;
+        return knownSettings;
     }
 
     /* ==========================================================

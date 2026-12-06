@@ -6,14 +6,14 @@ import org.bukkit.configuration.ConfigurationSection;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** The {@code settings:} block of practice.yml: how many practice sets stay loaded, and for how long. */
+/** The {@code settings:} block of practice.yml: how many sets stay loaded, and how long. */
 @Getter
 public final class PracticeSettings {
 
     private static final Map<String, Object> DEFAULTS = new LinkedHashMap<>();
 
     static {
-        DEFAULTS.put("max-loaded-sets", 2);
+        DEFAULTS.put("max-loaded-sets", 3);
         DEFAULTS.put("unload-after-seconds", 300);
         DEFAULTS.put("unload-after-run-start-seconds", 60);
         DEFAULTS.put("delete-after-hours", 72);

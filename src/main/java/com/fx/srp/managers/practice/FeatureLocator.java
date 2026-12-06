@@ -201,7 +201,7 @@ public class FeatureLocator {
                 return;
             }
             String what = job.wanted != null ? job.wanted.id() + " bastion" : job.feature.getDisplayName();
-            plugin.getLogger().info("[SRP] Practice locate " + job.feature.getId() + ": nothing usable after "
+            plugin.getLogger().info("Practice locate " + job.feature.getId() + ": nothing usable after "
                     + job.attempts + " attempts");
             job.callback.accept(null, "Couldn't find a " + what + " inside the border. Try again, or /srp practice reset for a new world.");
             return;
@@ -214,7 +214,7 @@ public class FeatureLocator {
             try {
                 found = job.world.locateNearestStructure(origin, job.feature.getStructure(), job.feature.searchRadius(job.world), false);
             } catch (RuntimeException e) {
-                plugin.getLogger().log(Level.WARNING, "[SRP] Structure search failed", e);
+                plugin.getLogger().log(Level.WARNING, "Structure search failed", e);
                 found = null;
             }
         }
@@ -306,7 +306,7 @@ public class FeatureLocator {
             List<Block> portal = portalBlocks(world, structure);
             if (portal.size() < MIN_PORTAL_BLOCKS) {
                 rejected(world).add(chunkKey(structure));
-                plugin.getLogger().info(String.format("[SRP] Practice locate ruined_portal: skipped buried portal at %d, %d"
+                plugin.getLogger().info(String.format("Practice locate ruined_portal: skipped buried portal at %d, %d"
                         + " (%d obsidian near the surface), attempt %d", structure.getBlockX(), structure.getBlockZ(), portal.size(), job.attempts));
                 next(job);
                 return;
@@ -318,7 +318,7 @@ public class FeatureLocator {
             aim.target.setY(32);
             Location anchor = feature == PracticeFeature.BLIND ? blindAnchor(job, structure) : huntAnchor(world, structure, aim);
             if (anchor == null) {
-                plugin.getLogger().info("[SRP] Practice locate " + feature.getId() + ": no start fits the stronghold at "
+                plugin.getLogger().info("Practice locate " + feature.getId() + ": no start fits the stronghold at "
                         + structure.getBlockX() + ", " + structure.getBlockZ());
                 next(job);
                 return;
@@ -360,7 +360,7 @@ public class FeatureLocator {
         if (!aim.sight.isEmpty() && spot.visible < MIN_VISIBLE && !again && triesLeft) {
             rejected(job.world).add(chunkKey(structure));
             if (job.spare == null || spot.visible > job.spare.spot.visible) job.spare = new Spare(structure, aim, spot);
-            plugin.getLogger().info(String.format("[SRP] Practice locate %s: skipped hidden portal at %s"
+            plugin.getLogger().info(String.format("Practice locate %s: skipped hidden portal at %s"
                     + " (%d obsidian in view at best), attempt %d", job.feature.getId(), coords(structure), spot.visible, job.attempts));
             next(job);
             return;
@@ -371,7 +371,7 @@ public class FeatureLocator {
     private void deliver(Job job, Location structure, Aim aim, Location landing, String view, boolean again) {
         face(landing, aim.facing);
         visited(job.world).add(chunkKey(structure));
-        plugin.getLogger().info(String.format("[SRP] Practice locate %s: found %s, target %s, landing %s (%s), attempts %d%s%s",
+        plugin.getLogger().info(String.format("Practice locate %s: found %s, target %s, landing %s (%s), attempts %d%s%s",
                 job.feature.getId(), coords(structure), coords(aim.target), coords(landing), landing.getWorld().getName(),
                 job.attempts, view, again ? ", visited before" : ""));
         job.callback.accept(new Result(landing, aim.target, aim.type, again), null);

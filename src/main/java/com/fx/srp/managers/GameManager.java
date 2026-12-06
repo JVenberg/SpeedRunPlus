@@ -865,7 +865,7 @@ public class GameManager {
         return coopManager.partyOf(player);
     }
 
-    /** Brings back a party saved with a practice set, unless its players are in parties already. */
+    /** Restores a party saved with a practice set, unless its players joined other parties. */
     public void restoreParty(UUID leader, Collection<UUID> members) {
         coopManager.restoreParty(leader, members);
     }

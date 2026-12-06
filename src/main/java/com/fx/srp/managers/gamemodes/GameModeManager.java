@@ -4,6 +4,7 @@ import com.fx.srp.SpeedRunPlus;
 import com.fx.srp.config.ConfigHandler;
 import com.fx.srp.managers.GameManager;
 import com.fx.srp.managers.util.SplitManager;
+import com.fx.srp.managers.util.WorldFreezer;
 import com.fx.srp.managers.util.WorldManager;
 import com.fx.srp.model.player.Speedrunner;
 import com.fx.srp.model.run.Speedrun;
@@ -19,7 +20,6 @@ import net.md_5.bungee.api.chat.TextComponent;
 import lombok.NonNull;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
-import org.bukkit.GameRule;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitRunnable;
@@ -359,7 +359,7 @@ public abstract class GameModeManager<T extends Speedrun> implements IGameModeMa
         run.setState(Speedrun.State.PAUSED);
         if (run.getTimeoutTask() != null) run.getTimeoutTask().cancel();
         run.setTimeoutTask(null);
-        setDaylightCycle(run, false);
+        setWorldsFrozen(run, true);
 
         TextComponent message = new TextComponent(ChatColor.YELLOW + reason + " ");
         message.addExtra(resumeButton(run));
@@ -436,7 +436,7 @@ public abstract class GameModeManager<T extends Speedrun> implements IGameModeMa
             TimerUtil.setPaused(player, false);
             player.sendTitle(ChatColor.GREEN + "GO!", "", 0, 30, 10);
         });
-        setDaylightCycle(run, true);
+        setWorldsFrozen(run, false);
         run.getStopWatch().resume();
         run.setState(Speedrun.State.RUNNING);
         scheduleTimeoutTask(run, () -> abort(run, null, "Times up!"));
@@ -491,7 +491,7 @@ public abstract class GameModeManager<T extends Speedrun> implements IGameModeMa
         if (run.getState() == Speedrun.State.RUNNING) run.getStopWatch().suspend();
         run.setState(Speedrun.State.PAUSED);
         cancelTasks(run);
-        setDaylightCycle(run, false);
+        setWorldsFrozen(run, true);
         run.getOnlinePlayers().forEach(player -> player.sendMessage(ChatColor.YELLOW
                 + "The server is stopping. Your run is saved and will be waiting, paused, when you rejoin."));
     }
@@ -500,20 +500,19 @@ public abstract class GameModeManager<T extends Speedrun> implements IGameModeMa
     @SuppressWarnings("unchecked")
     public void adoptRestored(Speedrun run) {
         run.setState(Speedrun.State.PAUSED);
-        setDaylightCycle(run, false);
+        setWorldsFrozen(run, true);
         scheduleRepeatingTickTask((T) run, r -> {
             r.getOnlinePlayers().forEach(player -> TimerUtil.updateTimer(player, r.getStopWatch()));
             if (tracksSplits()) renderSidebar(r);
         });
     }
 
-    private void setDaylightCycle(Speedrun run, boolean enabled) {
+    private void setWorldsFrozen(Speedrun run, boolean frozen) {
         run.getSpeedrunners().stream()
                 .map(Speedrunner::getWorldSet)
                 .filter(Objects::nonNull)
-                .map(worlds -> worlds.getOverworld().getCBWorld())
                 .distinct()
-                .forEach(world -> world.setGameRule(GameRule.DO_DAYLIGHT_CYCLE, enabled));
+                .forEach(worlds -> WorldFreezer.setFrozen(worlds, frozen));
     }
 
     /* ==========================================================

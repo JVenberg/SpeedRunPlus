@@ -3,6 +3,7 @@ package com.fx.srp.listeners;
 import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent;
 import com.fx.srp.config.ConfigHandler;
 import com.fx.srp.managers.GameManager;
+import com.fx.srp.managers.util.WorldFreezer;
 import com.fx.srp.model.EyeThrow;
 import com.fx.srp.model.player.Speedrunner;
 import com.fx.srp.model.run.Speedrun;
@@ -16,12 +17,17 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.CreatureSpawnEvent;
+import org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason;
 import org.bukkit.event.entity.EntitySpawnEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
+import org.bukkit.event.world.ChunkLoadEvent;
 
 import java.util.Optional;
 import java.util.Locale;
 import java.util.Comparator;
+import java.util.EnumSet;
+import java.util.Set;
 
 /**
  * Listens for world-related events relevant to SRP gameplay and delegates
@@ -37,6 +43,10 @@ public class WorldEventListener implements Listener {
     private final GameManager gameManager;
 
     private final ConfigHandler configHandler = ConfigHandler.getInstance();
+
+    private static final Set<SpawnReason> BLOCKED_WHILE_PAUSED = EnumSet.of(SpawnReason.NATURAL, SpawnReason.SPAWNER,
+            SpawnReason.PATROL, SpawnReason.RAID, SpawnReason.REINFORCEMENTS, SpawnReason.VILLAGE_DEFENSE, SpawnReason.TRAP,
+            SpawnReason.JOCKEY, SpawnReason.MOUNT, SpawnReason.NETHER_PORTAL, SpawnReason.LIGHTNING);
 
     /**
      * Handles {@link PlayerTeleportEvent} for determining when a run is completed.
@@ -190,5 +200,29 @@ public class WorldEventListener implements Listener {
         // Try triangulation (will only succeed if strategy + data allows it)
         gameManager.tryTriangulation(speedrunner);
     }
-}
 
+    /**
+     * Keeps mobs in chunks that load later in step with their run's pause state.
+     *
+     * @param event the chunk load event
+     */
+    @EventHandler
+    public void onChunkLoad(ChunkLoadEvent event) {
+        gameManager.handleChunkLoad(event.getChunk());
+    }
+
+    /**
+     * Blocks new mobs from appearing in a paused run's worlds, and freezes any that still do.
+     *
+     * @param event the creature spawn event
+     */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onCreatureSpawn(CreatureSpawnEvent event) {
+        if (!gameManager.isPausedRunWorld(event.getLocation().getWorld())) return;
+        if (BLOCKED_WHILE_PAUSED.contains(event.getSpawnReason())) {
+            event.setCancelled(true);
+            return;
+        }
+        WorldFreezer.setFrozen(event.getEntity(), true);
+    }
+}

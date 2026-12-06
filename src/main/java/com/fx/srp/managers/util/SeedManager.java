@@ -81,12 +81,11 @@ public class SeedManager {
             int weight = configHandler.getSeedWeight(seedType);
             List<Long> seeds = loadSeeds(seedType);
 
-            if (seedType != SeedCategory.SeedType.RANDOM) {
-                seedsByType.put(seedType, seeds);
-            }
+            if (!seedType.isFiltered()) return;
+            seedsByType.put(seedType, seeds);
 
             // Premature exit if the weight is non-positive or if no seeds are present
-            if (!seedType.equals(SeedCategory.SeedType.RANDOM) && (weight < 1 || seeds.isEmpty())) return;
+            if (weight < 1 || seeds.isEmpty()) return;
 
             seedCategories.add(new SeedCategory(seedType, weight, seeds));
             totalSeedWeight += weight;
@@ -102,7 +101,7 @@ public class SeedManager {
         }
 
         Arrays.stream(SeedCategory.SeedType.values())
-                .filter(seedType -> seedType != SeedCategory.SeedType.RANDOM)
+                .filter(SeedCategory.SeedType::isFiltered)
                 .forEach(seedType -> createSeedFile(seedsDir, seedType));
     }
 
@@ -120,8 +119,7 @@ public class SeedManager {
     }
 
     private List<Long> loadSeeds(SeedCategory.SeedType seedType) {
-        // Do not load seeds of type random
-        if (seedType == SeedCategory.SeedType.RANDOM) return Collections.emptyList();
+        if (!seedType.isFiltered()) return Collections.emptyList();
 
         // Ensure the seed file exists
         File seedFile = seedFiles.get(seedType);
@@ -152,13 +150,9 @@ public class SeedManager {
 
     /**
      * Selects a random seed from the available categories based on configured weights.
-     * <p>
-     * If the RANDOM category is selected, {@code null} is returned. Otherwise, a seed
-     * from the chosen category is randomly picked.
-     * </p>
+     * <p>A seed from the chosen category is randomly picked.</p>
      *
-     * @return A randomly selected seed value, or {@code null} if no suitable seed is available
-     *         or the RANDOM category was selected.
+     * @return A randomly selected seed value, or {@code null} if no suitable seed is available.
      */
     public SelectedSeed selectSeed() {
         if (seedCategories.isEmpty() || totalSeedWeight < 1) return null;
@@ -172,10 +166,6 @@ public class SeedManager {
             cumulativeWeight += category.getWeight();
 
             if (weightRoll < cumulativeWeight) {
-                if (category.getSeedType() == SeedCategory.SeedType.RANDOM) {
-                    return new SelectedSeed(SeedCategory.SeedType.RANDOM, null);
-                }
-
                 // Roll a random number within the lengths of seeds in the category
                 List<Long> seeds = category.getSeeds();
                 Long seed = seeds.get(ThreadLocalRandom.current().nextInt(seeds.size()));
@@ -211,7 +201,7 @@ public class SeedManager {
             sender.sendMessage(ChatColor.RED + "The amount must be less than 10!");
             return;
         }
-        if (seedType == SeedCategory.SeedType.RANDOM) {
+        if (!seedType.isFiltered()) {
             sender.sendMessage(ChatColor.RED + "No need to add seeds of this type!");
             return;
         }
@@ -288,21 +278,27 @@ public class SeedManager {
      * Picks a seed of the requested type and passes it to {@code callback} on the main thread.
      *
      * <p>A fresh seed from the filtered seeds API is preferred, then a saved one of that type, then a
-     * random seed. Without a requested type, a type is picked by the configured weights; {@code RANDOM}
-     * picks one of the filtered types with equal chance.</p>
+     * random seed. Without a requested type, a filtered type is picked by the configured weights;
+     * {@code RANDOM} picks one with equal chance. {@code UNFILTERED} is only used when requested.</p>
      *
      * @param requested the seed type to use, or {@code null} to pick one
+     * @param op        whether to use the OP version of the type
      * @param notify    receives the random pick, and a message when the requested type could not be used
      * @param callback  receives the selected seed
      */
-    public void resolveSeed(SeedCategory.SeedType requested, Consumer<String> notify, Consumer<SelectedSeed> callback) {
-        SeedCategory.SeedType type = requested == null ? pickWeightedType()
-                : requested == SeedCategory.SeedType.RANDOM ? pickAnyFilteredType() : requested;
+    public void resolveSeed(SeedCategory.SeedType requested, boolean op, Consumer<String> notify,
+                            Consumer<SelectedSeed> callback) {
+        SeedCategory.SeedType picked = requested == null ? pickWeightedType(op)
+                : requested == SeedCategory.SeedType.RANDOM ? pickAnyFilteredType(op) : requested;
+        if (op && picked.op().isEmpty()) {
+            notify.accept(SeedTypeDisplay.format(picked) + ChatColor.YELLOW + " has no OP version, using a normal one.");
+        }
+        SeedCategory.SeedType type = op ? picked.op().orElse(picked) : picked;
         if (requested == null || requested == SeedCategory.SeedType.RANDOM) {
             notify.accept(ChatColor.YELLOW + "Seed type: " + SeedTypeDisplay.format(type));
         }
-        if (type == SeedCategory.SeedType.RANDOM) {
-            callback.accept(new SelectedSeed(SeedCategory.SeedType.RANDOM, null));
+        if (type == SeedCategory.SeedType.UNFILTERED) {
+            callback.accept(new SelectedSeed(SeedCategory.SeedType.UNFILTERED, null));
             return;
         }
 
@@ -314,7 +310,7 @@ public class SeedManager {
                 Long seed = fresh.orElseGet(() -> storedSeed(type));
                 if (seed == null) {
                     notify.accept(ChatColor.YELLOW + "Couldn't get a " + typeName + " seed, using an unfiltered seed.");
-                    callback.accept(new SelectedSeed(SeedCategory.SeedType.RANDOM, null));
+                    callback.accept(new SelectedSeed(SeedCategory.SeedType.UNFILTERED, null));
                     return;
                 }
                 if (fresh.isEmpty()) {
@@ -326,28 +322,29 @@ public class SeedManager {
         });
     }
 
-    private SeedCategory.SeedType pickAnyFilteredType() {
+    private SeedCategory.SeedType pickAnyFilteredType(boolean op) {
         SeedCategory.SeedType[] filtered = Arrays.stream(SeedCategory.SeedType.values())
-                .filter(type -> type != SeedCategory.SeedType.RANDOM)
+                .filter(type -> type.isFiltered() && type.isOp() == op)
                 .toArray(SeedCategory.SeedType[]::new);
         return filtered[ThreadLocalRandom.current().nextInt(filtered.length)];
     }
 
-    private SeedCategory.SeedType pickWeightedType() {
-        if (!configHandler.isFilteredSeeds()) return SeedCategory.SeedType.RANDOM;
+    private SeedCategory.SeedType pickWeightedType(boolean op) {
+        if (!configHandler.isFilteredSeeds()) return SeedCategory.SeedType.UNFILTERED;
         Map<SeedCategory.SeedType, Integer> weights = new EnumMap<>(SeedCategory.SeedType.class);
         Arrays.stream(SeedCategory.SeedType.values())
+                .filter(type -> type.isFiltered() && !type.isOp() && (!op || type.op().isPresent()))
                 .filter(type -> configHandler.getSeedWeight(type) > 0)
-                .forEach(type -> weights.put(type, configHandler.getSeedWeight(type)));
+                .forEach(type -> weights.put(op ? type.op().orElse(type) : type, configHandler.getSeedWeight(type)));
         int total = weights.values().stream().mapToInt(Integer::intValue).sum();
-        if (total < 1) return SeedCategory.SeedType.RANDOM;
+        if (total < 1) return pickAnyFilteredType(op);
 
         int roll = ThreadLocalRandom.current().nextInt(total);
         for (Map.Entry<SeedCategory.SeedType, Integer> entry : weights.entrySet()) {
             roll -= entry.getValue();
             if (roll < 0) return entry.getKey();
         }
-        return SeedCategory.SeedType.RANDOM;
+        return SeedCategory.SeedType.UNFILTERED;
     }
 
     private Optional<Long> fetchSeed(SeedCategory.SeedType type) {

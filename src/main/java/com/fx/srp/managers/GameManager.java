@@ -10,6 +10,7 @@ import com.fx.srp.managers.util.AfkManager;
 import com.fx.srp.managers.util.LeaderboardManager;
 import com.fx.srp.managers.util.PlayerStateStore;
 import com.fx.srp.managers.util.RunStore;
+import com.fx.srp.managers.util.WorldFreezer;
 import com.fx.srp.managers.util.SeedManager;
 import com.fx.srp.managers.util.SplitManager;
 import com.fx.srp.managers.util.TriangulationManager;
@@ -28,6 +29,7 @@ import lombok.Getter;
 import lombok.NonNull;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
+import org.bukkit.Chunk;
 import org.bukkit.Location;
 import org.bukkit.Sound;
 import org.bukkit.World;
@@ -41,6 +43,7 @@ import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -70,6 +73,7 @@ import java.util.stream.Collectors;
 public class GameManager {
 
     private final ActiveRunRegistry runRegistry = ActiveRunRegistry.getINSTANCE();
+    private final SpeedRunPlus plugin;
 
     // Game modes
     private final SoloManager soloManager;
@@ -98,6 +102,8 @@ public class GameManager {
      * @param plugin the main {@link SpeedRunPlus} plugin instance
      */
     public GameManager(SpeedRunPlus plugin) {
+        this.plugin = plugin;
+
         // Utilities
         this.afkManager = new AfkManager(plugin);
         this.leaderboardManager = new LeaderboardManager(plugin);
@@ -610,7 +616,41 @@ public class GameManager {
         SidebarView chosen = view != null ? view : getSidebarView(player).next();
         sidebarViews.put(player.getUniqueId(), chosen);
         player.sendMessage(ChatColor.YELLOW + "Sidebar: " + ChatColor.WHITE + chosen.describe()
-                + ChatColor.GRAY + ". /srp " + gameMode.name().toLowerCase() + " view to switch.");
+                + ChatColor.GRAY + ". /srp view to switch.");
+    }
+
+    /**
+     * The mode a mode-less command means for a player outside a run: coop in a party, otherwise solo.
+     *
+     * @param player the player
+     * @return the game mode
+     */
+    public GameMode lobbyMode(Player player) {
+        return coopManager.partyOf(player).isPresent() ? GameMode.COOP : GameMode.SOLO;
+    }
+
+    /**
+     * Keeps mobs in a newly loaded chunk of a run world in step with whether the run is paused.
+     *
+     * @param chunk the chunk
+     */
+    public void handleChunkLoad(Chunk chunk) {
+        if (worldManager.getWorldOwnerUUID(chunk.getWorld()).isEmpty()) return;
+        boolean paused = isPausedRunWorld(chunk.getWorld());
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (chunk.isLoaded()) Arrays.stream(chunk.getEntities()).forEach(entity -> WorldFreezer.setFrozen(entity, paused));
+        });
+    }
+
+    /**
+     * Whether a world belongs to a run that is paused.
+     *
+     * @param world the world
+     * @return {@code true} if the world's run is paused
+     */
+    public boolean isPausedRunWorld(World world) {
+        if (world == null || worldManager.getWorldOwnerUUID(world).isEmpty()) return false;
+        return getActiveRun(world).map(run -> run.getState() == Speedrun.State.PAUSED).orElse(false);
     }
 
     /**
@@ -723,30 +763,36 @@ public class GameManager {
 
         sender.sendMessage(green + "===== SpeedRunPlus Help =====");
         if (mode == null) {
-            sender.sendMessage(yellow + "/srp help" + white + " - Show this help message");
+            sender.sendMessage(yellow + "/srp start [seed type]" + white + " - Start a run: coop if you're in a party, otherwise solo");
+            sender.sendMessage(yellow + "/srp pause" + white + ", " + yellow + "/srp resume" + white + " - Pause the clock and freeze the world");
+            sender.sendMessage(yellow + "/srp wp <name>" + white + " - Mark your spot (" + yellow + "wp remove <name>" + white + ", "
+                    + yellow + "wp clear" + white + ", or " + yellow + "wp" + white + " to list)");
+            sender.sendMessage(yellow + "/srp view [view]" + white + " - Switch your sidebar; with no view, cycles");
+            sender.sendMessage(yellow + "/srp here [note]" + white + " - Share your coordinates with your team");
+            sender.sendMessage(yellow + "/srp pb" + white + ", " + yellow + "/srp stop" + white + ", " + yellow + "/srp reset" + white + ", "
+                    + yellow + "/srp leave" + white + " - Use whichever mode you're in");
+            sender.sendMessage(yellow + "/srp coop request <player>" + white + ", " + yellow + "accept" + white + ", " + yellow + "decline"
+                    + white + " - Build a coop party");
             sender.sendMessage(yellow + "/srp solo" + white + ", " + yellow + "/srp coop" + white + ", "
-                    + yellow + "/srp battle" + white + " - Show one mode's commands");
+                    + yellow + "/srp battle" + white + " - Show one mode's full commands");
         }
-        if (mode == null || mode == GameMode.SOLO) {
-            if (mode == null) sender.sendMessage("");
+        if (mode == GameMode.SOLO) {
             sender.sendMessage(yellow + "/srp solo start [seed type]" + white + " - Start a solo speedrun");
             sender.sendMessage(yellow + "/srp solo reset" + white + " - Reset your solo speedrun");
             sender.sendMessage(yellow + "/srp solo stop" + white + " - Stop your solo speedrun");
             sender.sendMessage(yellow + "/srp solo pb" + white + " - Show your PB and best segments");
             sender.sendMessage(yellow + "/srp solo view [view]" + white + " - Switch your sidebar; with no view, cycles");
-            sender.sendMessage(yellow + "/srp solo pause" + white + ", " + yellow + "/srp solo resume" + white + " - Pause the clock and freeze everyone");
+            sender.sendMessage(yellow + "/srp solo pause" + white + ", " + yellow + "/srp solo resume" + white + " - Pause the clock and freeze the world");
             sender.sendMessage(yellow + "/srp solo wp <name>" + white + " - Mark your spot in your sidebar");
             sender.sendMessage(yellow + "/srp solo wp remove <name>" + white + ", " + yellow + "wp clear" + white + ", " + yellow + "wp" + white + " - Remove, clear, or list waypoints");
         }
-        if (mode == null || mode == GameMode.BATTLE) {
-            if (mode == null) sender.sendMessage("");
+        if (mode == GameMode.BATTLE) {
             sender.sendMessage(yellow + "/srp battle request <player>" + white + " - Challenge a player to a battle");
             sender.sendMessage(yellow + "/srp battle accept" + white + " - Accept a request to battle");
             sender.sendMessage(yellow + "/srp battle decline" + white + " - Decline a request to battle");
-            sender.sendMessage(yellow + "/srp battle surrender" + white + " - Surrender the battle speedrun");
+            sender.sendMessage(yellow + "/srp battle stop" + white + " - Surrender the battle speedrun");
         }
-        if (mode == null || mode == GameMode.COOP) {
-            if (mode == null) sender.sendMessage("");
+        if (mode == GameMode.COOP) {
             sender.sendMessage(yellow + "/srp coop request <player>" + white + " - Invite a player to your coop party");
             sender.sendMessage(yellow + "/srp coop accept" + white + " - Join the party that invited you");
             sender.sendMessage(yellow + "/srp coop decline" + white + " - Decline a party invite");
@@ -756,14 +802,18 @@ public class GameManager {
             sender.sendMessage(yellow + "/srp coop pb" + white + " - Show your party's PB and best segments");
             sender.sendMessage(yellow + "/srp coop here [note]" + white + " - Share your coordinates with your team");
             sender.sendMessage(yellow + "/srp coop view [view]" + white + " - Switch your sidebar; with no view, cycles");
-            sender.sendMessage(yellow + "/srp coop pause" + white + ", " + yellow + "/srp coop resume" + white + " - Pause the clock and freeze everyone");
+            sender.sendMessage(yellow + "/srp coop pause" + white + ", " + yellow + "/srp coop resume" + white + " - Pause the clock and freeze the world");
             sender.sendMessage(yellow + "/srp coop wp <name>" + white + " - Mark your spot in everyone's sidebar");
             sender.sendMessage(yellow + "/srp coop wp remove <name>" + white + ", " + yellow + "wp clear" + white + ", " + yellow + "wp" + white + " - Remove, clear, or list waypoints");
             sender.sendMessage(white + "Disconnecting mid-run keeps your spot and pauses the run; rejoin to pick up where you left off.");
         }
+        if (mode == null) {
+            sender.sendMessage(white + "Disconnecting mid-run keeps your spot and pauses the run; rejoin to pick up where you left off.");
+        }
         if (mode != GameMode.BATTLE) {
-            sender.sendMessage(white + "Seed types: village, temple, shipwreck, ruined_portal, mapless, "
-                    + "or random (any of those). With no type, one is picked by weight.");
+            sender.sendMessage(white + "Seed types: village, temple, shipwreck, ruined_portal, mapless, random (any of those), "
+                    + "or unfiltered (a plain random seed). With no type, one of the five is picked by weight. "
+                    + "Add op for the OP version, e.g. start village op.");
             sender.sendMessage(white + "Sidebar views: full, compact (last and next split), coords (teammates and waypoints), "
                     + "timer, off.");
         }

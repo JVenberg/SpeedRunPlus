@@ -159,11 +159,11 @@ public class CoopManager extends MultiplayerGameModeManager<CoopSpeedrun> {
     /** Starts a {@link CoopSpeedrun} for the leader and every online member of their party. */
     @Override
     public void start(Player leader) {
-        start(leader, null);
+        start(leader, null, false);
     }
 
     @Override
-    public void start(Player leader, SeedCategory.SeedType seedType) {
+    public void start(Player leader, SeedCategory.SeedType seedType, boolean op) {
         UUID leaderUUID = leader.getUniqueId();
         Optional<UUID> otherLeader = findLeaderOf(leaderUUID);
         if (otherLeader.isPresent()) {
@@ -194,7 +194,7 @@ public class CoopManager extends MultiplayerGameModeManager<CoopSpeedrun> {
         initializeRun(run);
 
         run.getPlayers().forEach(player -> player.sendMessage(YELLOW + "Creating the world..."));
-        worldManager.createWorldsForPlayers(List.of(leader), seedType, message ->
+        worldManager.createWorldsForPlayers(List.of(leader), seedType, op, message ->
                 run.getPlayers().forEach(player -> player.sendMessage(message)), sets -> {
             WorldManager.WorldSet worldSet = sets.get(leaderUUID);
             List<Speedrunner> runners = run.getSpeedrunners();

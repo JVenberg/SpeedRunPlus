@@ -13,8 +13,10 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Listener responsible for restricting command execution while a player
@@ -36,6 +38,9 @@ public class CommandListener implements Listener {
 
     private final GameManager gameManager;
 
+    private static final Set<Action> SHORTCUTS = EnumSet.of(Action.PAUSE, Action.RESUME, Action.WAYPOINT, Action.WP,
+            Action.VIEW, Action.HERE, Action.STOP, Action.LEAVE, Action.RESET, Action.PB, Action.START);
+
 
     /**
      * Intercepts all player-issued commands and cancels execution if
@@ -48,12 +53,13 @@ public class CommandListener implements Listener {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onCommand(PlayerCommandPreprocessEvent event) {
         Player player = event.getPlayer();
+        Optional<Speedrun> run = gameManager.getActiveRun(player);
+        if (expandShortcut(event, player, run.orElse(null))) return;
 
         // Admins bypass command restrictions
         if (player.hasPermission("srp.admin")) return;
 
         // Player must be in an active run
-        Optional<Speedrun> run = gameManager.getActiveRun(player);
         if (run.isEmpty()) return;
 
         if (isHelp(event.getMessage())) return;
@@ -71,6 +77,33 @@ public class CommandListener implements Listener {
         if (parts.length < 3 || !"srp".equalsIgnoreCase(parts[0]) || !isValid(parts[1], parts[2])) {
             block(event, player,"You cannot use this command during a run!");
         }
+    }
+
+    /**
+     * Turns {@code /srp pause} into {@code /srp <mode> pause} for the mode of the player's run.
+     *
+     * @return {@code true} if the command was handled here and needs no further checks
+     */
+    private boolean expandShortcut(PlayerCommandPreprocessEvent event, Player player, Speedrun run) {
+        String[] parts = event.getMessage().substring(1).split(" ", 3);
+        if (parts.length < 2 || !"srp".equalsIgnoreCase(parts[0])) return false;
+        Optional<Action> action = Arrays.stream(Action.values())
+                .filter(candidate -> candidate.name().equalsIgnoreCase(parts[1]))
+                .findFirst();
+        if (action.isEmpty() || !SHORTCUTS.contains(action.get())) return false;
+        if (run != null && action.get() == Action.START) {
+            block(event, player, "You're already in a run.");
+            return true;
+        }
+        boolean anywhere = action.get() == Action.VIEW || action.get() == Action.PB || action.get() == Action.START;
+        if (run == null && !anywhere) {
+            block(event, player, "You're not in a run.");
+            return true;
+        }
+        GameMode mode = run != null ? run.getGameMode() : gameManager.lobbyMode(player);
+        String rest = parts.length > 2 ? " " + parts[2] : "";
+        event.setMessage("/srp " + mode.name().toLowerCase(Locale.ROOT) + " " + parts[1] + rest);
+        return false;
     }
 
     // /srp, /srp help and /srp <mode> only print help

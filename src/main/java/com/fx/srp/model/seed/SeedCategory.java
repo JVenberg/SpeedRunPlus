@@ -3,7 +3,9 @@ package com.fx.srp.model.seed;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 
+import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Represents a category of seeds used for controlled or filtered world generation.
@@ -28,16 +30,60 @@ public class SeedCategory {
     @Getter
     public enum SeedType {
         MAPLESS("zsg"),
+        MAPLESS_OP("zsgop"),
         VILLAGE("zsgvillage"),
+        VILLAGE_OP("zsgvillageop"),
         TEMPLE("zsgtemple"),
+        TEMPLE_OP("zsgtempleop"),
         SHIPWRECK("zsgshipwreck"),
+        SHIPWRECK_OP("zsgshipwreckop"),
         RUINED_PORTAL("rpseedbank"),
+        UNFILTERED(null),
         RANDOM(null);
+
+        private static final String OP_SUFFIX = "_OP";
 
         private final String fsgName;
 
         SeedType(String fsgName) {
             this.fsgName = fsgName;
+        }
+
+        /**
+         * Whether seeds of this type come from the filtered seeds API.
+         *
+         * @return {@code false} for {@code UNFILTERED} and {@code RANDOM}
+         */
+        public boolean isFiltered() {
+            return fsgName != null;
+        }
+
+        /**
+         * Whether this is the stricter OP version of a filtered type.
+         *
+         * @return {@code true} for types such as {@code VILLAGE_OP}
+         */
+        public boolean isOp() {
+            return name().endsWith(OP_SUFFIX);
+        }
+
+        /**
+         * The OP version of this type, if the filtered seeds API has one.
+         *
+         * @return the OP type, or empty for types without one
+         */
+        public Optional<SeedType> op() {
+            if (isOp()) return Optional.of(this);
+            return Arrays.stream(values()).filter(type -> type.name().equals(name() + OP_SUFFIX)).findFirst();
+        }
+
+        /**
+         * The plain version of an OP type.
+         *
+         * @return {@code VILLAGE} for {@code VILLAGE_OP}; any other type returns itself
+         */
+        public SeedType base() {
+            return isOp() ? valueOf(name().substring(0, name().length() - OP_SUFFIX.length())) : this;
         }
     }
 }

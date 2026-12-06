@@ -193,16 +193,18 @@ public class WorldManager {
      *
      * @param players   players to create worlds for
      * @param requested the seed type, or {@code null} to pick one by the configured weights
+     * @param op        whether to use the OP version of the type
      * @param notify    receives a message when the requested type could not be used
      * @param callback  receives the created world sets on the main thread
      */
     public void createWorldsForPlayers(
             Collection<Player> players,
             SeedCategory.SeedType requested,
+            boolean op,
             Consumer<String> notify,
             Consumer<Map<UUID, WorldSet>> callback
     ) {
-        seedManager.resolveSeed(requested, notify, selected ->
+        seedManager.resolveSeed(requested, op, notify, selected ->
                 createWorlds(players, selected.getSeed(), selected.getType(), callback)
         );
     }

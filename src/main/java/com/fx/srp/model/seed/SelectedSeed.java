@@ -6,7 +6,7 @@ import lombok.Getter;
  * The result of a seed selection: the {@link SeedCategory.SeedType} that was chosen
  * and the seed value to use, if any.
  * <p>
- * When {@code type} is {@link SeedCategory.SeedType#RANDOM}, {@code seed} is {@code null},
+ * When {@code type} is {@link SeedCategory.SeedType#UNFILTERED}, {@code seed} is {@code null},
  * signaling that world generation should use a fully random seed rather than one from a
  * filtered pool.
  */

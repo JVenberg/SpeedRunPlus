@@ -57,11 +57,11 @@ public class SoloManager extends GameModeManager<SoloSpeedrun> {
      */
     @Override
     public void start(Player player) {
-        start(player, null);
+        start(player, null, false);
     }
 
     @Override
-    public void start(Player player, SeedCategory.SeedType seedType) {
+    public void start(Player player, SeedCategory.SeedType seedType, boolean op) {
         // If already in a speedrun
         if (gameManager.isInRun(player)) {
             player.sendMessage(ChatColor.RED + "You are already in a speedrun!");
@@ -78,7 +78,7 @@ public class SoloManager extends GameModeManager<SoloSpeedrun> {
         initializeRun(soloSpeedrun);
 
         player.sendMessage(ChatColor.YELLOW + "Creating the world...");
-        worldManager.createWorldsForPlayers(List.of(player), seedType, player::sendMessage, sets -> {
+        worldManager.createWorldsForPlayers(List.of(player), seedType, op, player::sendMessage, sets -> {
             // Get the set of worlds (overworld, nether, end)
             WorldManager.WorldSet worldSet = sets.get(player.getUniqueId());
 

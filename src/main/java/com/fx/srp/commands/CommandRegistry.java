@@ -44,6 +44,7 @@ public class CommandRegistry {
         GAME_MODE("gamemode"),
         PLAYER_TARGET("target"),
         SEED_TYPE("type"),
+        SEED_VARIANT("variant"),
         NOTE("note"),
         VIEW("view"),
         WAYPOINT("waypoint");

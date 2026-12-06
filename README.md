@@ -161,7 +161,6 @@ game-rules:
       TEMPLE: 1
       SHIPWRECK: 2
       RUINED_PORTAL: 1
-      RANDOM: 1
 
   # Maximum number of players allowed to speedrun simultaneously
   # Used it to limit the toll on the server's resources

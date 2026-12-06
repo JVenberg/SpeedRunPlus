@@ -19,7 +19,7 @@ public final class SeedTypeDisplay {
         COLORS.put(SeedCategory.SeedType.TEMPLE, ChatColor.YELLOW);
         COLORS.put(SeedCategory.SeedType.SHIPWRECK, ChatColor.AQUA);
         COLORS.put(SeedCategory.SeedType.RUINED_PORTAL, ChatColor.DARK_PURPLE);
-        COLORS.put(SeedCategory.SeedType.RANDOM, ChatColor.DARK_RED);
+        COLORS.put(SeedCategory.SeedType.UNFILTERED, ChatColor.DARK_RED);
     }
 
     private SeedTypeDisplay() {}
@@ -31,19 +31,18 @@ public final class SeedTypeDisplay {
      * @return the color to render this seed type in
      */
     public static ChatColor colorFor(SeedCategory.SeedType type) {
-        return COLORS.getOrDefault(type, ChatColor.WHITE);
+        return COLORS.getOrDefault(type.base(), ChatColor.WHITE);
     }
 
     /**
      * Returns the seed type formatted for display, colored and with underscores
      * replaced by spaces, e.g. {@code "RUINED PORTAL"} in dark purple.
-     * {@code RANDOM} shows as {@code "UNFILTERED"}, since {@code start random} picks a filtered type.
      *
      * @param type the seed type
      * @return the colored display string
      */
     public static String format(SeedCategory.SeedType type) {
-        String name = type == SeedCategory.SeedType.RANDOM ? "UNFILTERED" : type.name().replace('_', ' ');
+        String name = type.name().replace('_', ' ');
         return colorFor(type) + name;
     }
 }

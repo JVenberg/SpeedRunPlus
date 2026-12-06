@@ -178,7 +178,7 @@ public class RunStore {
                 run.mode = GameMode.valueOf(entry.getString("mode"));
                 run.elapsed = entry.getLong("elapsed");
                 run.seed = entry.contains("seed") ? entry.getLong("seed") : null;
-                run.seedType = entry.contains("seed-type") ? SeedCategory.SeedType.valueOf(entry.getString("seed-type")) : null;
+                run.seedType = entry.contains("seed-type") ? parseSeedType(entry.getString("seed-type")) : null;
                 run.worlds.addAll(entry.getStringList("worlds"));
                 ConfigurationSection members = entry.getConfigurationSection("members");
                 if (members != null) {
@@ -193,5 +193,9 @@ public class RunStore {
             }
         }
         return runs;
+    }
+
+    private static SeedCategory.SeedType parseSeedType(String name) {
+        return "RANDOM".equals(name) ? SeedCategory.SeedType.UNFILTERED : SeedCategory.SeedType.valueOf(name);
     }
 }

@@ -26,8 +26,14 @@ public interface IGameModeManager {
      */
     void start(Player player);
 
-    /** Starts a run on a seed of the given type, or a weighted pick when {@code seedType} is null. */
-    default void start(Player player, SeedCategory.SeedType seedType) {
+    /**
+     * Starts a run on a seed of the given type, or a weighted pick when {@code seedType} is null.
+     *
+     * @param player   the player starting the speedrun
+     * @param seedType the seed type, {@code RANDOM}, or {@code null}
+     * @param op       whether to use the OP version of the type
+     */
+    default void start(Player player, SeedCategory.SeedType seedType, boolean op) {
         start(player);
     }
 

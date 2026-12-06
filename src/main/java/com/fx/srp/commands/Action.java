@@ -10,23 +10,25 @@ import com.fx.srp.managers.gamemodes.CoopManager;
 import com.fx.srp.model.seed.SeedCategory;
 import com.fx.srp.util.ui.SidebarView;
 import lombok.Getter;
+import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.function.BiConsumer;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Getter
 public enum Action {
 
-    START((gameManager, ctx) -> {
-        Player sender = (Player) ctx.getSender();
-        GameMode gameMode = ctx.get(CommandRegistry.ContextKeys.GAME_MODE.getKey());
-        SeedCategory.SeedType seedType = ctx.<SeedCategory.SeedType>getOrDefault(CommandRegistry.ContextKeys.SEED_TYPE.getKey(), null);
-        gameMode.getManager().start(sender, seedType);
-    }, EnumArgument.optional(SeedCategory.SeedType.class, CommandRegistry.ContextKeys.SEED_TYPE.getKey())),
+    START(Action::start, seedArgument(CommandRegistry.ContextKeys.SEED_TYPE, true),
+            seedArgument(CommandRegistry.ContextKeys.SEED_VARIANT, false)),
 
     RESET((gameManager, ctx) -> {
         Player sender = (Player) ctx.getSender();
@@ -99,6 +101,39 @@ public enum Action {
     private static void waypoint(GameManager gameManager, CommandContext<CommandSender> ctx) {
         String input = ctx.<String>getOrDefault(CommandRegistry.ContextKeys.WAYPOINT.getKey(), "");
         gameManager.handleWaypoint((Player) ctx.getSender(), input);
+    }
+
+    private static final String SEED_TYPES_HINT = "Seed types: village, temple, shipwreck, ruined_portal, mapless, "
+            + "random, unfiltered; add op for the OP version.";
+
+    private static void start(GameManager gameManager, CommandContext<CommandSender> ctx) {
+        Player sender = (Player) ctx.getSender();
+        GameMode gameMode = ctx.get(CommandRegistry.ContextKeys.GAME_MODE.getKey());
+        List<String> words = Stream.of(CommandRegistry.ContextKeys.SEED_TYPE, CommandRegistry.ContextKeys.SEED_VARIANT)
+                .map(key -> ctx.<String>getOrDefault(key.getKey(), null))
+                .filter(Objects::nonNull)
+                .collect(Collectors.toCollection(ArrayList::new));
+        boolean op = words.removeIf("op"::equalsIgnoreCase);
+        Optional<SeedCategory.SeedType> seedType = words.stream().findFirst().flatMap(word ->
+                Arrays.stream(SeedCategory.SeedType.values()).filter(type -> type.name().equalsIgnoreCase(word)).findFirst());
+        if (words.size() > 1 || (!words.isEmpty() && seedType.isEmpty())) {
+            sender.sendMessage(ChatColor.RED + "Unknown seed type: " + String.join(" ", words) + ". " + SEED_TYPES_HINT);
+            return;
+        }
+        gameMode.getManager().start(sender, seedType.orElse(null), op);
+    }
+
+    private static CommandArgument<CommandSender, String> seedArgument(CommandRegistry.ContextKeys key, boolean typeFirst) {
+        List<String> suggestions = new ArrayList<>(List.of("op"));
+        if (typeFirst) {
+            Arrays.stream(SeedCategory.SeedType.values())
+                    .filter(type -> !type.isOp())
+                    .forEach(type -> suggestions.add(type.name().toLowerCase(Locale.ROOT)));
+        }
+        return StringArgument.<CommandSender>builder(key.getKey())
+                .asOptional()
+                .withSuggestionsProvider((ctx, input) -> suggestions)
+                .build();
     }
 
     private static CommandArgument<CommandSender, String> waypointArgument() {

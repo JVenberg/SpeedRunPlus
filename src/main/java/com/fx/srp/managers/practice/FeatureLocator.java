@@ -23,6 +23,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
@@ -256,7 +257,7 @@ public class FeatureLocator {
         return null;
     }
 
-    private static java.util.Optional<Integer> spawnerHeight(World world, Set<Long> chunks) {
+    private static Optional<Integer> spawnerHeight(World world, Set<Long> chunks) {
         int sum = 0;
         int count = 0;
         for (long key : chunks) {
@@ -268,7 +269,7 @@ public class FeatureLocator {
                 }
             }
         }
-        return count == 0 ? java.util.Optional.empty() : java.util.Optional.of(sum / count);
+        return count == 0 ? Optional.empty() : Optional.of(sum / count);
     }
 
     private static Location overworldLanding(World world, List<int[]> columns) {

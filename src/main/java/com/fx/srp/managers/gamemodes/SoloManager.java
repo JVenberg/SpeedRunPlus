@@ -6,6 +6,7 @@ import com.fx.srp.managers.util.WorldManager;
 import com.fx.srp.model.run.Speedrun;
 import com.fx.srp.model.player.Speedrunner;
 import com.fx.srp.model.run.SoloSpeedrun;
+import com.fx.srp.model.seed.SeedCategory;
 import com.fx.srp.util.time.TimeFormatter;
 import com.fx.srp.commands.GameMode;
 import lombok.NonNull;
@@ -39,6 +40,11 @@ public class SoloManager extends GameModeManager<SoloSpeedrun> {
         super(plugin, gameManager, worldManager);
     }
 
+    @Override
+    protected boolean tracksSplits() {
+        return true;
+    }
+
     /* ==========================================================
      *                       START SOLO RUN
      * ========================================================== */
@@ -51,6 +57,11 @@ public class SoloManager extends GameModeManager<SoloSpeedrun> {
      */
     @Override
     public void start(Player player) {
+        start(player, null);
+    }
+
+    @Override
+    public void start(Player player, SeedCategory.SeedType seedType) {
         // If already in a speedrun
         if (gameManager.isInRun(player)) {
             player.sendMessage(ChatColor.RED + "You are already in a speedrun!");
@@ -67,12 +78,16 @@ public class SoloManager extends GameModeManager<SoloSpeedrun> {
         initializeRun(soloSpeedrun);
 
         player.sendMessage(ChatColor.YELLOW + "Creating the world...");
-        worldManager.createWorldsForPlayers(List.of(player), null, sets -> {
+        worldManager.createWorldsForPlayers(List.of(player), seedType, player::sendMessage, sets -> {
             // Get the set of worlds (overworld, nether, end)
             WorldManager.WorldSet worldSet = sets.get(player.getUniqueId());
 
             // Assign the speedrunner the world set and set the seed
             runner.setWorldSet(worldSet);
+            if (soloSpeedrun.getState() != Speedrun.State.CREATING_WORLDS) {
+                worldManager.deleteWorldsForPlayers(List.of(runner), () -> {});
+                return;
+            }
             soloSpeedrun.setSeed(worldSet.getOverworld().getSeed());
             soloSpeedrun.setSeedType(worldSet.getSeedType());
 

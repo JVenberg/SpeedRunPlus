@@ -158,10 +158,6 @@ public class WorldManager {
             Long inputSeed,
             Consumer<Map<UUID, WorldSet>> callback
     ) {
-        Map<UUID, WorldSet> sets = new ConcurrentHashMap<>();
-        AtomicInteger done = new AtomicInteger(0);
-        int total = players.size();
-
         // Determine the seed
         Long seed;
         SeedCategory.SeedType seedType = null;
@@ -172,12 +168,42 @@ public class WorldManager {
             seed = selectedSeed != null ? selectedSeed.getSeed() : null;
             seedType = selectedSeed != null ? selectedSeed.getType() : null;
         }
+        createWorlds(players, seed, seedType, callback);
+    }
+
+    /**
+     * Creates worlds for the given players from a seed of the requested type, fetched first if needed.
+     *
+     * @param players   players to create worlds for
+     * @param requested the seed type, or {@code null} to pick one by the configured weights
+     * @param notify    receives a message when the requested type could not be used
+     * @param callback  receives the created world sets on the main thread
+     */
+    public void createWorldsForPlayers(
+            Collection<Player> players,
+            SeedCategory.SeedType requested,
+            Consumer<String> notify,
+            Consumer<Map<UUID, WorldSet>> callback
+    ) {
+        seedManager.resolveSeed(requested, notify, selected ->
+                createWorlds(players, selected.getSeed(), selected.getType(), callback)
+        );
+    }
+
+    private void createWorlds(
+            Collection<Player> players,
+            Long seed,
+            SeedCategory.SeedType seedType,
+            Consumer<Map<UUID, WorldSet>> callback
+    ) {
+        Map<UUID, WorldSet> sets = new ConcurrentHashMap<>();
+        AtomicInteger done = new AtomicInteger(0);
+        int total = players.size();
         String seedString = seed != null ? String.valueOf(seed) : null;
-        SeedCategory.SeedType finalSeedType = seedType;
 
         for (Player player : players) {
             Bukkit.getScheduler().runTask(plugin, () -> {
-                WorldSet set = createWorldSet(player, seedString, finalSeedType);
+                WorldSet set = createWorldSet(player, seedString, seedType);
 
                 Bukkit.getScheduler().runTask(plugin, () -> {
                     sets.put(player.getUniqueId(), set);

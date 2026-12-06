@@ -7,6 +7,7 @@ import com.fx.srp.model.seed.SelectedSeed;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
+import org.bukkit.util.Consumer;
 
 import java.io.*;
 import java.net.URI;
@@ -16,6 +17,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -60,7 +62,7 @@ public class SeedManager {
 
     private int totalSeedWeight;
 
-    private final HttpClient httpClient = HttpClient.newHttpClient();
+    private final HttpClient httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
 
     /**
      * Initializes the SeedManager, creates seed files if missing, and loads seeds for each category.
@@ -279,6 +281,93 @@ public class SeedManager {
 
         logger.info("[SRP] Added " + newSeeds.size() + " seeds to " + seedType.name() + "!");
         return newSeeds.size();
+    }
+
+    /**
+     * Picks a seed of the requested type and passes it to {@code callback} on the main thread.
+     *
+     * <p>A fresh seed from the filtered seeds API is preferred, then a saved one of that type, then a
+     * random seed. Without a requested type, a type is picked by the configured weights.</p>
+     *
+     * @param requested the seed type to use, or {@code null} to pick one
+     * @param notify    receives a message when the requested type could not be used
+     * @param callback  receives the selected seed
+     */
+    public void resolveSeed(SeedCategory.SeedType requested, Consumer<String> notify, Consumer<SelectedSeed> callback) {
+        SeedCategory.SeedType type = requested != null ? requested : pickWeightedType();
+        if (type == SeedCategory.SeedType.RANDOM) {
+            callback.accept(new SelectedSeed(SeedCategory.SeedType.RANDOM, null));
+            return;
+        }
+
+        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            Optional<Long> fresh = fetchSeed(type);
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                String typeName = type.name().replace('_', ' ').toLowerCase(Locale.ROOT);
+                fresh.ifPresent(seed -> rememberSeed(type, seed));
+                Long seed = fresh.orElseGet(() -> storedSeed(type));
+                if (seed == null) {
+                    notify.accept(ChatColor.YELLOW + "Couldn't get a " + typeName + " seed, using a random seed.");
+                    callback.accept(new SelectedSeed(SeedCategory.SeedType.RANDOM, null));
+                    return;
+                }
+                if (fresh.isEmpty()) {
+                    notify.accept(ChatColor.YELLOW + "The seed service is unavailable, using a saved " + typeName + " seed.");
+                }
+                logger.info("[SRP] Picked seed category: " + type.name() + ", seed: " + seed);
+                callback.accept(new SelectedSeed(type, seed));
+            });
+        });
+    }
+
+    private SeedCategory.SeedType pickWeightedType() {
+        if (!configHandler.isFilteredSeeds()) return SeedCategory.SeedType.RANDOM;
+        Map<SeedCategory.SeedType, Integer> weights = new EnumMap<>(SeedCategory.SeedType.class);
+        Arrays.stream(SeedCategory.SeedType.values())
+                .filter(type -> configHandler.getSeedWeight(type) > 0)
+                .forEach(type -> weights.put(type, configHandler.getSeedWeight(type)));
+        int total = weights.values().stream().mapToInt(Integer::intValue).sum();
+        if (total < 1) return SeedCategory.SeedType.RANDOM;
+
+        int roll = ThreadLocalRandom.current().nextInt(total);
+        for (Map.Entry<SeedCategory.SeedType, Integer> entry : weights.entrySet()) {
+            roll -= entry.getValue();
+            if (roll < 0) return entry.getKey();
+        }
+        return SeedCategory.SeedType.RANDOM;
+    }
+
+    private Optional<Long> fetchSeed(SeedCategory.SeedType type) {
+        if (configHandler.getFilteredSeedsApi() == null) return Optional.empty();
+        try {
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(new URI(configHandler.getFilteredSeedsApi().toString() + type.getFsgName()))
+                    .timeout(Duration.ofSeconds(8))
+                    .header("Accept", "application/json")
+                    .GET()
+                    .build();
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() != 200) return Optional.empty();
+            return parseResponse(response.body());
+        } catch (URISyntaxException | IOException e) {
+            logger.warning("[SRP] Failed to fetch seed: " + e.getMessage());
+            return Optional.empty();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return Optional.empty();
+        }
+    }
+
+    private Long storedSeed(SeedCategory.SeedType type) {
+        List<Long> seeds = seedsByType.getOrDefault(type, List.of());
+        return seeds.isEmpty() ? null : seeds.get(ThreadLocalRandom.current().nextInt(seeds.size()));
+    }
+
+    private void rememberSeed(SeedCategory.SeedType type, long seed) {
+        List<Long> seeds = seedsByType.computeIfAbsent(type, t -> new CopyOnWriteArrayList<>());
+        if (seeds.contains(seed)) return;
+        persistSeeds(type, List.of(seed));
+        seeds.add(seed);
     }
 
     private Optional<Long> parseResponse(String body) {

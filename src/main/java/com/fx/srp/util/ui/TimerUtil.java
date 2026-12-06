@@ -4,7 +4,9 @@ import com.fx.srp.util.time.TimeFormatter;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import org.apache.commons.lang.time.StopWatch;
+import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
+import org.bukkit.scoreboard.Score;
 import org.bukkit.scoreboard.Scoreboard;
 import org.bukkit.scoreboard.Team;
 import org.bukkit.scoreboard.Objective;
@@ -27,6 +29,9 @@ public class TimerUtil {
     private static final String TEAM_ID = "SRP_TEAM";
     private static final String TEAM_SIDEBAR_ANCHOR = "§a";
     private static final String TEAM_TIMER_ANCHOR = "§f";
+    private static final String LINE_TEAM_PREFIX = "SRP_L";
+    private static final int MAX_LINES = 14;
+    private static final int MAX_AFFIX_LENGTH = 64;
 
     /**
      * Creates a timer for multiple players.
@@ -59,7 +64,7 @@ public class TimerUtil {
         team.setSuffix(TEAM_TIMER_ANCHOR + new TimeFormatter(stopWatch).withHours().withSuperscriptMs().format());
 
         // Set the (team) timer
-        timer.getScore(TEAM_SIDEBAR_ANCHOR).setScore(0);
+        timer.getScore(TEAM_SIDEBAR_ANCHOR).setScore(MAX_LINES);
     }
 
     /**
@@ -79,6 +84,47 @@ public class TimerUtil {
 
         // Update the timer
         team.setSuffix(TEAM_TIMER_ANCHOR +  new TimeFormatter(stopWatch).withHours().withSuperscriptMs().format());
+    }
+
+    /**
+     * Shows lines under the timer, replacing any lines shown before.
+     *
+     * @param player the {@code Player} whose sidebar to update
+     * @param lines  the lines to show, at most {@value #MAX_LINES}
+     */
+    public static void setLines(Player player, List<String> lines) {
+        if (player == null || !player.isOnline()) return;
+        Scoreboard scoreboard = player.getScoreboard();
+        Objective timer = scoreboard.getObjective(TIMER_OBJECTIVE_ID);
+        if (timer == null) return;
+
+        for (int i = 0; i < MAX_LINES; i++) {
+            String entry = ChatColor.values()[i].toString() + ChatColor.RESET;
+            if (i >= lines.size()) {
+                if (timer.getScore(entry).isScoreSet()) scoreboard.resetScores(entry);
+                continue;
+            }
+
+            Team team = scoreboard.getTeam(LINE_TEAM_PREFIX + i);
+            if (team == null) {
+                team = scoreboard.registerNewTeam(LINE_TEAM_PREFIX + i);
+                team.addEntry(entry);
+            }
+
+            String text = lines.get(i);
+            String prefix = text.length() > MAX_AFFIX_LENGTH ? text.substring(0, MAX_AFFIX_LENGTH) : text;
+            if (prefix.endsWith(String.valueOf(ChatColor.COLOR_CHAR))) prefix = prefix.substring(0, prefix.length() - 1);
+            String rest = text.substring(prefix.length());
+            String suffix = rest.isEmpty() ? "" : ChatColor.getLastColors(prefix) + rest;
+            if (suffix.length() > MAX_AFFIX_LENGTH) suffix = suffix.substring(0, MAX_AFFIX_LENGTH);
+
+            if (!prefix.equals(team.getPrefix())) team.setPrefix(prefix);
+            if (!suffix.equals(team.getSuffix())) team.setSuffix(suffix);
+
+            Score score = timer.getScore(entry);
+            int value = MAX_LINES - 1 - i;
+            if (!score.isScoreSet() || score.getScore() != value) score.setScore(value);
+        }
     }
 }
 

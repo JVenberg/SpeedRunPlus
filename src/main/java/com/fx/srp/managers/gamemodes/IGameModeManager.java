@@ -1,6 +1,7 @@
 package com.fx.srp.managers.gamemodes;
 
 import com.fx.srp.model.run.Speedrun;
+import com.fx.srp.model.seed.SeedCategory;
 import lombok.NonNull;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -24,6 +25,11 @@ public interface IGameModeManager {
      * @param player the player starting the speedrun
      */
     void start(Player player);
+
+    /** Starts a run on a seed of the given type, or a weighted pick when {@code seedType} is null. */
+    default void start(Player player, SeedCategory.SeedType seedType) {
+        start(player);
+    }
 
     /**
      * Resets an existing speedrun for a player in this game mode.

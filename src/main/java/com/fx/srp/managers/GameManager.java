@@ -8,6 +8,7 @@ import com.fx.srp.commands.GameMode;
 import com.fx.srp.managers.util.AfkManager;
 import com.fx.srp.managers.util.LeaderboardManager;
 import com.fx.srp.managers.util.SeedManager;
+import com.fx.srp.managers.util.SplitManager;
 import com.fx.srp.managers.util.TriangulationManager;
 import com.fx.srp.managers.util.WorldManager;
 import com.fx.srp.model.player.Speedrunner;
@@ -16,10 +17,12 @@ import com.fx.srp.model.run.SoloSpeedrun;
 import com.fx.srp.model.run.BattleSpeedrun;
 import com.fx.srp.model.run.CoopSpeedrun;
 import com.fx.srp.model.seed.SeedCategory;
+import lombok.Getter;
 import lombok.NonNull;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.World;
+import org.bukkit.advancement.Advancement;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.EnderSignal;
 import org.bukkit.entity.Player;
@@ -59,6 +62,7 @@ public class GameManager {
     private final AfkManager afkManager;
     private final LeaderboardManager leaderboardManager;
     private final TriangulationManager triangulationManager;
+    @Getter private final SplitManager splitManager;
 
     /**
      * Constructs a new {@link GameManager} and initializes all sub-managers
@@ -72,6 +76,7 @@ public class GameManager {
         this.leaderboardManager = new LeaderboardManager(plugin);
         this.seedManager = new SeedManager(plugin);
         this.triangulationManager = new TriangulationManager();
+        this.splitManager = new SplitManager(plugin);
         this.worldManager = new WorldManager(plugin, seedManager);
 
         // Game mode managers
@@ -168,6 +173,7 @@ public class GameManager {
      * @param player the winner
      */
     public void completeRun(Speedrun run, @NonNull Player player) {
+        splitManager.finish(run, player);
         if (run instanceof SoloSpeedrun) soloManager.stop(player);
         if (run instanceof BattleSpeedrun) battleManager.stop(player);
         if (run instanceof CoopSpeedrun) coopManager.stop(player);
@@ -337,6 +343,29 @@ public class GameManager {
     }
 
     /**
+     * Records a split when a player in a run earns a milestone advancement.
+     *
+     * @param player      the player who earned the advancement
+     * @param advancement the advancement
+     */
+    public void handleAdvancement(Player player, Advancement advancement) {
+        getActiveRun(player).ifPresent(run -> splitManager.handleAdvancement(run, player, advancement));
+    }
+
+    /**
+     * Shows the PB and best segments of the group the player is running with.
+     *
+     * @param player   the player asking
+     * @param gameMode the game mode the command was run for
+     */
+    public void sendPersonalBest(Player player, GameMode gameMode) {
+        String key = getActiveRun(player).flatMap(splitManager::groupKeyOf).orElseGet(() -> gameMode == GameMode.COOP
+                ? coopManager.partyOf(player).map(SplitManager::groupKey).orElse("")
+                : SplitManager.groupKey(List.of(player.getUniqueId())));
+        splitManager.sendSummary(player, key);
+    }
+
+    /**
      * Handles player respawn events.
      *
      * <p>Delegates to the active run to manage respawning.</p>
@@ -418,9 +447,10 @@ public class GameManager {
         sender.sendMessage(green + "===== SpeedRunPlus Help =====");
         sender.sendMessage(yellow + "/srp help" + white + " - Show this help message");
         sender.sendMessage("");
-        sender.sendMessage(yellow + "/srp solo start" + white + " - Start a solo speedrun");
+        sender.sendMessage(yellow + "/srp solo start [seed type]" + white + " - Start a solo speedrun");
         sender.sendMessage(yellow + "/srp solo reset" + white + " - Reset your solo speedrun");
         sender.sendMessage(yellow + "/srp solo stop" + white + " - Stop your solo speedrun");
+        sender.sendMessage(yellow + "/srp solo pb" + white + " - Show your PB and best segments");
         sender.sendMessage("");
         sender.sendMessage(yellow + "/srp battle request <player>" + white + " - Challenge a player to a battle");
         sender.sendMessage(yellow + "/srp battle accept" + white + " - Accept a request to battle");
@@ -430,9 +460,12 @@ public class GameManager {
         sender.sendMessage(yellow + "/srp coop request <player>" + white + " - Invite a player to your coop party");
         sender.sendMessage(yellow + "/srp coop accept" + white + " - Join the party that invited you");
         sender.sendMessage(yellow + "/srp coop decline" + white + " - Decline a party invite");
-        sender.sendMessage(yellow + "/srp coop start" + white + " - Start a run for your whole party (leader)");
+        sender.sendMessage(yellow + "/srp coop start [seed type]" + white + " - Start a run for your whole party (leader)");
         sender.sendMessage(yellow + "/srp coop leave" + white + " - Leave your party, or disband it (leader)");
         sender.sendMessage(yellow + "/srp coop stop" + white + " - Stop the coop speedrun for everyone");
+        sender.sendMessage(yellow + "/srp coop pb" + white + " - Show your party's PB and best segments");
+        sender.sendMessage(yellow + "/srp coop here [note]" + white + " - Share your coordinates with your team");
+        sender.sendMessage(white + "Seed types: mapless, village, temple, shipwreck, ruined_portal, random");
         sender.sendMessage(green + "===========================");
     }
 

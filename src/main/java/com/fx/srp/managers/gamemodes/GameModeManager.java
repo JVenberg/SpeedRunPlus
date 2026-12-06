@@ -18,6 +18,7 @@ import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Consumer;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
@@ -107,10 +108,7 @@ public abstract class GameModeManager<T extends Speedrun> implements IGameModeMa
 
                 // Countdown text (title)
                 if (seconds > 0) {
-                    String subtitle = "";
-                    if (configHandler.isFilteredSeeds() && run.getSeedType() != null) {
-                        subtitle = SeedTypeDisplay.format(run.getSeedType());
-                    }
+                    String subtitle = run.getSeedType() != null ? SeedTypeDisplay.format(run.getSeedType()) : "";
 
                     for (Speedrunner p : players) {
                         p.getPlayer().sendTitle(
@@ -136,13 +134,14 @@ public abstract class GameModeManager<T extends Speedrun> implements IGameModeMa
                 });
 
                 // Begin timer HUD
-                scheduleRepeatingTickTask(
-                        run,
-                        r -> players.forEach(p -> TimerUtil.updateTimer(p.getPlayer(), r.getStopWatch()))
-                );
+                scheduleRepeatingTickTask(run, r -> {
+                    players.forEach(p -> TimerUtil.updateTimer(p.getPlayer(), r.getStopWatch()));
+                    if (tracksSplits()) renderSidebar(r);
+                });
 
                 // Update speedrun state
                 run.setState(Speedrun.State.RUNNING);
+                if (tracksSplits()) gameManager.getSplitManager().startTracking(run);
 
                 // Schedule timeout
                 scheduleTimeoutTask(
@@ -226,6 +225,8 @@ public abstract class GameModeManager<T extends Speedrun> implements IGameModeMa
      */
     protected void finishRun(Speedrun run, int delayTicks) {
         run.setState(Speedrun.State.FINISHED);
+        if (tracksSplits()) renderSidebar(run);
+        gameManager.getSplitManager().stopTracking(run);
 
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             // Perform cleanup
@@ -311,5 +312,33 @@ public abstract class GameModeManager<T extends Speedrun> implements IGameModeMa
     protected void cancelTasks(Speedrun run) {
         if (run.getTimerUpdateTask() != null) run.getTimerUpdateTask().cancel(); run.setTimerUpdateTask(null);
         if (run.getTimeoutTask() != null) run.getTimeoutTask().cancel(); run.setTimeoutTask(null);
+    }
+
+    /* ==========================================================
+     *                       SPLITS SIDEBAR
+     * ========================================================== */
+    /** Whether runs of this game mode record splits. */
+    protected boolean tracksSplits() {
+        return false;
+    }
+
+    /** Lines shown to {@code viewer} below the splits. */
+    protected List<String> extraSidebarLines(T run, Player viewer) {
+        return List.of();
+    }
+
+    @SuppressWarnings("unchecked")
+    private void renderSidebar(Speedrun run) {
+        List<String> splitLines = gameManager.getSplitManager().sidebarLines(run);
+        run.getSpeedrunners().forEach(runner -> {
+            Player viewer = runner.getPlayer();
+            List<String> lines = new ArrayList<>(splitLines);
+            List<String> extra = extraSidebarLines((T) run, viewer);
+            if (!extra.isEmpty()) {
+                lines.add("");
+                lines.addAll(extra);
+            }
+            TimerUtil.setLines(viewer, lines);
+        });
     }
 }

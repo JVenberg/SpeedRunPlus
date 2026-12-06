@@ -1,10 +1,13 @@
 package com.fx.srp.commands;
 
 import cloud.commandframework.arguments.CommandArgument;
+import cloud.commandframework.arguments.standard.EnumArgument;
+import cloud.commandframework.arguments.standard.StringArgument;
 import cloud.commandframework.bukkit.parsers.PlayerArgument;
 import cloud.commandframework.context.CommandContext;
 import com.fx.srp.managers.GameManager;
 import com.fx.srp.managers.gamemodes.CoopManager;
+import com.fx.srp.model.seed.SeedCategory;
 import lombok.Getter;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -20,8 +23,9 @@ public enum Action {
     START((gameManager, ctx) -> {
         Player sender = (Player) ctx.getSender();
         GameMode gameMode = ctx.get(CommandRegistry.ContextKeys.GAME_MODE.getKey());
-        gameMode.getManager().start(sender);
-    }),
+        SeedCategory.SeedType seedType = ctx.<SeedCategory.SeedType>getOrDefault(CommandRegistry.ContextKeys.SEED_TYPE.getKey(), null);
+        gameMode.getManager().start(sender, seedType);
+    }, EnumArgument.optional(SeedCategory.SeedType.class, CommandRegistry.ContextKeys.SEED_TYPE.getKey())),
 
     RESET((gameManager, ctx) -> {
         Player sender = (Player) ctx.getSender();
@@ -62,7 +66,20 @@ public enum Action {
         if (gameMode.getManager() instanceof CoopManager) {
             ((CoopManager) gameMode.getManager()).leave((Player) ctx.getSender());
         }
-    });
+    }),
+
+    PB((gameManager, ctx) -> {
+        GameMode gameMode = ctx.get(CommandRegistry.ContextKeys.GAME_MODE.getKey());
+        gameManager.sendPersonalBest((Player) ctx.getSender(), gameMode);
+    }),
+
+    HERE((gameManager, ctx) -> {
+        GameMode gameMode = ctx.get(CommandRegistry.ContextKeys.GAME_MODE.getKey());
+        String note = ctx.<String>getOrDefault(CommandRegistry.ContextKeys.NOTE.getKey(), "");
+        if (gameMode.getManager() instanceof CoopManager) {
+            ((CoopManager) gameMode.getManager()).shareLocation((Player) ctx.getSender(), note);
+        }
+    }, StringArgument.<CommandSender>optional(CommandRegistry.ContextKeys.NOTE.getKey(), StringArgument.StringMode.GREEDY));
 
     private final BiConsumer<GameManager, CommandContext<CommandSender>> executor;
     private final List<CommandArgument<CommandSender, ?>> arguments;

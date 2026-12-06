@@ -7,11 +7,15 @@ import com.fx.srp.managers.util.WorldManager;
 import com.fx.srp.model.player.Speedrunner;
 import com.fx.srp.model.run.CoopSpeedrun;
 import com.fx.srp.model.run.Speedrun;
+import com.fx.srp.model.seed.SeedCategory;
 import com.fx.srp.util.time.TimeFormatter;
 import lombok.NonNull;
 import org.apache.commons.lang.time.StopWatch;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
+import org.bukkit.Location;
+import org.bukkit.Sound;
+import org.bukkit.World;
 import org.bukkit.entity.Player;
 
 import java.util.Collection;
@@ -37,6 +41,8 @@ public class CoopManager extends MultiplayerGameModeManager<CoopSpeedrun> {
     private static final ChatColor YELLOW = ChatColor.YELLOW;
     private static final ChatColor GRAY = ChatColor.GRAY;
     private static final ChatColor RED = ChatColor.RED;
+    private static final int MAX_TEAMMATE_LINES = 5;
+    private static final String[] ARROWS = {"\u2191", "\u2197", "\u2192", "\u2198", "\u2193", "\u2199", "\u2190", "\u2196"};
 
     // Party leader -> members who accepted, in join order; only touched on the main thread
     private final Map<UUID, Set<UUID>> parties = new ConcurrentHashMap<>();
@@ -47,6 +53,11 @@ public class CoopManager extends MultiplayerGameModeManager<CoopSpeedrun> {
 
     @Override
     protected boolean allowsMultipleRequests() {
+        return true;
+    }
+
+    @Override
+    protected boolean tracksSplits() {
         return true;
     }
 
@@ -133,6 +144,11 @@ public class CoopManager extends MultiplayerGameModeManager<CoopSpeedrun> {
     /** Starts a {@link CoopSpeedrun} for the leader and every online member of their party. */
     @Override
     public void start(Player leader) {
+        start(leader, null);
+    }
+
+    @Override
+    public void start(Player leader, SeedCategory.SeedType seedType) {
         UUID leaderUUID = leader.getUniqueId();
         Optional<UUID> otherLeader = findLeaderOf(leaderUUID);
         if (otherLeader.isPresent()) {
@@ -163,7 +179,8 @@ public class CoopManager extends MultiplayerGameModeManager<CoopSpeedrun> {
         initializeRun(run);
 
         run.getPlayers().forEach(player -> player.sendMessage(YELLOW + "Creating the world..."));
-        worldManager.createWorldsForPlayers(List.of(leader), null, sets -> {
+        worldManager.createWorldsForPlayers(List.of(leader), seedType, message ->
+                run.getPlayers().forEach(player -> player.sendMessage(message)), sets -> {
             WorldManager.WorldSet worldSet = sets.get(leaderUUID);
             List<Speedrunner> runners = run.getSpeedrunners();
             runners.forEach(runner -> runner.setWorldSet(worldSet));
@@ -204,7 +221,7 @@ public class CoopManager extends MultiplayerGameModeManager<CoopSpeedrun> {
 
         // The player's data is saved right after the quit event, so restore it now
         runner.get().unfreeze();
-        runner.get().restoreState();
+        gameManager.getSplitManager().withoutSplits(leaver, runner.get()::restoreState);
 
         if (run.getState() != Speedrun.State.RUNNING || !run.removeSpeedrunner(runner.get())) {
             abort(run, null, leaver.getName() + " left the game!");
@@ -240,6 +257,84 @@ public class CoopManager extends MultiplayerGameModeManager<CoopSpeedrun> {
         ));
 
         finishRun(run, 200);
+    }
+
+    /* ==========================================================
+     *                       TEAMMATE LOCATIONS
+     * ========================================================== */
+
+    /** One sidebar line per teammate: direction and distance, or their dimension, then x and z. */
+    @Override
+    protected List<String> extraSidebarLines(CoopSpeedrun run, Player viewer) {
+        return run.getPlayers().stream()
+                .filter(mate -> !mate.equals(viewer) && mate.isOnline())
+                .limit(MAX_TEAMMATE_LINES)
+                .map(mate -> locationLine(viewer, mate))
+                .collect(Collectors.toList());
+    }
+
+    /** Sends the player's coordinates and an optional note to their run or party. */
+    public void shareLocation(Player player, String note) {
+        Location location = player.getLocation();
+        String message = ChatColor.AQUA + "[Ping] " + ChatColor.WHITE + player.getName() + " " + GRAY
+                + dimensionName(location.getWorld()) + " " + location.getBlockX() + " " + location.getBlockY()
+                + " " + location.getBlockZ() + (note == null || note.isBlank() ? "" : ChatColor.WHITE + " " + note);
+
+        List<Player> recipients = gameManager.getActiveRun(player)
+                .filter(CoopSpeedrun.class::isInstance)
+                .map(run -> ((CoopSpeedrun) run).getPlayers())
+                .orElseGet(() -> partyOf(player).map(this::onlinePlayers).orElse(List.of()));
+        if (recipients.isEmpty()) {
+            player.sendMessage(YELLOW + "You are not in a coop run or party!");
+            return;
+        }
+        recipients.forEach(recipient -> {
+            recipient.sendMessage(message);
+            if (!recipient.equals(player)) {
+                recipient.playSound(recipient.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 1f, 1.4f);
+            }
+        });
+    }
+
+    /** The leader and members of the player's party, if they are in one. */
+    public Optional<List<UUID>> partyOf(Player player) {
+        UUID uuid = player.getUniqueId();
+        Optional<UUID> leader = parties.containsKey(uuid) ? Optional.of(uuid) : findLeaderOf(uuid);
+        return leader.map(leaderUUID -> Stream.concat(Stream.of(leaderUUID), parties.getOrDefault(leaderUUID, Set.of()).stream())
+                .collect(Collectors.toList()));
+    }
+
+    private static String locationLine(Player viewer, Player mate) {
+        Location from = viewer.getLocation();
+        Location to = mate.getLocation();
+        StringBuilder line = new StringBuilder().append(ChatColor.AQUA).append(mate.getName()).append(' ');
+        if (Objects.equals(from.getWorld(), to.getWorld())) {
+            double dx = to.getX() - from.getX();
+            double dz = to.getZ() - from.getZ();
+            long distance = Math.round(Math.sqrt(dx * dx + dz * dz));
+            line.append(ChatColor.WHITE).append(arrow(from.getYaw(), dx, dz, distance))
+                    .append(' ').append(GRAY).append(distance).append('m');
+        } else {
+            line.append(ChatColor.LIGHT_PURPLE).append(dimensionName(to.getWorld()));
+        }
+        return line.append(' ').append(ChatColor.DARK_GRAY).append(to.getBlockX()).append(' ').append(to.getBlockZ()).toString();
+    }
+
+    // Minecraft yaw 0 faces +z and grows clockwise, so the target's yaw is atan2(-dx, dz)
+    private static String arrow(float viewerYaw, double dx, double dz, long distance) {
+        if (distance < 2) return "•";
+        double targetYaw = Math.toDegrees(Math.atan2(-dx, dz));
+        double relative = ((targetYaw - viewerYaw) % 360 + 360) % 360;
+        return ARROWS[(int) Math.round(relative / 45) % ARROWS.length];
+    }
+
+    private static String dimensionName(World world) {
+        if (world == null) return "?";
+        switch (world.getEnvironment()) {
+            case NETHER: return "Nether";
+            case THE_END: return "End";
+            default: return "Overworld";
+        }
     }
 
     /* ==========================================================

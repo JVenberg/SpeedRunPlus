@@ -42,7 +42,9 @@ public class CommandRegistry {
     // Context keys
     public enum ContextKeys {
         GAME_MODE("gamemode"),
-        PLAYER_TARGET("target");
+        PLAYER_TARGET("target"),
+        SEED_TYPE("type"),
+        NOTE("note");
 
         @Getter private final String key;
 

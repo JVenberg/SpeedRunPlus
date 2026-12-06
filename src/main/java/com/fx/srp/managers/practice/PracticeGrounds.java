@@ -22,13 +22,17 @@ import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.logging.Level;
+import java.util.stream.Stream;
 
 /**
  * The shared practice worlds: a naturally generated overworld, nether and end, walled off by world borders.
@@ -76,6 +80,11 @@ public class PracticeGrounds {
 
     public static boolean isGroundsWorld(World world) {
         return world != null && NAMES.contains(world.getName());
+    }
+
+    /** Whether {@code world} is one of the grounds as they are now, not one a rebuild replaced or is replacing. */
+    public boolean isCurrent(World world) {
+        return !busy && isGroundsWorld(world) && world.equals(Bukkit.getWorld(world.getName())) && exists();
     }
 
     public World overworld() {
@@ -171,12 +180,15 @@ public class PracticeGrounds {
 
     private void fail(Consumer<Boolean> done, RuntimeException e) {
         plugin.getLogger().log(Level.SEVERE, "[SRP] Could not build the practice grounds", e);
+        if (exists()) link();
         busy = false;
         done.accept(false);
     }
 
     private void addWorld(String name, World.Environment environment, long worldSeed) {
-        if (!mvWorldManager.addWorld(name, environment, String.valueOf(worldSeed), WorldType.NORMAL, true, null)) {
+        // Only the overworld spawn is used, and the safe-spawn search stalls the nether for seconds
+        boolean adjustSpawn = environment == World.Environment.NORMAL;
+        if (!mvWorldManager.addWorld(name, environment, String.valueOf(worldSeed), WorldType.NORMAL, true, null, adjustSpawn)) {
             throw new IllegalStateException("Multiverse could not create " + name);
         }
     }
@@ -230,13 +242,23 @@ public class PracticeGrounds {
     private void deleteWorlds() {
         unlink();
         for (String name : NAMES) {
-            if (mvWorldManager.getMVWorld(name) != null) {
-                mvWorldManager.deleteWorld(name);
-            } else {
-                World world = Bukkit.getWorld(name);
-                if (world != null) Bukkit.unloadWorld(world, false);
-            }
+            World world = Bukkit.getWorld(name);
+            if (mvWorldManager.getMVWorld(name) != null) mvWorldManager.deleteWorld(name);
+            else if (world != null) Bukkit.unloadWorld(world, false);
+            if (Bukkit.getWorld(name) != null) throw new IllegalStateException(name + " could not be unloaded");
+            deleteFolder(new File(Bukkit.getWorldContainer(), name));
         }
+    }
+
+    // Multiverse would otherwise load a leftover folder with its old seed
+    private static void deleteFolder(File folder) {
+        if (!folder.exists()) return;
+        try (Stream<Path> paths = Files.walk(folder.toPath())) {
+            paths.sorted(Comparator.reverseOrder()).map(Path::toFile).forEach(File::delete);
+        } catch (IOException e) {
+            throw new IllegalStateException("Could not delete " + folder, e);
+        }
+        if (folder.exists()) throw new IllegalStateException("Could not delete " + folder);
     }
 
     /** Whether a location lies inside its world's border, at least {@code margin} blocks from the edge. */

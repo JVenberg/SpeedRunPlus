@@ -35,15 +35,18 @@ import java.util.logging.Level;
 /**
  * Finds a structure inside the practice border and a safe place to land near it. Locating runs one search per
  * tick on the main thread; the chunks around the find are generated asynchronously before anything reads them.
+ * Searches never mark structures as explored, which vanilla would save for good; freshness is tracked here.
  */
 public class FeatureLocator {
 
     private static final int MAX_ATTEMPTS = 12;
     private static final int TYPED_BASTION_ATTEMPTS = 24;
-    private static final int UNEXPLORED_ATTEMPTS = 6;
     private static final int LANDING_COLUMNS = 24;
     private static final long TIMEOUT_MS = 40_000;
     private static final BlockFace[] SIDES = {BlockFace.NORTH, BlockFace.SOUTH, BlockFace.EAST, BlockFace.WEST};
+    // How far around a landing spot the safety checks read blocks
+    private static final int SCAN = 3;
+    private static final int MAX_STEP_DOWN = 3;
 
     /** Where to land, what is there, and which way to look. */
     @Getter
@@ -127,14 +130,12 @@ public class FeatureLocator {
             return;
         }
         Location found = job.wanted != null ? knownBastion(job) : null;
-        boolean unexplored = false;
         if (found == null) {
             boolean last = job.attempts == maxAttempts - 1;
             Location origin = last ? job.world.getWorldBorder().getCenter() : randomInside(job.world, 160);
             origin.setY(64);
-            unexplored = job.attempts < UNEXPLORED_ATTEMPTS;
             try {
-                found = job.world.locateNearestStructure(origin, job.feature.getStructure(), job.feature.getSearchRadius(), unexplored);
+                found = job.world.locateNearestStructure(origin, job.feature.getStructure(), job.feature.searchRadius(job.world), false);
             } catch (RuntimeException e) {
                 plugin.getLogger().log(Level.WARNING, "[SRP] Structure search failed", e);
                 found = null;
@@ -150,7 +151,7 @@ public class FeatureLocator {
             next(job);
             return;
         }
-        if (!unexplored && visited(job.world).contains(chunkKey(found))) {
+        if (visited(job.world).contains(chunkKey(found))) {
             if (job.revisit == null) job.revisit = found;
             next(job);
             return;
@@ -176,9 +177,14 @@ public class FeatureLocator {
         for (int dx = -radius; dx <= radius; dx++) {
             for (int dz = -radius; dz <= radius; dz++) chunks.add(chunkKey(cx + dx, cz + dz));
         }
-        columns.forEach(column -> chunks.add(chunkKey(column[0] >> 4, column[1] >> 4)));
+        Set<Long> all = new HashSet<>(chunks);
+        columns.forEach(column -> {
+            for (int dx = -SCAN; dx <= SCAN; dx += 2 * SCAN) {
+                for (int dz = -SCAN; dz <= SCAN; dz += 2 * SCAN) all.add(chunkKey((column[0] + dx) >> 4, (column[1] + dz) >> 4));
+            }
+        });
 
-        CompletableFuture<?>[] loads = chunks.stream()
+        CompletableFuture<?>[] loads = all.stream()
                 .map(key -> job.world.getChunkAtAsync((int) (key >> 32), (int) (long) key, true))
                 .toArray(CompletableFuture[]::new);
         CompletableFuture.allOf(loads).orTimeout(30, TimeUnit.SECONDS).whenComplete((ignored, error) -> {
@@ -216,7 +222,7 @@ public class FeatureLocator {
         target.setY(job.feature.isNether() ? targetY : world.getHighestBlockYAt(structure.getBlockX(), structure.getBlockZ()));
 
         Location landing = job.feature.isNether() ? netherLanding(world, columns, targetY) : overworldLanding(world, columns);
-        if (landing == null) landing = fallback(world, columns.get(0), job.feature, targetY);
+        if (landing == null) landing = fallback(world, columns, job.feature, targetY);
         face(landing, target);
         visited(world).add(chunkKey(structure));
         job.callback.accept(new Result(landing, target, type, again), null);
@@ -315,10 +321,35 @@ public class FeatureLocator {
         if (!type.isSolid() || type == Material.BEDROCK || PracticeGrounds.isHazard(type)) return false;
         if (!isClear(feet) || !isClear(head) || head.getRelative(BlockFace.UP).getType() == Material.LAVA) return false;
         for (BlockFace side : SIDES) {
-            if (feet.getRelative(side).getType() == Material.LAVA || ground.getRelative(side).getType() == Material.LAVA
+            Block next = feet.getRelative(side);
+            if (next.getType() == Material.LAVA || ground.getRelative(side).getType() == Material.LAVA
                     || head.getRelative(side).getType() == Material.LAVA) return false;
+            if (next.isPassable() && !hasFloor(next)) return false;
         }
-        return true;
+        return !nearBastion(feet);
+    }
+
+    // One step off the spot must not be a fall that hurts
+    private static boolean hasFloor(Block feet) {
+        Block block = feet;
+        for (int i = 0; i <= MAX_STEP_DOWN; i++) {
+            block = block.getRelative(BlockFace.DOWN);
+            if (block.isLiquid()) return false;
+            if (!block.isPassable()) return !PracticeGrounds.isHazard(block.getType());
+        }
+        return false;
+    }
+
+    // Landing on or beside the bastion would skip the approach the timer measures
+    private static boolean nearBastion(Block feet) {
+        for (int dx = -SCAN; dx <= SCAN; dx++) {
+            for (int dz = -SCAN; dz <= SCAN; dz++) {
+                for (int dy = -2; dy <= 1; dy++) {
+                    if (BastionType.isBastionBlock(feet.getRelative(dx, dy, dz).getType())) return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static boolean isClear(Block block) {
@@ -326,12 +357,13 @@ public class FeatureLocator {
     }
 
     // No safe spot nearby: stand on the surface in the overworld, or carve a small ledge in the nether
-    private static Location fallback(World world, int[] column, PracticeFeature feature, int targetY) {
+    private static Location fallback(World world, List<int[]> columns, PracticeFeature feature, int targetY) {
         if (!feature.isNether()) {
-            Block ground = world.getHighestBlockAt(column[0], column[1], HeightMap.MOTION_BLOCKING_NO_LEAVES);
+            Block ground = world.getHighestBlockAt(columns.get(0)[0], columns.get(0)[1], HeightMap.MOTION_BLOCKING_NO_LEAVES);
             return center(ground.getRelative(BlockFace.UP));
         }
         int y = Math.max(32, Math.min(100, targetY));
+        int[] column = columns.stream().filter(c -> !nearBastion(world.getBlockAt(c[0], y, c[1]))).findFirst().orElse(columns.get(0));
         for (int dx = -2; dx <= 2; dx++) {
             for (int dz = -2; dz <= 2; dz++) {
                 for (int dy = -1; dy <= 2; dy++) {

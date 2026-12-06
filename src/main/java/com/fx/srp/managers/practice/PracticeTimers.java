@@ -13,11 +13,9 @@ import org.bukkit.scheduler.BukkitTask;
 
 import java.io.File;
 import java.io.IOException;
-import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.logging.Level;
 
@@ -27,11 +25,6 @@ public class PracticeTimers {
     private static final long MAX_RUN_MS = 30L * 60 * 1000;
     private static final double BASTION_RANGE = 128;
 
-    private static final Set<Material> BASTION_BLOCKS = EnumSet.of(
-            Material.POLISHED_BLACKSTONE_BRICKS, Material.CRACKED_POLISHED_BLACKSTONE_BRICKS,
-            Material.POLISHED_BLACKSTONE, Material.CHISELED_POLISHED_BLACKSTONE, Material.GILDED_BLACKSTONE,
-            Material.POLISHED_BLACKSTONE_BRICK_SLAB, Material.POLISHED_BLACKSTONE_BRICK_STAIRS,
-            Material.POLISHED_BLACKSTONE_SLAB, Material.POLISHED_BLACKSTONE_STAIRS);
 
     private static final class Timer {
         private final PracticeGoal goal;
@@ -112,7 +105,7 @@ public class PracticeTimers {
                 && horizontalDistance(to, timer.target) <= BASTION_RANGE) {
             Material below = to.clone().subtract(0, 0.2, 0).getBlock().getType();
             Material feet = to.getBlock().getType();
-            if (BASTION_BLOCKS.contains(below) || BASTION_BLOCKS.contains(feet)) complete(player);
+            if (BastionType.isBastionBlock(below) || BastionType.isBastionBlock(feet)) complete(player);
         }
     }
 

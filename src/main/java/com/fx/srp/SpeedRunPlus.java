@@ -9,6 +9,7 @@ import com.fx.srp.listeners.PlayerEventListener;
 import com.fx.srp.listeners.WorldEventListener;
 import com.fx.srp.commands.CommandRegistry;
 import com.fx.srp.managers.GameManager;
+import com.fx.srp.menu.MenuChannel;
 import com.onarandombox.MultiverseCore.MultiverseCore;
 import com.onarandombox.MultiverseCore.api.MVWorldManager;
 import com.onarandombox.MultiverseNetherPortals.MultiverseNetherPortals;
@@ -56,6 +57,9 @@ public class SpeedRunPlus extends JavaPlugin {
 
         // Register event listeners
         registerListeners();
+
+        // Feed the client mod's menu
+        new MenuChannel(this, gameManager).register();
 
         // Plugin server console banner
         String reset = "\u001B[0m";

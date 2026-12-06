@@ -96,8 +96,8 @@ public class GameManager {
     @Getter private final SplitManager splitManager;
     private final RunStore runStore;
 
-    private static final int MAX_WAYPOINTS = 6;
-    private static final int MAX_WAYPOINT_NAME = 16;
+    public static final int MAX_WAYPOINTS = 6;
+    public static final int MAX_WAYPOINT_NAME = 16;
     private static final long SAVE_INTERVAL_TICKS = 20L * 30;
 
     private static final String RESUME_OR_SURRENDER = "/srp resume to go back to it, or /srp surrender to end it.";
@@ -431,6 +431,11 @@ public class GameManager {
     /** Whether the player belongs to a stopped run. */
     public boolean hasStoppedRun(Player player) {
         return stoppedRuns.containsKey(player.getUniqueId());
+    }
+
+    /** The stopped run a player belongs to, if any. */
+    public Optional<Speedrun> getStoppedRun(UUID uuid) {
+        return Optional.ofNullable(stoppedRuns.get(uuid));
     }
 
     /** The game mode of the player's stopped run, if they have one. */

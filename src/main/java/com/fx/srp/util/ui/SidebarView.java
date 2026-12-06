@@ -16,6 +16,10 @@ public enum SidebarView {
         this.description = description;
     }
 
+    public String description() {
+        return description;
+    }
+
     public String describe() {
         return name().toLowerCase(Locale.ROOT) + " (" + description + ")";
     }

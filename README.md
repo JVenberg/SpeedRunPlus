@@ -286,7 +286,7 @@ its list of sets there, so edit it while the server is stopped; the settings are
 
 ```yaml
 settings:
-  max-loaded-sets: 2                 # sets of worlds loaded at once; each set is an overworld, nether and end
+  max-loaded-sets: 3                 # sets of worlds loaded at once; each set is an overworld, nether and end
   unload-after-seconds: 300          # an empty set is saved and unloaded after this long
   unload-after-run-start-seconds: 60 # sooner when its players just left for a run
   delete-after-hours: 72             # a set nobody used for this long is deleted

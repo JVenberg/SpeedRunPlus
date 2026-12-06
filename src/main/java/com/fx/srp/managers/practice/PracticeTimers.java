@@ -16,11 +16,9 @@ import org.bukkit.scheduler.BukkitTask;
 
 import java.io.File;
 import java.io.IOException;
-import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.logging.Level;
 
@@ -30,11 +28,6 @@ public class PracticeTimers {
     private static final long MAX_RUN_MS = 30L * 60 * 1000;
     private static final double BASTION_RANGE = 128;
 
-    private static final Set<Material> BASTION_BLOCKS = EnumSet.of(
-            Material.POLISHED_BLACKSTONE_BRICKS, Material.CRACKED_POLISHED_BLACKSTONE_BRICKS,
-            Material.POLISHED_BLACKSTONE, Material.CHISELED_POLISHED_BLACKSTONE, Material.GILDED_BLACKSTONE,
-            Material.POLISHED_BLACKSTONE_BRICK_SLAB, Material.POLISHED_BLACKSTONE_BRICK_STAIRS,
-            Material.POLISHED_BLACKSTONE_SLAB, Material.POLISHED_BLACKSTONE_STAIRS);
 
     private static final class Timer {
         private final PracticeGoal goal;
@@ -126,14 +119,16 @@ public class PracticeTimers {
             if (from.getWorld() != to.getWorld()) return;
             double dx = to.getX() - from.getX();
             double dz = to.getZ() - from.getZ();
-            if (dx * dx + dz * dz > 0.01 || Math.abs(to.getY() - from.getY()) > 0.6) timer.startedAt = System.currentTimeMillis();
+            // Sinking after a landing in water isn't the player moving
+            boolean movedVertically = !to.getBlock().isLiquid() && Math.abs(to.getY() - from.getY()) > 0.6;
+            if (dx * dx + dz * dz > 0.01 || movedVertically) timer.startedAt = System.currentTimeMillis();
             return;
         }
         if (timer.goal == PracticeGoal.BASTION && timer.target != null && to.getWorld() == timer.target.getWorld()
                 && horizontalDistance(to, timer.target) <= BASTION_RANGE) {
             Material below = to.clone().subtract(0, 0.2, 0).getBlock().getType();
             Material feet = to.getBlock().getType();
-            if (BASTION_BLOCKS.contains(below) || BASTION_BLOCKS.contains(feet)) complete(player);
+            if (BastionType.isBastionBlock(below) || BastionType.isBastionBlock(feet)) complete(player);
         }
     }
 

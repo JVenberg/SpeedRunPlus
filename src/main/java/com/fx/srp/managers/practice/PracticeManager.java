@@ -18,8 +18,6 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.World;
-import org.bukkit.advancement.Advancement;
-import org.bukkit.advancement.AdvancementProgress;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.block.BlockFace;
@@ -65,8 +63,9 @@ public class PracticeManager {
     private final FeatureLocator locator;
     private final PracticeTimers timers;
     private final NamespacedKey marker;
+    private final NamespacedKey advancementsKey;
 
-    private final Map<UUID, FeatureLocator.Job> searches = new HashMap<>();
+    private final Map<UUID, Request> requests = new HashMap<>();
     private final List<Runnable> afterBuild = new ArrayList<>();
     private final Set<UUID> diedInGrounds = new HashSet<>();
     private Vote vote;
@@ -76,11 +75,24 @@ public class PracticeManager {
         private final Set<UUID> voters;
         private final Set<UUID> agreed = new HashSet<>();
         private final long endsAt = System.currentTimeMillis() + VOTE_TICKS * 50;
+        private final TextComponent ask;
         private BukkitTask timeout;
 
-        private Vote(UUID requester, Set<UUID> voters) {
+        private Vote(UUID requester, Set<UUID> voters, TextComponent ask) {
             this.requester = requester;
             this.voters = voters;
+            this.ask = ask;
+        }
+    }
+
+    /** A teleport the player asked for that hasn't happened yet. */
+    private static final class Request {
+        private FeatureLocator.Job job;
+        private boolean cancelled;
+
+        private void cancel() {
+            cancelled = true;
+            if (job != null) job.cancel();
         }
     }
 
@@ -91,6 +103,7 @@ public class PracticeManager {
         this.locator = new FeatureLocator(plugin);
         this.timers = new PracticeTimers(plugin);
         this.marker = new NamespacedKey(plugin, "practice-generation");
+        this.advancementsKey = new NamespacedKey(plugin, "practice-advancements");
     }
 
     /* ==========================================================
@@ -141,15 +154,22 @@ public class PracticeManager {
             }
             wanted = type.get();
         }
-        if (searches.containsKey(player.getUniqueId())) {
+        UUID uuid = player.getUniqueId();
+        if (requests.containsKey(uuid)) {
             player.sendMessage(ChatColor.RED + "Still searching for your last teleport.");
             return;
         }
+        Request request = new Request();
+        requests.put(uuid, request);
         BastionType bastionType = wanted;
         whenReady(player, () -> {
-            if (!canEnter(player) && !isInGrounds(player)) return;
-            if (feature.get() == PracticeFeature.END) teleportToEnd(player);
-            else search(player, feature.get(), bastionType);
+            if (request.cancelled) return;
+            if (!canEnter(player) && !isInGrounds(player)) {
+                requests.remove(uuid, request);
+                return;
+            }
+            if (feature.get() == PracticeFeature.END) teleportToEnd(player, request);
+            else search(player, feature.get(), bastionType, request);
         });
     }
 
@@ -191,8 +211,7 @@ public class PracticeManager {
                 skipped.add(member.getName());
                 continue;
             }
-            searchOf(member).ifPresent(FeatureLocator.Job::cancel);
-            searches.remove(uuid);
+            cancelRequest(uuid);
             member.teleport(here);
             member.sendMessage(ChatColor.GRAY + player.getName() + ChatColor.YELLOW + " brought you to their practice spot.");
             brought.add(member.getName());
@@ -218,8 +237,8 @@ public class PracticeManager {
             return;
         }
         if (refuses(player)) return;
-        if (!grounds.exists()) {
-            player.sendMessage(ChatColor.RED + "There's nothing to reset yet. /srp practice builds the grounds.");
+        if (!isInGrounds(player)) {
+            player.sendMessage(ChatColor.RED + "Resets are asked for from inside the practice grounds: /srp practice");
             return;
         }
         if (grounds.isBusy()) {
@@ -237,13 +256,13 @@ public class PracticeManager {
             rebuild(player.getUniqueId());
             return;
         }
-        vote = new Vote(player.getUniqueId(), others);
-        vote.timeout = Bukkit.getScheduler().runTaskLater(plugin, () -> endVote("not everyone agreed within 30 seconds"), VOTE_TICKS);
         TextComponent ask = new TextComponent(ChatColor.GRAY + player.getName() + ChatColor.YELLOW
                 + " wants to reset the practice grounds with a new seed. Everyone inside goes along. ");
         ask.addExtra(button(ChatColor.GREEN + "[Yes]", "/srp practice reset yes", "Agree to the reset"));
         ask.addExtra(" ");
         ask.addExtra(button(ChatColor.RED + "[No]", "/srp practice reset no", "Keep these worlds"));
+        vote = new Vote(player.getUniqueId(), others, ask);
+        vote.timeout = Bukkit.getScheduler().runTaskLater(plugin, () -> endVote("not everyone agreed within 30 seconds"), VOTE_TICKS);
         others.forEach(uuid -> Optional.ofNullable(Bukkit.getPlayer(uuid)).ifPresent(p -> p.spigot().sendMessage(ask)));
         player.sendMessage(ChatColor.YELLOW + "Asked " + others.size() + " player" + (others.size() == 1 ? "" : "s")
                 + " in the grounds. The reset happens if everyone agrees within 30 seconds.");
@@ -286,6 +305,7 @@ public class PracticeManager {
             return true;
         }
         player.getPersistentDataContainer().remove(marker);
+        PracticeAdvancements.restore(player, advancementsKey);
         return false;
     }
 
@@ -325,8 +345,7 @@ public class PracticeManager {
 
     public void handleQuit(Player player) {
         UUID uuid = player.getUniqueId();
-        searchOf(player).ifPresent(FeatureLocator.Job::cancel);
-        searches.remove(uuid);
+        cancelRequest(uuid);
         timers.forget(uuid);
         diedInGrounds.remove(uuid);
         dropFromVote(uuid);
@@ -335,15 +354,6 @@ public class PracticeManager {
     public void handleMove(Player player, Location to) {
         if (timers.isEmpty() || !isInGrounds(player)) return;
         timers.onMove(player, to);
-    }
-
-    /** Practice must not hand out advancements a stopped run would miss later. */
-    public void handleAdvancement(Player player, Advancement advancement) {
-        if (!isInGrounds(player)) return;
-        Bukkit.getScheduler().runTask(plugin, () -> {
-            AdvancementProgress progress = player.getAdvancementProgress(advancement);
-            progress.getAwardedCriteria().forEach(progress::revokeCriteria);
-        });
     }
 
     public void handlePortalCreate(PortalCreateEvent event) {
@@ -444,6 +454,8 @@ public class PracticeManager {
             List<Runnable> waiting = new ArrayList<>(afterBuild);
             afterBuild.clear();
             if (!ok) {
+                requests.values().forEach(Request::cancel);
+                requests.clear();
                 Bukkit.getOnlinePlayers().stream().filter(PracticeManager::isInLobby).forEach(p ->
                         p.sendMessage(ChatColor.RED + "The practice grounds couldn't be built. See the server log."));
                 return;
@@ -453,13 +465,13 @@ public class PracticeManager {
     }
 
     private void rebuild(UUID requester) {
-        searches.values().forEach(FeatureLocator.Job::cancel);
-        searches.clear();
+        requests.values().forEach(Request::cancel);
+        requests.clear();
         locator.clear();
         Set<UUID> returning = new LinkedHashSet<>();
         playersInGrounds().forEach(player -> {
             returning.add(player.getUniqueId());
-            player.teleport(GameManager.lobbySpawn());
+            moveAlive(player, GameManager.lobbySpawn());
         });
         returning.add(requester);
         returning.forEach(uuid -> Optional.ofNullable(Bukkit.getPlayer(uuid)).ifPresent(p ->
@@ -467,10 +479,16 @@ public class PracticeManager {
         afterBuild.add(() -> grounds.entry(entry -> returning.forEach(uuid -> {
             Player player = Bukkit.getPlayer(uuid);
             if (player == null || !canEnter(player)) return;
-            player.teleport(entry);
+            moveAlive(player, entry);
             player.sendMessage(ChatColor.GREEN + "New practice grounds are ready.");
         })));
         build();
+    }
+
+    // A player on the death screen can't be teleported, and would keep a world from unloading
+    private static void moveAlive(Player player, Location to) {
+        if (player.isDead()) player.spigot().respawn();
+        player.teleport(to);
     }
 
     private void answerVote(Player player, String answer) {
@@ -545,30 +563,34 @@ public class PracticeManager {
         player.setGameMode(GameMode.SURVIVAL);
         player.setScoreboard(Bukkit.getScoreboardManager().getMainScoreboard());
         player.getPersistentDataContainer().set(marker, PersistentDataType.INTEGER, grounds.getGeneration());
+        PracticeAdvancements.remember(player, advancementsKey);
         // Multiverse applies the world's game mode a tick after a world change
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (player.isOnline() && isInGrounds(player)) player.setGameMode(GameMode.SURVIVAL);
         }, 5L);
         sendMenu(player);
+        if (vote != null && !vote.requester.equals(player.getUniqueId()) && vote.voters.add(player.getUniqueId())) {
+            player.spigot().sendMessage(vote.ask);
+        }
     }
 
     private void onLeave(Player player) {
         UUID uuid = player.getUniqueId();
-        searchOf(player).ifPresent(FeatureLocator.Job::cancel);
-        searches.remove(uuid);
+        cancelRequest(uuid);
         timers.cancel(player, null);
         dropFromVote(uuid);
         player.getPersistentDataContainer().remove(marker);
+        PracticeAdvancements.restore(player, advancementsKey);
         if (isInLobby(player) && !gameManager.isInRun(player)) LobbyKit.apply(player);
     }
 
-    private void search(Player player, PracticeFeature feature, BastionType wanted) {
+    private void search(Player player, PracticeFeature feature, BastionType wanted, Request request) {
         World world = feature.isNether() ? grounds.nether() : grounds.overworld();
         String what = wanted != null ? wanted.id() + " bastion" : feature.getDisplayName();
         player.sendMessage(ChatColor.GRAY + "Looking for a " + what + "...");
         UUID uuid = player.getUniqueId();
-        searches.put(uuid, locator.locate(world, feature, wanted, (result, error) -> {
-            searches.remove(uuid);
+        request.job = locator.locate(world, feature, wanted, (result, error) -> {
+            if (request.cancelled || !requests.remove(uuid, request) || !grounds.isCurrent(world)) return;
             if (!player.isOnline() || gameManager.isInRun(player) || !(isInGrounds(player) || canEnter(player))) return;
             if (error != null) {
                 player.sendMessage(ChatColor.RED + error);
@@ -590,14 +612,23 @@ public class PracticeManager {
                     "/srp practice kit " + feature.getKit().id(), "Swap your inventory for the " + feature.getKit().id() + " kit"));
             player.spigot().sendMessage(message);
             timers.arm(player, feature.getGoal(), key, label, result.getTarget());
-        }));
+        });
     }
 
-    private void teleportToEnd(Player player) {
+    private void teleportToEnd(Player player, Request request) {
         World end = grounds.end();
-        PracticeGrounds.loadAround(end, 6, 0, 1).whenComplete((ignored, error) -> Bukkit.getScheduler().runTask(plugin, () -> {
-            if (player.isOnline() && !gameManager.isInRun(player) && (isInGrounds(player) || canEnter(player))) arriveInEnd(player, end);
-        }));
+        UUID uuid = player.getUniqueId();
+        PracticeGrounds.loadAround(end, 6, 0, 1).whenComplete((ignored, error) -> {
+            if (!plugin.isEnabled()) return;
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                if (request.cancelled || !requests.remove(uuid, request) || !grounds.isCurrent(end)) return;
+                if (error != null) {
+                    player.sendMessage(ChatColor.RED + "The End took too long to load. Try again.");
+                    return;
+                }
+                if (player.isOnline() && !gameManager.isInRun(player) && (isInGrounds(player) || canEnter(player))) arriveInEnd(player, end);
+            });
+        });
     }
 
     private void arriveInEnd(Player player, World end) {
@@ -642,8 +673,9 @@ public class PracticeManager {
         return Bukkit.getOnlinePlayers().stream().filter(this::isInGrounds).collect(Collectors.toList());
     }
 
-    private Optional<FeatureLocator.Job> searchOf(Player player) {
-        return Optional.ofNullable(searches.get(player.getUniqueId()));
+    private void cancelRequest(UUID uuid) {
+        Request request = requests.remove(uuid);
+        if (request != null) request.cancel();
     }
 
     private void sendMenu(Player player) {
@@ -736,6 +768,6 @@ public class PracticeManager {
     }
 
     public boolean isSearching(Player player) {
-        return searches.containsKey(player.getUniqueId());
+        return requests.containsKey(player.getUniqueId());
     }
 }

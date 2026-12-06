@@ -122,8 +122,8 @@ final class HubLayout {
         VILLAGE(PracticeFeature.VILLAGE, 9, "§6§lVillage", "§fLoot, then", "§flight a portal"),
         SHIPWRECK(PracticeFeature.SHIPWRECK, 7, "§6§lShipwreck", "§fLoot, then", "§flight a portal"),
         TEMPLE(PracticeFeature.TEMPLE, 5, "§6§lDesert", "§6§ltemple", "§fLight a portal"),
-        BASTION(PracticeFeature.BASTION, 3, "§6§lBastion", "§fHold 12", "§fender pearls"),
-        FORTRESS(PracticeFeature.FORTRESS, -3, "§6§lFortress", "§fHold 6", "§fblaze rods"),
+        BASTION(PracticeFeature.BASTION, 3, "§6§lBastion", "§fGet 12", "§fender pearls"),
+        FORTRESS(PracticeFeature.FORTRESS, -3, "§6§lFortress", "§fGet 6", "§fblaze rods"),
         STRONGHOLD(PracticeFeature.STRONGHOLD, -5, "§6§lStronghold", "§fStart close,", "§fenter the End"),
         HUNT(PracticeFeature.HUNT, -7, "§6§lStronghold", "§6§lhunt", "§fThrow eyes"),
         BLIND(PracticeFeature.BLIND, -9, "§6§lBlind travel", "§fNether to", "§fstronghold"),
@@ -653,6 +653,8 @@ final class HubLayout {
     private void planter(int x, int z, String wood) {
         fill(x - 2, 0, z - 2, x + 2, 0, z + 2, BRICKS);
         fill(x - 1, 0, z - 1, x + 1, 0, z + 1, "grass_block");
+        // Grass under the trunk decays to dirt, so every rebuild would redo it
+        set(x, 0, z, "dirt");
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) set(x + dx, 1, z + dz, (dx + dz) % 2 == 0 ? "fern" : "azure_bluet");
         }

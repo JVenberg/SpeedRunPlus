@@ -187,7 +187,8 @@ public class PracticeGrounds {
     /** A safe spot at the overworld spawn. */
     public Location entry() {
         World world = overworld();
-        if (entry == null || entry.getWorld() != world) {
+        // A Location only weakly holds its world, so a reloaded set must not reuse the old one
+        if (entry == null || !entry.isWorldLoaded() || entry.getWorld() != world) {
             Location spawn = world.getSpawnLocation();
             Block ground = world.getHighestBlockAt(spawn.getBlockX(), spawn.getBlockZ(), HeightMap.MOTION_BLOCKING_NO_LEAVES);
             entry = new Location(world, ground.getX() + 0.5, ground.getY() + 1.0, ground.getZ() + 0.5, spawn.getYaw(), 0f);

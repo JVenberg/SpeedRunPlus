@@ -200,7 +200,7 @@ public class PracticeManager {
             search.cancel();
             search.members.forEach(uuid -> searches.remove(uuid, search));
         });
-        lastStarts.values().removeIf(start -> set.contains(start.landing.getWorld()));
+        lastStarts.values().removeIf(start -> !start.landing.isWorldLoaded() || set.contains(start.landing.getWorld()));
         set.players().forEach(player -> eyeThrows.remove(player.getUniqueId()));
         PendingRebuild pending = rebuilds.remove(set.getId());
         if (pending != null) pending.task.cancel();
@@ -264,7 +264,7 @@ public class PracticeManager {
     public void retry(Player player, boolean solo) {
         if (refuses(player)) return;
         Start start = lastStarts.get(player.getUniqueId());
-        World world = start == null ? null : start.landing.getWorld();
+        World world = start == null || !start.landing.isWorldLoaded() ? null : start.landing.getWorld();
         Optional<PracticeGrounds> set = sets.byWorld(world).filter(found -> sets.resolves(player, found));
         if (start == null || set.isEmpty() || !sets.isCurrent(world)) {
             player.sendMessage(ChatColor.YELLOW + "Nothing to retry yet. " + ChatColor.GRAY
@@ -479,11 +479,19 @@ public class PracticeManager {
         PracticeGrounds found = set.get();
         String owner = found.getOwner().equals(player.getUniqueId()) ? "yours" : found.getOwnerName() + "'s";
         player.sendMessage(ChatColor.GREEN + "Practice worlds " + found.getId() + ChatColor.WHITE + " (" + owner + "): "
-                + sets.status(found) + ", seed " + found.getSeed()
+                + describe(sets.status(found)) + ", seed " + found.getSeed()
                 + (found.getOverworldHalf() > 0 ? ", border " + (int) found.getOverworldHalf() + " blocks out" : "") + ".");
         player.sendMessage(ChatColor.GRAY + "Slots in use: " + slots + ". Empty worlds unload after "
                 + duration(sets.getSettings().getUnloadAfterSeconds()) + " and are deleted after "
                 + sets.getSettings().getDeleteAfterHours() + " h unused.");
+    }
+
+    private static String describe(String status) {
+        switch (status) {
+            case "full": return "saved, waiting for a free slot";
+            case "unloaded": return "saved, loads when you go in";
+            default: return status;
+        }
     }
 
     private static String duration(int seconds) {
@@ -502,7 +510,7 @@ public class PracticeManager {
         long now = System.currentTimeMillis();
         for (PracticeGrounds set : all) {
             String players = set.players().stream().map(Player::getName).collect(Collectors.joining(", "));
-            sender.sendMessage(ChatColor.YELLOW + set.getId() + ChatColor.WHITE + " " + set.getOwnerName() + ": " + sets.status(set)
+            sender.sendMessage(ChatColor.YELLOW + set.getId() + ChatColor.WHITE + " " + set.getOwnerName() + ": " + set.getState().name().toLowerCase(Locale.ROOT)
                     + ", used " + duration((int) ((now - set.getLastUsed()) / 1000)) + " ago"
                     + (players.isEmpty() ? "" : ", inside: " + players));
         }
@@ -1370,7 +1378,7 @@ public class PracticeManager {
 
     public boolean canRetry(Player player) {
         Start start = lastStarts.get(player.getUniqueId());
-        if (start == null || !sets.isCurrent(start.landing.getWorld())) return false;
+        if (start == null || !start.landing.isWorldLoaded() || !sets.isCurrent(start.landing.getWorld())) return false;
         return sets.byWorld(start.landing.getWorld()).filter(set -> sets.resolves(player, set)).isPresent();
     }
 }

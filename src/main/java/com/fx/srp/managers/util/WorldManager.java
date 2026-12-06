@@ -354,7 +354,7 @@ public class WorldManager {
         for (String prefix : List.of(configHandler.getOverworldPrefix(), configHandler.getNetherPrefix(),
                 configHandler.getEndPrefix())) {
             if (practice.startsWith(prefix) || prefix.startsWith(practice)) {
-                plugin.getLogger().severe("[SRP] The world prefix \"" + prefix + "\" overlaps the practice worlds (\""
+                plugin.getLogger().severe("The world prefix \"" + prefix + "\" overlaps the practice worlds (\""
                         + practice + "\"). Choose a prefix that does not.");
             }
         }

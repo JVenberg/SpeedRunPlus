@@ -101,6 +101,7 @@ public class CoopManager extends MultiplayerGameModeManager<CoopSpeedrun> {
         leader.sendMessage(YELLOW + "Use " + GRAY + "/srp coop start" + YELLOW + " when everyone is in, or invite more with "
                 + GRAY + "/srp coop request <player>" + YELLOW + ".");
         target.sendMessage(YELLOW + "Waiting for " + GRAY + leader.getName() + YELLOW + " to start the run.");
+        gameManager.getPracticeManager().onPartyJoined(leader.getUniqueId(), target);
     }
 
     /** Leaves the player's party; a leader leaving disbands it. */
@@ -115,7 +116,8 @@ public class CoopManager extends MultiplayerGameModeManager<CoopSpeedrun> {
         UUID uuid = player.getUniqueId();
         if (parties.containsKey(uuid)) {
             tellParty(uuid, GRAY + player.getName() + YELLOW + " disbanded the party.");
-            parties.remove(uuid);
+            Set<UUID> members = parties.remove(uuid);
+            gameManager.getPracticeManager().onPartyDisbanded(uuid, members);
             return;
         }
         Optional<UUID> leader = findLeaderOf(uuid);
@@ -126,9 +128,9 @@ public class CoopManager extends MultiplayerGameModeManager<CoopSpeedrun> {
         player.sendMessage(YELLOW + "You left the party.");
         removeMember(leader.get(), uuid);
         tellParty(leader.get(), GRAY + player.getName() + YELLOW + " left the party.");
+        gameManager.getPracticeManager().onPartyLeft(leader.get(), player, false);
     }
 
-    /** Drops a player who disconnected from any party. */
     /** Brings back the party of a run restored from disk, so the group can start their next run together. */
     public void restoreParty(UUID leader, Collection<UUID> members) {
         if (isInParty(leader)) return;
@@ -138,17 +140,21 @@ public class CoopManager extends MultiplayerGameModeManager<CoopSpeedrun> {
         if (!rest.isEmpty()) parties.put(leader, rest);
     }
 
+    /** Drops a player who disconnected from any party. */
     public void handleQuit(Player player) {
         UUID uuid = player.getUniqueId();
         if (parties.containsKey(uuid)) {
-            parties.remove(uuid).forEach(member -> Optional.ofNullable(Bukkit.getPlayer(member)).ifPresent(p ->
+            Set<UUID> members = parties.remove(uuid);
+            members.forEach(member -> Optional.ofNullable(Bukkit.getPlayer(member)).ifPresent(p ->
                     p.sendMessage(GRAY + player.getName() + YELLOW + " left the game, so the party was disbanded.")
             ));
+            gameManager.getPracticeManager().onPartyDisbanded(uuid, members);
             return;
         }
         findLeaderOf(uuid).ifPresent(leader -> {
             removeMember(leader, uuid);
             tellParty(leader, GRAY + player.getName() + YELLOW + " left the game and the party.");
+            gameManager.getPracticeManager().onPartyLeft(leader, player, true);
         });
     }
 

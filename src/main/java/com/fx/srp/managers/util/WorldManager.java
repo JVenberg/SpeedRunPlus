@@ -2,6 +2,7 @@ package com.fx.srp.managers.util;
 
 import com.fx.srp.SpeedRunPlus;
 import com.fx.srp.config.ConfigHandler;
+import com.fx.srp.managers.practice.PracticeGrounds;
 import com.fx.srp.model.player.Speedrunner;
 import com.fx.srp.model.seed.SeedCategory;
 import com.fx.srp.model.seed.SelectedSeed;
@@ -18,6 +19,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.util.Consumer;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -101,6 +103,8 @@ public class WorldManager {
 
         // Seed manager
         this.seedManager = seedManager;
+
+        warnIfPrefixesOverlap();
 
         // Cleanup leftover worlds
         cleanupLeftoverSrpWorlds(keep);
@@ -332,7 +336,7 @@ public class WorldManager {
         mvWorldManager.getMVWorlds().forEach(world -> {
             String name = world.getName();
 
-            if (keep.contains(name)) return;
+            if (keep.contains(name) || PracticeGrounds.isPracticeName(name)) return;
 
             if (name.startsWith(owPrefix) ||
                     name.startsWith(netherPrefix) ||
@@ -344,10 +348,24 @@ public class WorldManager {
         });
     }
 
+    // Run cleanup tells practice worlds apart by name only
+    private void warnIfPrefixesOverlap() {
+        String practice = PracticeGrounds.PREFIX;
+        for (String prefix : List.of(configHandler.getOverworldPrefix(), configHandler.getNetherPrefix(),
+                configHandler.getEndPrefix())) {
+            if (practice.startsWith(prefix) || prefix.startsWith(practice)) {
+                plugin.getLogger().severe("[SRP] The world prefix \"" + prefix + "\" overlaps the practice worlds (\""
+                        + practice + "\"). Choose a prefix that does not.");
+            }
+        }
+    }
+
     /* ==========================================================
      *                       HELPERS
      * ========================================================== */
     private boolean isSpeedrunWorld(World world) {
+        if (PracticeGrounds.isPracticeName(world.getName())) return false;
+
         // Only active worlds
         if (Bukkit.getWorld(world.getUID()) == null) return false;
 

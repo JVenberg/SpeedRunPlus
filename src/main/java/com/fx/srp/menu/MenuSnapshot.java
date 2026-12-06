@@ -8,8 +8,10 @@ import com.fx.srp.managers.gamemodes.CoopManager;
 import com.fx.srp.managers.gamemodes.MultiplayerGameModeManager;
 import com.fx.srp.managers.practice.BastionType;
 import com.fx.srp.managers.practice.PracticeFeature;
+import com.fx.srp.managers.practice.PracticeGrounds;
 import com.fx.srp.managers.practice.PracticeKit;
 import com.fx.srp.managers.practice.PracticeManager;
+import com.fx.srp.managers.practice.PracticeSets;
 import com.fx.srp.managers.practice.PracticeTimers;
 import com.fx.srp.model.requests.PendingRequest;
 import com.fx.srp.model.run.CoopSpeedrun;
@@ -100,7 +102,10 @@ public class MenuSnapshot {
         if (active.isPresent()) runActions(active.get(), actions);
         else if (practicing) practiceActions(player, stopped.isPresent(), actions, blocked);
         else stopped.ifPresentOrElse(run -> stoppedActions(run, actions), () -> lobbyActions(player, actions, blocked));
-        if (!practicing && active.isEmpty() && mayPractice(player) && inLobbyWorld(player)) actions.add("practice");
+        if (!practicing && active.isEmpty() && mayPractice(player) && inLobbyWorld(player)) {
+            actions.add("practice");
+            if (practice.getSets().forPlayer(player).isPresent()) rebuildActions(player, actions, blocked);
+        }
 
         JsonObject json = new JsonObject();
         json.addProperty("v", VERSION);
@@ -239,20 +244,38 @@ public class MenuSnapshot {
             if (anyoneOnline) actions.add("practice.bring");
             else blocked.put("practice.bring", "Nobody else from your party is online");
         }
-        Optional<PracticeManager.VoteStatus> vote = practice.voteStatus();
-        if (vote.isEmpty() && !practice.getGrounds().isBusy()) actions.add("practice.reset");
-        if (vote.filter(status -> status.getVoters().contains(player.getUniqueId())).isPresent()) {
-            actions.add("practice.vote");
-        }
+        rebuildActions(player, actions, blocked);
+        Optional<String> rebuildBlocked = practice.rebuildBlocked(player);
+        if (rebuildBlocked.isEmpty()) actions.add("practice.reset");
         actions.add("practice.pb");
         actions.add("practice.leave");
     }
 
+    // Older clients only know practice.reset, which is why it stays next to practice.rebuild
+    private void rebuildActions(Player player, Set<String> actions, Map<String, String> blocked) {
+        if (practice.rebuildStatus(player).isPresent()) actions.add("practice.cancel");
+        Optional<String> rebuildBlocked = practice.rebuildBlocked(player);
+        if (rebuildBlocked.isEmpty()) actions.add("practice.rebuild");
+        else blocked.put("practice.rebuild", rebuildBlocked.get());
+    }
+
     private JsonObject practice(Player viewer, boolean inside) {
         JsonObject json = new JsonObject();
-        json.add("players", strings(Bukkit.getOnlinePlayers().stream().filter(practice::isInGrounds)
+        json.add("players", strings(practice.setPlayers(viewer).stream()
                 .map(Player::getName).sorted(String.CASE_INSENSITIVE_ORDER)));
         json.addProperty("noKit", true);
+        PracticeSets sets = practice.getSets();
+        json.add("set", set(sets, viewer));
+        JsonObject slots = new JsonObject();
+        slots.addProperty("used", sets.used());
+        slots.addProperty("max", sets.getSettings().getMaxLoadedSets());
+        json.add("slots", slots);
+        practice.rebuildStatus(viewer).ifPresent(pending -> {
+            JsonObject rebuild = new JsonObject();
+            rebuild.addProperty("by", name(pending.getRequester()));
+            rebuild.addProperty("secondsLeft", pending.getSecondsLeft());
+            json.add("rebuildPending", rebuild);
+        });
         if (!inside) return json;
         String together = partyOnline(viewer) ? ". Your party comes too" : "";
         JsonArray features = new JsonArray();
@@ -268,7 +291,21 @@ public class MenuSnapshot {
                 capitalize(kit.getDescription()), null)));
         json.add("kits", kits);
         practice.timerStatus(viewer).ifPresent(status -> json.add("timer", timer(status)));
-        practice.voteStatus().ifPresent(vote -> json.add("vote", vote(vote, viewer.getUniqueId())));
+        return json;
+    }
+
+    private static JsonObject set(PracticeSets sets, Player viewer) {
+        PracticeGrounds set = sets.forPlayer(viewer).orElse(null);
+        JsonObject json = new JsonObject();
+        json.addProperty("status", sets.status(set));
+        if (set == null) return json;
+        json.addProperty("progress", set.getProgress());
+        json.addProperty("ahead", sets.ahead(set));
+        json.addProperty("id", set.getId());
+        json.addProperty("seed", String.valueOf(set.getSeed()));
+        json.addProperty("owner", set.getOwnerName());
+        json.addProperty("youOwn", set.getOwner().equals(viewer.getUniqueId()));
+        if (set.getOverworldHalf() > 0) json.addProperty("border", (int) set.getOverworldHalf());
         return json;
     }
 
@@ -291,18 +328,6 @@ public class MenuSnapshot {
         json.addProperty("label", status.getLabel());
         json.addProperty("goal", status.getGoal().summary());
         json.addProperty("started", status.getElapsed() >= 0);
-        return json;
-    }
-
-    private static JsonObject vote(PracticeManager.VoteStatus vote, UUID viewer) {
-        JsonObject json = new JsonObject();
-        json.addProperty("by", name(vote.getRequester()));
-        json.addProperty("agreed", vote.getAgreed().size());
-        json.addProperty("of", vote.getVoters().size());
-        json.addProperty("secondsLeft", vote.getSecondsLeft());
-        if (vote.getRequester().equals(viewer)) json.addProperty("you", "asked");
-        else if (vote.getAgreed().contains(viewer)) json.addProperty("you", "agreed");
-        else if (vote.getVoters().contains(viewer)) json.addProperty("you", "pending");
         return json;
     }
 

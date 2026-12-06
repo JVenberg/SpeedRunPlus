@@ -146,6 +146,7 @@ public class GameManager {
         this.practiceManager = new PracticeManager(plugin, this);
 
         savedRuns.forEach(this::restoreRun);
+        practiceManager.start();
         saveRuns();
         Bukkit.getScheduler().runTaskTimer(plugin, this::saveRuns, SAVE_INTERVAL_TICKS, SAVE_INTERVAL_TICKS);
     }
@@ -320,6 +321,7 @@ public class GameManager {
      * cannot schedule the usual cleanup. Leftover worlds are removed on the next start.
      */
     public void shutdown() {
+        practiceManager.shutdown();
         Location lobby = lobbySpawn();
         Set<Speedrun> runs = distinctRuns();
         List<Speedrun> held = runs.stream().filter(this::holdsPlace).collect(Collectors.toList());
@@ -863,6 +865,11 @@ public class GameManager {
         return coopManager.partyOf(player);
     }
 
+    /** Brings back a party saved with a practice set, unless its players are in parties already. */
+    public void restoreParty(UUID leader, Collection<UUID> members) {
+        coopManager.restoreParty(leader, members);
+    }
+
     /**
      * The mode a mode-less command means for a player outside a run: coop in a party, otherwise solo.
      *
@@ -1027,11 +1034,13 @@ public class GameManager {
                     + yellow + "/srp leave" + white + " - Use whichever mode you're in");
             sender.sendMessage(yellow + "/srp coop request <player>" + white + ", " + yellow + "accept" + white + ", " + yellow + "decline"
                     + white + " - Build a coop party");
-            sender.sendMessage(yellow + "/srp practice [solo]" + white + " - Go to the shared practice grounds; your party comes along");
+            sender.sendMessage(yellow + "/srp practice [solo]" + white + " - Go to your party's own practice worlds, built on first use; your party comes along");
             sender.sendMessage(yellow + "/srp practice tp <place> [no-kit] [solo]" + white + " - Take your party near a fresh structure, with kits and timers ("
                     + yellow + "tp bastion treasure" + white + ", " + yellow + "tp stronghold hunt" + white + ", " + yellow + "tp stronghold blind" + white + ")");
             sender.sendMessage(yellow + "/srp practice retry [solo]" + white + ", " + yellow + "kit <kit>" + white + ", " + yellow + "bring" + white + ", "
-                    + yellow + "pb" + white + ", " + yellow + "reset" + white + ", " + yellow + "leave" + white + " - Back to the last start, and the rest");
+                    + yellow + "pb" + white + ", " + yellow + "leave" + white + " - Back to the last start, and the rest");
+            sender.sendMessage(yellow + "/srp practice rebuild [seed]" + white + " - New practice worlds for your party; "
+                    + yellow + "rebuild cancel" + white + " stops a countdown, " + yellow + "info" + white + " shows the seed and slots");
             sender.sendMessage(yellow + "/srp solo" + white + ", " + yellow + "/srp coop" + white + ", "
                     + yellow + "/srp battle" + white + " - Show one mode's full commands");
         }
@@ -1101,6 +1110,10 @@ public class GameManager {
         sender.sendMessage(red + "/srp admin podium <load|unload>" + white + " - Load/Unload the podium");
         sender.sendMessage("");
         sender.sendMessage(red + "/srp admin seed <type> <amount>" + white + " - Add new filtered seeds");
+        sender.sendMessage("");
+        sender.sendMessage(red + "/srp admin practice list" + white + " - List practice world sets and load slots");
+        sender.sendMessage(red + "/srp admin practice unload <id>" + white + " - Save and unload a set");
+        sender.sendMessage(red + "/srp admin practice delete <id>" + white + " - Delete a set's worlds");
         sender.sendMessage(red + "===========================");
     }
 }

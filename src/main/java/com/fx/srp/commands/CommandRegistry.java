@@ -10,6 +10,7 @@ import cloud.commandframework.bukkit.BukkitCommandManager;
 import cloud.commandframework.bukkit.parsers.PlayerArgument;
 import cloud.commandframework.context.CommandContext;
 import com.fx.srp.managers.GameManager;
+import com.fx.srp.managers.practice.PracticeGrounds;
 import com.fx.srp.managers.practice.PracticeManager;
 import com.fx.srp.model.seed.SeedCategory;
 import lombok.AccessLevel;
@@ -222,6 +223,13 @@ public class CommandRegistry {
         register.accept(root.literal("reset").argument(suggesting("answer", () -> List.of("yes", "no"), true)),
                 (player, ctx) -> practice.reset(player, ctx.<String>getOptional("answer").orElse(null)));
         register.accept(root.literal("pb"), (player, ctx) -> practice.sendRecords(player));
+        register.accept(root.literal("rebuild").argument(suggesting("seed", () -> List.of("cancel"), true)),
+                (player, ctx) -> {
+                    Optional<String> seed = ctx.getOptional("seed");
+                    if (seed.filter("cancel"::equalsIgnoreCase).isPresent()) practice.cancelRebuild(player);
+                    else practice.rebuild(player, seed.orElse(null));
+                });
+        register.accept(root.literal("info"), (player, ctx) -> practice.sendInfo(player));
     }
 
     // Bastion layout, stronghold variant, no-kit and solo, in any order
@@ -269,6 +277,20 @@ public class CommandRegistry {
                                 AdminAction.STOP.getExecutor().accept(gameManager, ctx)
                         )
         );
+
+        // Admin practice set commands
+        PracticeManager practice = gameManager.getPracticeManager();
+        Command.Builder<CommandSender> adminPractice = commandManager.commandBuilder(BASE_COMMAND)
+                .literal(adminLiteral)
+                .literal("practice")
+                .permission(adminPermission);
+        Supplier<List<String>> setIds = () -> practice.getSets().all().stream().map(PracticeGrounds::getId)
+                .collect(Collectors.toList());
+        commandManager.command(adminPractice.literal("list").handler(ctx -> practice.adminList(ctx.getSender())));
+        commandManager.command(adminPractice.literal("unload").argument(suggesting("id", setIds, false))
+                .handler(ctx -> practice.adminUnload(ctx.getSender(), ctx.get("id"))));
+        commandManager.command(adminPractice.literal("delete").argument(suggesting("id", setIds, false))
+                .handler(ctx -> practice.adminDelete(ctx.getSender(), ctx.get("id"))));
 
         // Admin podium command
         CommandArgument<CommandSender, String> podiumArg =

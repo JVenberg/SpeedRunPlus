@@ -32,5 +32,5 @@ permissions:
     default: true
 
   srp.practice:
-    description: Allows usage of the practice grounds
+    description: Allows usage of practice worlds
     default: true

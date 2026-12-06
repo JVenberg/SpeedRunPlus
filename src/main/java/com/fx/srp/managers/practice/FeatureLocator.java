@@ -22,6 +22,7 @@ import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -139,11 +140,11 @@ public class FeatureLocator {
         return job;
     }
 
-    /** Forgets which structures were visited, for a rebuilt set of worlds. */
-    public void clear() {
-        visited.clear();
-        rejected.clear();
-        bastionTypes.clear();
+    /** Forgets which structures were visited in worlds that were deleted. */
+    public void forget(Collection<UUID> worlds) {
+        visited.keySet().removeAll(worlds);
+        rejected.keySet().removeAll(worlds);
+        bastionTypes.keySet().removeAll(worlds);
     }
 
     private void attempt(Job job) {

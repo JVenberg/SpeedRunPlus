@@ -263,13 +263,13 @@ public class CoopManager extends MultiplayerGameModeManager<CoopSpeedrun> {
      *                       TEAMMATE LOCATIONS
      * ========================================================== */
 
-    /** One sidebar line per teammate: direction and distance, or their dimension, then x and z. */
+    /** One sidebar line per teammate: direction and distance, or their dimension, then optionally x and z. */
     @Override
-    protected List<String> extraSidebarLines(CoopSpeedrun run, Player viewer) {
+    protected List<String> extraSidebarLines(CoopSpeedrun run, Player viewer, boolean withCoords) {
         return run.getPlayers().stream()
                 .filter(mate -> !mate.equals(viewer) && mate.isOnline())
                 .limit(MAX_TEAMMATE_LINES)
-                .map(mate -> locationLine(viewer, mate))
+                .map(mate -> locationLine(viewer, mate, withCoords))
                 .collect(Collectors.toList());
     }
 
@@ -304,7 +304,7 @@ public class CoopManager extends MultiplayerGameModeManager<CoopSpeedrun> {
                 .collect(Collectors.toList()));
     }
 
-    private static String locationLine(Player viewer, Player mate) {
+    private static String locationLine(Player viewer, Player mate, boolean withCoords) {
         Location from = viewer.getLocation();
         Location to = mate.getLocation();
         StringBuilder line = new StringBuilder().append(ChatColor.AQUA).append(mate.getName()).append(' ');
@@ -317,7 +317,10 @@ public class CoopManager extends MultiplayerGameModeManager<CoopSpeedrun> {
         } else {
             line.append(ChatColor.LIGHT_PURPLE).append(dimensionName(to.getWorld()));
         }
-        return line.append(' ').append(ChatColor.DARK_GRAY).append(to.getBlockX()).append(' ').append(to.getBlockZ()).toString();
+        if (withCoords) {
+            line.append(' ').append(ChatColor.DARK_GRAY).append(to.getBlockX()).append(' ').append(to.getBlockZ());
+        }
+        return line.toString();
     }
 
     // Minecraft yaw 0 faces +z and grows clockwise, so the target's yaw is atan2(-dx, dz)

@@ -18,6 +18,7 @@ import com.fx.srp.model.run.SoloSpeedrun;
 import com.fx.srp.model.run.BattleSpeedrun;
 import com.fx.srp.model.run.CoopSpeedrun;
 import com.fx.srp.model.seed.SeedCategory;
+import com.fx.srp.util.ui.SidebarView;
 import lombok.Getter;
 import lombok.NonNull;
 import org.bukkit.Bukkit;
@@ -33,11 +34,14 @@ import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
@@ -68,6 +72,8 @@ public class GameManager {
     private final LeaderboardManager leaderboardManager;
     private final TriangulationManager triangulationManager;
     @Getter private final SplitManager splitManager;
+
+    private final Map<UUID, SidebarView> sidebarViews = new HashMap<>();
 
     /**
      * Constructs a new {@link GameManager} and initializes all sub-managers
@@ -385,6 +391,25 @@ public class GameManager {
         getActiveRun(player).ifPresent(run -> splitManager.handleAdvancement(run, player, advancement));
     }
 
+    /** The player's chosen sidebar view, {@link SidebarView#FULL} until they pick one. */
+    public SidebarView getSidebarView(Player player) {
+        return sidebarViews.getOrDefault(player.getUniqueId(), SidebarView.FULL);
+    }
+
+    /**
+     * Sets the player's sidebar view, kept until the server restarts.
+     *
+     * @param player   the player
+     * @param view     the view to show, or {@code null} to switch to the next one
+     * @param gameMode the game mode the command was run for, used in the reply
+     */
+    public void setSidebarView(Player player, SidebarView view, GameMode gameMode) {
+        SidebarView chosen = view != null ? view : getSidebarView(player).next();
+        sidebarViews.put(player.getUniqueId(), chosen);
+        player.sendMessage(ChatColor.YELLOW + "Sidebar: " + ChatColor.WHITE + chosen.describe()
+                + ChatColor.GRAY + ". /srp " + gameMode.name().toLowerCase() + " view to switch.");
+    }
+
     /**
      * Shows the PB and best segments of the group the player is running with.
      *
@@ -499,6 +524,7 @@ public class GameManager {
             sender.sendMessage(yellow + "/srp solo reset" + white + " - Reset your solo speedrun");
             sender.sendMessage(yellow + "/srp solo stop" + white + " - Stop your solo speedrun");
             sender.sendMessage(yellow + "/srp solo pb" + white + " - Show your PB and best segments");
+            sender.sendMessage(yellow + "/srp solo view [view]" + white + " - Switch your sidebar; with no view, cycles");
         }
         if (mode == null || mode == GameMode.BATTLE) {
             if (mode == null) sender.sendMessage("");
@@ -517,10 +543,13 @@ public class GameManager {
             sender.sendMessage(yellow + "/srp coop stop" + white + " - Stop the coop speedrun for everyone");
             sender.sendMessage(yellow + "/srp coop pb" + white + " - Show your party's PB and best segments");
             sender.sendMessage(yellow + "/srp coop here [note]" + white + " - Share your coordinates with your team");
+            sender.sendMessage(yellow + "/srp coop view [view]" + white + " - Switch your sidebar; with no view, cycles");
         }
         if (mode != GameMode.BATTLE) {
             sender.sendMessage(white + "Seed types: village, temple, shipwreck, ruined_portal, mapless, "
                     + "or random (any of those). With no type, one is picked by weight.");
+            sender.sendMessage(white + "Sidebar views: full, compact (last and next split), coords (teammates only), "
+                    + "timer, off.");
         }
         sender.sendMessage(green + "===========================");
     }

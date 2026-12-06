@@ -86,6 +86,15 @@ public class TimerUtil {
         team.setSuffix(TEAM_TIMER_ANCHOR +  new TimeFormatter(stopWatch).withHours().withSuperscriptMs().format());
     }
 
+    /** Shows or hides the player's timer sidebar. */
+    public static void setVisible(Player player, boolean visible) {
+        if (player == null || !player.isOnline()) return;
+        Objective timer = player.getScoreboard().getObjective(TIMER_OBJECTIVE_ID);
+        if (timer == null) return;
+        DisplaySlot slot = visible ? DisplaySlot.SIDEBAR : null;
+        if (timer.getDisplaySlot() != slot) timer.setDisplaySlot(slot);
+    }
+
     /**
      * Shows lines under the timer, replacing any lines shown before.
      *

@@ -44,7 +44,8 @@ public class CommandRegistry {
         GAME_MODE("gamemode"),
         PLAYER_TARGET("target"),
         SEED_TYPE("type"),
-        NOTE("note");
+        NOTE("note"),
+        VIEW("view");
 
         @Getter private final String key;
 

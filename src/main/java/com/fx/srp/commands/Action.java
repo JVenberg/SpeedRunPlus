@@ -8,6 +8,7 @@ import cloud.commandframework.context.CommandContext;
 import com.fx.srp.managers.GameManager;
 import com.fx.srp.managers.gamemodes.CoopManager;
 import com.fx.srp.model.seed.SeedCategory;
+import com.fx.srp.util.ui.SidebarView;
 import lombok.Getter;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -79,7 +80,13 @@ public enum Action {
         if (gameMode.getManager() instanceof CoopManager) {
             ((CoopManager) gameMode.getManager()).shareLocation((Player) ctx.getSender(), note);
         }
-    }, StringArgument.<CommandSender>optional(CommandRegistry.ContextKeys.NOTE.getKey(), StringArgument.StringMode.GREEDY));
+    }, StringArgument.<CommandSender>optional(CommandRegistry.ContextKeys.NOTE.getKey(), StringArgument.StringMode.GREEDY)),
+
+    VIEW((gameManager, ctx) -> {
+        GameMode gameMode = ctx.get(CommandRegistry.ContextKeys.GAME_MODE.getKey());
+        SidebarView view = ctx.<SidebarView>getOrDefault(CommandRegistry.ContextKeys.VIEW.getKey(), null);
+        gameManager.setSidebarView((Player) ctx.getSender(), view, gameMode);
+    }, EnumArgument.optional(SidebarView.class, CommandRegistry.ContextKeys.VIEW.getKey()));
 
     private final BiConsumer<GameManager, CommandContext<CommandSender>> executor;
     private final List<CommandArgument<CommandSender, ?>> arguments;

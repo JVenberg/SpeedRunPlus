@@ -3,10 +3,12 @@ package com.fx.srp.managers.gamemodes;
 import com.fx.srp.SpeedRunPlus;
 import com.fx.srp.config.ConfigHandler;
 import com.fx.srp.managers.GameManager;
+import com.fx.srp.managers.util.SplitManager;
 import com.fx.srp.managers.util.WorldManager;
 import com.fx.srp.model.player.Speedrunner;
 import com.fx.srp.model.run.Speedrun;
 import com.fx.srp.model.seed.SeedTypeDisplay;
+import com.fx.srp.util.ui.SidebarView;
 import com.fx.srp.util.ui.TimerUtil;
 import lombok.AllArgsConstructor;
 import net.md_5.bungee.api.chat.ClickEvent;
@@ -336,20 +338,27 @@ public abstract class GameModeManager<T extends Speedrun> implements IGameModeMa
         return false;
     }
 
-    /** Lines shown to {@code viewer} below the splits. */
-    protected List<String> extraSidebarLines(T run, Player viewer) {
+    /** Teammate lines shown to {@code viewer} below the splits. */
+    protected List<String> extraSidebarLines(T run, Player viewer, boolean withCoords) {
         return List.of();
     }
 
     @SuppressWarnings("unchecked")
     private void renderSidebar(Speedrun run) {
-        List<String> splitLines = gameManager.getSplitManager().sidebarLines(run);
+        SplitManager splitManager = gameManager.getSplitManager();
+        List<String> fullSplits = splitManager.sidebarLines(run, false);
+        List<String> compactSplits = splitManager.sidebarLines(run, true);
         run.getSpeedrunners().forEach(runner -> {
             Player viewer = runner.getPlayer();
-            List<String> lines = new ArrayList<>(splitLines);
-            List<String> extra = extraSidebarLines((T) run, viewer);
-            if (!extra.isEmpty()) {
-                lines.add("");
+            SidebarView view = gameManager.getSidebarView(viewer);
+            TimerUtil.setVisible(viewer, view != SidebarView.OFF);
+            if (view == SidebarView.OFF) return;
+
+            List<String> lines = new ArrayList<>();
+            if (view.showsSplits()) lines.addAll(view == SidebarView.COMPACT ? compactSplits : fullSplits);
+            if (view.showsTeammates()) {
+                List<String> extra = extraSidebarLines((T) run, viewer, view.showsCoords());
+                if (!extra.isEmpty() && !lines.isEmpty()) lines.add("");
                 lines.addAll(extra);
             }
             TimerUtil.setLines(viewer, lines);

@@ -156,23 +156,35 @@ public class SplitManager {
      *                       DISPLAY
      * ========================================================== */
 
-    /** Sidebar lines: reached splits in the order they happened, then the rest with PB times. */
-    public List<String> sidebarLines(Speedrun run) {
+    /**
+     * Sidebar lines: reached splits in the order they happened, then the rest with PB times.
+     * Compact keeps only the last reached split and the next one.
+     */
+    public List<String> sidebarLines(Speedrun run, boolean compact) {
         SplitTracker tracker = trackers.get(run);
         if (tracker == null) return List.of();
 
-        List<String> lines = new ArrayList<>();
+        List<String> reached = new ArrayList<>();
         for (Split split : tracker.getOrder()) {
             Long delta = tracker.getDelta(split);
             boolean gold = tracker.isGold(split);
             String comparison = delta != null ? " " + deltaColor(gold, delta) + delta(delta) : gold ? GOLD + " ★" : "";
-            lines.add(YELLOW + split.getLabel() + " " + WHITE + clock(tracker.getTime(split), false) + comparison);
+            reached.add(YELLOW + split.getLabel() + " " + WHITE + clock(tracker.getTime(split), false) + comparison);
         }
+        List<String> upcoming = new ArrayList<>();
         for (Split split : Split.values()) {
             if (tracker.isReached(split)) continue;
             Long pbTime = tracker.getPb().get(split);
-            lines.add(GRAY + split.getLabel() + " " + (pbTime != null ? clock(pbTime, false) : "-"));
+            upcoming.add(GRAY + split.getLabel() + " " + (pbTime != null ? clock(pbTime, false) : "-"));
         }
+
+        if (!compact) {
+            reached.addAll(upcoming);
+            return reached;
+        }
+        List<String> lines = new ArrayList<>();
+        if (!reached.isEmpty()) lines.add(reached.get(reached.size() - 1));
+        if (!upcoming.isEmpty()) lines.add(upcoming.get(0));
         return lines;
     }
 

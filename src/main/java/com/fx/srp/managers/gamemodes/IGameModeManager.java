@@ -77,6 +77,9 @@ public interface IGameModeManager {
     /** Pauses a running run for a reason other than a player asking, such as someone leaving. */
     void pause(Speedrun run, String reason);
 
+    /** Pauses a run without telling anyone, so it can be stopped for later. */
+    void hold(Speedrun run);
+
     /** Keeps a disconnecting player's place in the run, pausing it if it was running. */
     void holdPlace(Speedrun run, Player leaver);
 

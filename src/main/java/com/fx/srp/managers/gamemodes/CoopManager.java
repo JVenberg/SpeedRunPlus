@@ -109,7 +109,7 @@ public class CoopManager extends MultiplayerGameModeManager<CoopSpeedrun> {
         if (current.isPresent()) {
             handleLeave((CoopSpeedrun) current.get(), player);
             player.teleport(Bukkit.getWorlds().get(0).getSpawnLocation());
-            player.sendMessage(YELLOW + "You left the run and your items are back.");
+            player.sendMessage(YELLOW + "You left the run.");
             return;
         }
         UUID uuid = player.getUniqueId();

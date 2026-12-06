@@ -1,0 +1,111 @@
+package com.fx.srp.managers.util;
+
+import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
+import org.bukkit.Material;
+import org.bukkit.advancement.AdvancementProgress;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.inventory.meta.BookMeta;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import java.util.List;
+
+/**
+ * What a player has in the lobby: an empty inventory, full health, adventure mode, and a guide book.
+ */
+public final class LobbyKit {
+
+    private static final String CMD = "§2";
+    private static final String TEXT = "§0";
+
+    private static final List<String> PAGES = List.of(
+            "§lSpeedrun Lobby§r\n\n"
+                    + "Solo: " + CMD + "/srp start" + TEXT + "\n\n"
+                    + "Coop: invite with\n" + CMD + "/srp coop request\n<name>" + TEXT + ". They type\n"
+                    + CMD + "/srp coop accept" + TEXT + ".\nThen the leader types " + CMD + "/srp start" + TEXT + ".\n\n"
+                    + "Press " + CMD + "J" + TEXT + " for a menu.",
+            "§lSeed types§r\n\n"
+                    + CMD + "/srp start village" + TEXT + "\n\n"
+                    + "village, temple, shipwreck, ruined_portal or mapless. No type picks one for you.\n\n"
+                    + CMD + "random" + TEXT + ": any of those\n"
+                    + CMD + "unfiltered" + TEXT + ": any seed\n"
+                    + "Add " + CMD + "op" + TEXT + " for a stronger seed.",
+            "§lDuring a run§r\n\n"
+                    + CMD + "/srp pause" + TEXT + "\n"
+                    + CMD + "/srp resume" + TEXT + "\n"
+                    + CMD + "/srp wp <name>" + TEXT + " marks a waypoint\n"
+                    + CMD + "/srp here" + TEXT + " shares your spot\n"
+                    + CMD + "/srp view" + TEXT + " sidebar\n"
+                    + CMD + "/srp pb" + TEXT + " best times\n"
+                    + CMD + "/srp leave" + TEXT + " quits a coop run",
+            "§lDone for now?§r\n\n"
+                    + CMD + "/srp stop" + TEXT + " saves the run and brings everyone here.\n\n"
+                    + CMD + "/srp resume" + TEXT + " takes you all back, paused. Resume again to start the clock.\n\n"
+                    + CMD + "/srp surrender" + TEXT + " ends the run for good.",
+            "§lGood to know§r\n\n"
+                    + "Logging off saves your spot and pauses the run.\n\n"
+                    + "One saved run at a time: resume or surrender it before starting another.\n\n"
+                    + CMD + "/srp help" + TEXT + " lists everything."
+    );
+
+    private LobbyKit() {
+    }
+
+    /**
+     * Resets the player for the lobby and hands them the guide.
+     *
+     * @param player the player
+     */
+    public static void apply(Player player) {
+        PlayerInventory inventory = player.getInventory();
+        inventory.clear();
+        inventory.setArmorContents(null);
+        inventory.setItemInOffHand(null);
+        player.getActivePotionEffects().forEach(effect -> player.removePotionEffect(effect.getType()));
+
+        player.setGameMode(GameMode.ADVENTURE);
+        AttributeInstance maxHealth = player.getAttribute(Attribute.GENERIC_MAX_HEALTH);
+        player.setHealth(maxHealth != null ? maxHealth.getValue() : 20.0);
+        player.setFoodLevel(20);
+        player.setSaturation(20f);
+        player.setLevel(0);
+        player.setExp(0f);
+        player.setFireTicks(0);
+        player.setFallDistance(0f);
+        player.setWalkSpeed(0.2f);
+        player.setFlySpeed(0.1f);
+        player.setInvulnerable(false);
+        player.setBedSpawnLocation(null, true);
+        player.setScoreboard(Bukkit.getScoreboardManager().getMainScoreboard());
+
+        inventory.setItem(0, guide());
+
+        // Multiverse sets the world's game mode a tick after a world change
+        Bukkit.getScheduler().runTaskLater(JavaPlugin.getProvidingPlugin(LobbyKit.class), () -> {
+            if (player.isOnline() && player.getWorld().equals(Bukkit.getWorlds().get(0))) player.setGameMode(GameMode.ADVENTURE);
+        }, 5L);
+    }
+
+    /** Revokes every advancement, without the chat messages awarding them back would cause. */
+    public static void clearAdvancements(Player player) {
+        Bukkit.getServer().advancementIterator().forEachRemaining(advancement -> {
+            AdvancementProgress progress = player.getAdvancementProgress(advancement);
+            progress.getAwardedCriteria().forEach(progress::revokeCriteria);
+        });
+    }
+
+    private static ItemStack guide() {
+        ItemStack book = new ItemStack(Material.WRITTEN_BOOK);
+        BookMeta meta = (BookMeta) book.getItemMeta();
+        if (meta == null) return book;
+        meta.setTitle("Speedrun Guide");
+        meta.setAuthor("SpeedRunPlus");
+        meta.setPages(PAGES);
+        book.setItemMeta(meta);
+        return book;
+    }
+}

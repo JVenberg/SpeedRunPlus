@@ -48,6 +48,9 @@ public abstract class Speedrun implements ISpeedrun {
 
     @Getter @Setter private BukkitTask resumeTask;
 
+    /** Whether the run is saved for later while its players wait in the lobby. */
+    @Getter @Setter private boolean stopped;
+
     /** Named waypoints shared by everyone in the run, in the order they were set. */
     @Getter private final Map<String, Location> waypoints = new LinkedHashMap<>();
 

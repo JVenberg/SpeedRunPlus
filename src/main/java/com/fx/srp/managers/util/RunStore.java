@@ -2,6 +2,7 @@ package com.fx.srp.managers.util;
 
 import com.fx.srp.SpeedRunPlus;
 import com.fx.srp.commands.GameMode;
+import com.fx.srp.model.player.RunSnapshot;
 import com.fx.srp.model.player.Speedrunner;
 import com.fx.srp.model.run.Speedrun;
 import com.fx.srp.model.seed.SeedCategory;
@@ -28,7 +29,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.logging.Logger;
 
 /**
- * Keeps in-progress runs on disk, so they survive a server restart and wait, paused, for their players.
+ * Keeps in-progress and stopped runs on disk, so they survive a server restart and wait, paused, for their players.
  */
 public class RunStore {
 
@@ -54,6 +55,8 @@ public class RunStore {
         private String splitGroup;
         private final List<Map<?, ?>> splits = new ArrayList<>();
         private final List<Map<?, ?>> waypoints = new ArrayList<>();
+        private boolean stopped;
+        private final Map<UUID, RunSnapshot> snapshots = new LinkedHashMap<>();
 
         /** Puts the saved splits back into a tracker. */
         public void fillSplits(SplitTracker tracker) {
@@ -113,8 +116,12 @@ public class RunStore {
             if (run.getSeedType() != null) yaml.set(path + ".seed-type", run.getSeedType().name());
             yaml.set(path + ".worlds", List.of(worlds.getOverworld().getName(), worlds.getNether().getName(),
                     worlds.getEnd().getName()));
+            if (run.isStopped()) yaml.set(path + ".stopped", true);
             for (Speedrunner runner : run.getSpeedrunners()) {
                 yaml.set(path + ".members." + runner.getUuid(), runner.getName());
+                if (runner.getSnapshot() != null) {
+                    runner.getSnapshot().write(yaml.createSection(path + ".snapshots." + runner.getUuid()));
+                }
             }
 
             splitManager.trackerOf(run).ifPresent(tracker -> {
@@ -187,6 +194,14 @@ public class RunStore {
                 run.splitGroup = entry.getString("split-group");
                 run.splits.addAll(entry.getMapList("splits"));
                 run.waypoints.addAll(entry.getMapList("waypoints"));
+                run.stopped = entry.getBoolean("stopped");
+                ConfigurationSection snapshots = entry.getConfigurationSection("snapshots");
+                if (snapshots != null) {
+                    for (String uuid : snapshots.getKeys(false)) {
+                        ConfigurationSection snapshot = snapshots.getConfigurationSection(uuid);
+                        if (snapshot != null) run.snapshots.put(UUID.fromString(uuid), RunSnapshot.read(snapshot));
+                    }
+                }
                 if (run.worlds.size() == 3 && !run.members.isEmpty()) runs.add(run);
             } catch (IllegalArgumentException | NullPointerException e) {
                 logger.warning("[SRP] Skipping unreadable saved run " + key + ": " + e.getMessage());

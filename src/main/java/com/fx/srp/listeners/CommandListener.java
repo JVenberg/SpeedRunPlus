@@ -39,7 +39,10 @@ public class CommandListener implements Listener {
     private final GameManager gameManager;
 
     private static final Set<Action> SHORTCUTS = EnumSet.of(Action.PAUSE, Action.RESUME, Action.WAYPOINT, Action.WP,
-            Action.VIEW, Action.HERE, Action.STOP, Action.LEAVE, Action.RESET, Action.PB, Action.START);
+            Action.VIEW, Action.HERE, Action.STOP, Action.SURRENDER, Action.LEAVE, Action.RESET, Action.PB, Action.START);
+
+    // What a member of a stopped run can do from the lobby
+    private static final Set<Action> STOPPED_RUN_ACTIONS = EnumSet.of(Action.RESUME, Action.SURRENDER, Action.STOP);
 
 
     /**
@@ -95,12 +98,16 @@ public class CommandListener implements Listener {
             block(event, player, "You're already in a run.");
             return true;
         }
-        boolean anywhere = action.get() == Action.VIEW || action.get() == Action.PB || action.get() == Action.START;
+        Optional<GameMode> stoppedMode = run == null ? gameManager.stoppedRunMode(player) : Optional.empty();
+        boolean anywhere = action.get() == Action.VIEW || action.get() == Action.PB || action.get() == Action.START
+                || (stoppedMode.isPresent() && STOPPED_RUN_ACTIONS.contains(action.get()));
         if (run == null && !anywhere) {
-            block(event, player, "You're not in a run.");
+            block(event, player, stoppedMode.isPresent()
+                    ? "Your run is stopped. /srp resume to go back to it, or /srp surrender to end it."
+                    : "You're not in a run.");
             return true;
         }
-        GameMode mode = run != null ? run.getGameMode() : gameManager.lobbyMode(player);
+        GameMode mode = run != null ? run.getGameMode() : stoppedMode.orElseGet(() -> gameManager.lobbyMode(player));
         String rest = parts.length > 2 ? " " + parts[2] : "";
         event.setMessage("/srp " + mode.name().toLowerCase(Locale.ROOT) + " " + parts[1] + rest);
         return false;

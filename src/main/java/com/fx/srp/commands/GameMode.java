@@ -10,29 +10,29 @@ public enum GameMode {
     // Single player speedrun
     SOLO(
             // All actions (subcommands) for the solo game mode
-            EnumSet.of(Action.START, Action.RESET, Action.STOP, Action.PB, Action.VIEW, Action.PAUSE, Action.RESUME, Action.WAYPOINT, Action.WP),
+            EnumSet.of(Action.START, Action.RESET, Action.STOP, Action.SURRENDER, Action.PB, Action.VIEW, Action.PAUSE, Action.RESUME, Action.WAYPOINT, Action.WP),
 
             // All commands allowed during a solo speedrun
-            EnumSet.of(Action.RESET, Action.STOP, Action.PB, Action.VIEW, Action.PAUSE, Action.RESUME, Action.WAYPOINT, Action.WP)
+            EnumSet.of(Action.RESET, Action.STOP, Action.SURRENDER, Action.PB, Action.VIEW, Action.PAUSE, Action.RESUME, Action.WAYPOINT, Action.WP)
     ),
 
     // Multiplayer coop speedrun
     COOP(
             // All actions (subcommands) for the coop game mode
-            EnumSet.of(Action.REQUEST, Action.ACCEPT, Action.DECLINE, Action.START, Action.LEAVE, Action.STOP,
+            EnumSet.of(Action.REQUEST, Action.ACCEPT, Action.DECLINE, Action.START, Action.LEAVE, Action.STOP, Action.SURRENDER,
                     Action.PB, Action.HERE, Action.VIEW, Action.PAUSE, Action.RESUME, Action.WAYPOINT, Action.WP),
 
             // All commands allowed during a coop speedrun
-            EnumSet.of(Action.LEAVE, Action.STOP, Action.PB, Action.HERE, Action.VIEW, Action.PAUSE, Action.RESUME, Action.WAYPOINT, Action.WP)
+            EnumSet.of(Action.LEAVE, Action.STOP, Action.SURRENDER, Action.PB, Action.HERE, Action.VIEW, Action.PAUSE, Action.RESUME, Action.WAYPOINT, Action.WP)
     ),
 
     // Multiplayer (1v1) speedrun
     BATTLE(
             // All actions (subcommands) for the battle game mode
-            EnumSet.of(Action.REQUEST, Action.RESET, Action.ACCEPT, Action.DECLINE, Action.STOP),
+            EnumSet.of(Action.REQUEST, Action.RESET, Action.ACCEPT, Action.DECLINE, Action.STOP, Action.SURRENDER),
 
             // All commands allowed during a battle speedrun
-            EnumSet.of(Action.RESET, Action.STOP)
+            EnumSet.of(Action.RESET, Action.STOP, Action.SURRENDER)
     );
 
     // All actions for a given game mode

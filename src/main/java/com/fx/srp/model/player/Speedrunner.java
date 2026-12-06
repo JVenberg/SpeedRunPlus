@@ -1,5 +1,6 @@
 package com.fx.srp.model.player;
 
+import com.fx.srp.managers.util.LobbyKit;
 import com.fx.srp.managers.util.PlayerStateStore;
 import com.fx.srp.managers.util.WorldManager;
 import com.fx.srp.model.EyeThrow;
@@ -40,6 +41,9 @@ public class Speedrunner {
     @Setter private GameMode savedGameMode;
     private boolean playerFreeze;
 
+    // In-run state kept while the run is stopped; applied when the player is back in it
+    @Setter private RunSnapshot snapshot;
+
     // Recorded eye throws by the speedrunner - for assisted triangulation
     private final List<EyeThrow> eyeThrows = new ArrayList<>();
 
@@ -76,6 +80,12 @@ public class Speedrunner {
     public void rebind(Player player) {
         this.player = player;
         this.playerFreeze = true;
+    }
+
+    /** Lets go of the player, who stays online in the lobby while the run is stopped. */
+    public void detach() {
+        this.player = null;
+        this.playerFreeze = false;
     }
 
     /* ==========================================================
@@ -172,41 +182,20 @@ public class Speedrunner {
     private void clearState(){
         resetPlayerStats(player);
         clearPlayerInventory(player);
-        clearPlayerAdvancements(player);
+        LobbyKit.clearAdvancements(player);
 
         // Give the player a new empty scoreboard
         player.setScoreboard(Bukkit.getScoreboardManager().getNewScoreboard());
     }
 
     /**
-     * Restores the player's state to the previously captured state.
-     * This includes inventory, armor, level, experience, game mode, and awarded advancements.
-     * If the player has logged out, the state stays on disk and is restored when they next join.
+     * Sends the player back to the lobby: run advancements revoked, then the lobby kit.
+     * If the player has logged out, their saved state stays on disk and is cleared when they next join.
      */
     public void restoreState(){
         if (!isOnline()) return;
-        if (getSavedInventory() == null) {
-            PlayerStateStore.getInstance().restorePending(player);
-            return;
-        }
-        clearState();
-
-        // Get the player and their inventory
-        PlayerInventory inventory = player.getInventory();
-
-        // Restore using the saved state
-        inventory.setArmorContents(getSavedArmor());
-        inventory.setContents(getSavedInventory());
-        for (Map.Entry<Advancement, Set<String>> entry : getSavedAdvancements().entrySet()) {
-            Advancement advancement = entry.getKey();
-            AdvancementProgress progress = player.getAdvancementProgress(advancement);
-            for (String criterion : entry.getValue()) {
-                progress.awardCriteria(criterion);
-            }
-        }
-        player.setLevel(getSavedLevel());
-        player.setExp(getSavedExp());
-        player.setGameMode(getSavedGameMode());
+        LobbyKit.clearAdvancements(player);
+        LobbyKit.apply(player);
         PlayerStateStore.getInstance().delete(player.getUniqueId());
     }
 
@@ -268,14 +257,5 @@ public class Speedrunner {
         // Clear armor & inventory
         inventory.clear();
         inventory.setArmorContents(null);
-    }
-
-    private void clearPlayerAdvancements(Player player){
-        Bukkit.getServer().advancementIterator().forEachRemaining(advancement -> {
-            AdvancementProgress progress = player.getAdvancementProgress(advancement);
-            for (String criteria : progress.getAwardedCriteria()) {
-                progress.revokeCriteria(criteria);
-            }
-        });
     }
 }

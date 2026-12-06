@@ -36,10 +36,9 @@ public enum Action {
         gameMode.getManager().reset(sender);
     }),
 
-    STOP((gameManager, ctx) -> {
-        Player sender = (Player) ctx.getSender();
-        gameManager.abortRun(sender);
-    }),
+    STOP((gameManager, ctx) -> gameManager.stopRun((Player) ctx.getSender())),
+
+    SURRENDER((gameManager, ctx) -> gameManager.surrender((Player) ctx.getSender())),
 
     REQUEST((gameManager, ctx) -> {
         Player sender = (Player) ctx.getSender();
@@ -120,6 +119,7 @@ public enum Action {
             sender.sendMessage(ChatColor.RED + "Unknown seed type: " + String.join(" ", words) + ". " + SEED_TYPES_HINT);
             return;
         }
+        if (gameManager.refusesNewRun(sender, gameMode)) return;
         gameMode.getManager().start(sender, seedType.orElse(null), op);
     }
 

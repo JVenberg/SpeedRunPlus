@@ -354,12 +354,23 @@ public abstract class GameModeManager<T extends Speedrun> implements IGameModeMa
         if (run.getState() == Speedrun.State.RUNNING) suspend(run, reason);
     }
 
-    private void suspend(Speedrun run, String reason) {
+    @Override
+    public void hold(Speedrun run) {
+        if (run.getResumeTask() != null) run.getResumeTask().cancel();
+        run.setResumeTask(null);
+        if (run.getState() == Speedrun.State.RUNNING) halt(run);
+    }
+
+    private void halt(Speedrun run) {
         run.getStopWatch().suspend();
         run.setState(Speedrun.State.PAUSED);
         if (run.getTimeoutTask() != null) run.getTimeoutTask().cancel();
         run.setTimeoutTask(null);
         setWorldsFrozen(run, true);
+    }
+
+    private void suspend(Speedrun run, String reason) {
+        halt(run);
 
         TextComponent message = new TextComponent(ChatColor.YELLOW + reason + " ");
         message.addExtra(resumeButton(run));
@@ -462,6 +473,10 @@ public abstract class GameModeManager<T extends Speedrun> implements IGameModeMa
         Speedrunner runner = found.get();
         runner.rebind(player);
         runner.unfreeze();
+        if (runner.getSnapshot() != null) {
+            runner.getSnapshot().apply(player);
+            runner.setSnapshot(null);
+        }
 
         player.setScoreboard(Bukkit.getScoreboardManager().getNewScoreboard());
         TimerUtil.createTimer(List.of(player), run.getStopWatch());

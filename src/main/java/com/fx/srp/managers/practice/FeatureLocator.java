@@ -35,16 +35,10 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
-import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.stream.Collectors;
 
-/**
- * Finds a structure inside the practice border and a safe place to land near it. Locating runs one search per
- * tick on the main thread; the chunks around the find, and then around the landing, are generated asynchronously
- * before anything reads them. Searches never mark structures as explored, which vanilla would save for good;
- * freshness is tracked here.
- */
+/** Finds a structure inside the practice border and a safe place to land near it. */
 public class FeatureLocator {
 
     private static final int MAX_ATTEMPTS = 12;

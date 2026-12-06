@@ -438,6 +438,13 @@ public class GameManager {
         return Optional.ofNullable(stoppedRuns.get(player.getUniqueId())).map(Speedrun::getGameMode);
     }
 
+    /** The mode a mode-less {@code /srp <action>} means: the player's run, their stopped run, or the lobby. */
+    public GameMode shortcutMode(Player player) {
+        return getActiveRun(player).map(Speedrun::getGameMode)
+                .or(() -> stoppedRunMode(player))
+                .orElseGet(() -> lobbyMode(player));
+    }
+
     private void shelve(Speedrun run, Player by) {
         run.getGameMode().getManager().hold(run);
         run.setStopped(true);
@@ -1033,7 +1040,8 @@ public class GameManager {
         if (mode != GameMode.BATTLE) {
             sender.sendMessage(white + "Seed types: village, temple, shipwreck, ruined_portal, mapless, random (any of those), "
                     + "or unfiltered (a plain random seed). With no type, one of the five is picked by weight. "
-                    + "Add op for the OP version, e.g. start village op.");
+                    + "Add op for a stronger seed: filteredseed.com's stricter OP filter for that type, e.g. start village op "
+                    + "(village, temple, shipwreck and mapless have one; ruined_portal does not).");
             sender.sendMessage(white + "Sidebar views: full, compact (last and next split), coords (teammates and waypoints), "
                     + "timer, off.");
         }

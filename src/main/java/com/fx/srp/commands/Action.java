@@ -16,10 +16,13 @@ import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -97,13 +100,17 @@ public enum Action {
 
     WP(Action::waypoint, waypointArgument());
 
+    /** Actions that also work without a mode word, as {@code /srp <action>}. */
+    public static final Set<Action> SHORTCUTS = Collections.unmodifiableSet(EnumSet.of(PAUSE, RESUME, WAYPOINT, WP,
+            VIEW, HERE, STOP, SURRENDER, LEAVE, RESET, PB, START));
+
     private static void waypoint(GameManager gameManager, CommandContext<CommandSender> ctx) {
         String input = ctx.<String>getOrDefault(CommandRegistry.ContextKeys.WAYPOINT.getKey(), "");
         gameManager.handleWaypoint((Player) ctx.getSender(), input);
     }
 
     private static final String SEED_TYPES_HINT = "Seed types: village, temple, shipwreck, ruined_portal, mapless, "
-            + "random, unfiltered; add op for the OP version.";
+            + "random, unfiltered; add op for a stronger seed (stricter filter).";
 
     private static void start(GameManager gameManager, CommandContext<CommandSender> ctx) {
         Player sender = (Player) ctx.getSender();
@@ -137,7 +144,11 @@ public enum Action {
     }
 
     private static CommandArgument<CommandSender, String> waypointArgument() {
-        return StringArgument.optional(CommandRegistry.ContextKeys.WAYPOINT.getKey(), StringArgument.StringMode.GREEDY);
+        return StringArgument.<CommandSender>builder(CommandRegistry.ContextKeys.WAYPOINT.getKey())
+                .greedy()
+                .asOptional()
+                .withSuggestionsProvider((ctx, input) -> List.of("clear", "remove"))
+                .build();
     }
 
     private final BiConsumer<GameManager, CommandContext<CommandSender>> executor;

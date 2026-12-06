@@ -38,9 +38,6 @@ public class CommandListener implements Listener {
 
     private final GameManager gameManager;
 
-    private static final Set<Action> SHORTCUTS = EnumSet.of(Action.PAUSE, Action.RESUME, Action.WAYPOINT, Action.WP,
-            Action.VIEW, Action.HERE, Action.STOP, Action.SURRENDER, Action.LEAVE, Action.RESET, Action.PB, Action.START);
-
     // What a member of a stopped run can do from the lobby
     private static final Set<Action> STOPPED_RUN_ACTIONS = EnumSet.of(Action.RESUME, Action.SURRENDER, Action.STOP);
 
@@ -93,7 +90,7 @@ public class CommandListener implements Listener {
         Optional<Action> action = Arrays.stream(Action.values())
                 .filter(candidate -> candidate.name().equalsIgnoreCase(parts[1]))
                 .findFirst();
-        if (action.isEmpty() || !SHORTCUTS.contains(action.get())) return false;
+        if (action.isEmpty() || !Action.SHORTCUTS.contains(action.get())) return false;
         if (run != null && action.get() == Action.START) {
             block(event, player, "You're already in a run.");
             return true;
@@ -107,7 +104,7 @@ public class CommandListener implements Listener {
                     : "You're not in a run.");
             return true;
         }
-        GameMode mode = run != null ? run.getGameMode() : stoppedMode.orElseGet(() -> gameManager.lobbyMode(player));
+        GameMode mode = gameManager.shortcutMode(player);
         String rest = parts.length > 2 ? " " + parts[2] : "";
         event.setMessage("/srp " + mode.name().toLowerCase(Locale.ROOT) + " " + parts[1] + rest);
         return false;

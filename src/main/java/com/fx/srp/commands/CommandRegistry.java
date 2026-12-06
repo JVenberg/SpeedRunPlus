@@ -119,6 +119,24 @@ public class CommandRegistry {
             });
         });
 
+        // Mode-less /srp <action>, so tab completion offers the actions and their arguments
+        Action.SHORTCUTS.forEach(action -> {
+            Command.Builder<CommandSender> builder = commandManager.commandBuilder(BASE_COMMAND)
+                    .literal(action.name().toLowerCase())
+                    .permission(usagePermission);
+            builder = action.getArguments().stream()
+                    .map(CommandArgument::copy)
+                    .reduce(builder, Command.Builder::argument, (b1, b2) -> b1);
+            commandManager.command(builder.handler(ctx -> {
+                if (!(ctx.getSender() instanceof Player)) {
+                    ctx.getSender().sendMessage("This command must be run by a player.");
+                    return;
+                }
+                ctx.set(ContextKeys.GAME_MODE.getKey(), gameManager.shortcutMode((Player) ctx.getSender()));
+                action.getExecutor().accept(gameManager, ctx);
+            }));
+        });
+
         // Register help command
         commandManager.command(
                 commandManager.commandBuilder(BASE_COMMAND)

@@ -33,7 +33,7 @@ public final class LobbyKit {
                     + "village, temple, shipwreck, ruined_portal or mapless. No type picks one for you.\n\n"
                     + CMD + "random" + TEXT + ": any of those\n"
                     + CMD + "unfiltered" + TEXT + ": any seed\n"
-                    + "Add " + CMD + "op" + TEXT + " for a stronger seed.",
+                    + CMD + "op" + TEXT + ": a stricter filter for stronger seeds.",
             "§lDuring a run§r\n\n"
                     + CMD + "/srp pause" + TEXT + "\n"
                     + CMD + "/srp resume" + TEXT + "\n"

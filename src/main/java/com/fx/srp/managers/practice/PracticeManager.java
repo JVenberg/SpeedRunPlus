@@ -3,6 +3,8 @@ package com.fx.srp.managers.practice;
 import com.fx.srp.SpeedRunPlus;
 import com.fx.srp.managers.GameManager;
 import com.fx.srp.managers.util.LobbyKit;
+import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
 import lombok.Getter;
 import net.md_5.bungee.api.chat.BaseComponent;
 import net.md_5.bungee.api.chat.ClickEvent;
@@ -72,6 +74,7 @@ public class PracticeManager {
         private final UUID requester;
         private final Set<UUID> voters;
         private final Set<UUID> agreed = new HashSet<>();
+        private final long endsAt = System.currentTimeMillis() + VOTE_TICKS * 50;
         private BukkitTask timeout;
 
         private Vote(UUID requester, Set<UUID> voters) {
@@ -696,5 +699,35 @@ public class PracticeManager {
 
     public static List<String> kitSuggestions() {
         return Arrays.stream(PracticeKit.values()).map(PracticeKit::id).collect(Collectors.toList());
+    }
+
+    /* ==========================================================
+     *                      Client menu
+     * ========================================================== */
+
+    /** A read-only view of the running reset vote. */
+    @Getter
+    @AllArgsConstructor(access = AccessLevel.PRIVATE)
+    public static final class VoteStatus {
+        private final UUID requester;
+        private final Set<UUID> voters;
+        private final Set<UUID> agreed;
+        private final int secondsLeft;
+    }
+
+    public Optional<VoteStatus> voteStatus() {
+        if (vote == null) return Optional.empty();
+        Set<UUID> agreed = new HashSet<>(vote.agreed);
+        agreed.retainAll(vote.voters);
+        int secondsLeft = (int) Math.max(0, (vote.endsAt - System.currentTimeMillis() + 999) / 1000);
+        return Optional.of(new VoteStatus(vote.requester, Set.copyOf(vote.voters), agreed, secondsLeft));
+    }
+
+    public Optional<PracticeTimers.Status> timerStatus(Player player) {
+        return timers.status(player.getUniqueId());
+    }
+
+    public boolean isSearching(Player player) {
+        return searches.containsKey(player.getUniqueId());
     }
 }

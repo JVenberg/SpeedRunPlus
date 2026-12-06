@@ -1,5 +1,8 @@
 package com.fx.srp.managers.practice;
 
+import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
+import lombok.Getter;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Location;
@@ -94,6 +97,24 @@ public class PracticeTimers {
 
     public boolean isEmpty() {
         return timers.isEmpty();
+    }
+
+    /** What the client menu shows of the player's timer, if one is armed. */
+    public Optional<Status> status(UUID uuid) {
+        Timer timer = timers.get(uuid);
+        if (timer == null) return Optional.empty();
+        long elapsed = timer.startedAt > 0 ? System.currentTimeMillis() - timer.startedAt : -1;
+        return Optional.of(new Status(timer.goal, timer.label, elapsed));
+    }
+
+    /** A read-only view of one timer. */
+    @Getter
+    @AllArgsConstructor(access = AccessLevel.PRIVATE)
+    public static final class Status {
+        private final PracticeGoal goal;
+        private final String label;
+        /** Milliseconds since the first step, or -1 while the timer waits for it. */
+        private final long elapsed;
     }
 
     /** Starts an armed timer on the first step, and checks goals reached by walking. */

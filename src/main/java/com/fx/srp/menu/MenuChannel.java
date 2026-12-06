@@ -2,10 +2,14 @@ package com.fx.srp.menu;
 
 import com.fx.srp.SpeedRunPlus;
 import com.fx.srp.managers.GameManager;
+import com.google.gson.JsonObject;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
+import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRegisterChannelEvent;
 import org.bukkit.plugin.messaging.Messenger;
@@ -58,6 +62,18 @@ public class MenuChannel implements PluginMessageListener, Listener {
         if (STATE.equals(event.getChannel())) onMainThread(() -> send(event.getPlayer(), true));
     }
 
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onWorldChange(PlayerChangedWorldEvent event) {
+        Player player = event.getPlayer();
+        Bukkit.getScheduler().runTask(plugin, () -> send(player, false));
+    }
+
+    // Commands change other players' menus too, such as a reset vote or a party invite
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onCommand(PlayerCommandPreprocessEvent event) {
+        if (event.getMessage().regionMatches(true, 0, "/srp", 0, 4)) Bukkit.getScheduler().runTask(plugin, this::pushChanges);
+    }
+
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         lastSent.remove(event.getPlayer().getUniqueId());
@@ -69,10 +85,12 @@ public class MenuChannel implements PluginMessageListener, Listener {
 
     private void send(Player player, boolean always) {
         if (!player.isOnline() || !player.getListeningPluginChannels().contains(STATE)) return;
-        String json = snapshot.build(player).toString();
-        if (!always && json.equals(lastSent.get(player.getUniqueId()))) return;
-        lastSent.put(player.getUniqueId(), json);
-        player.sendPluginMessage(plugin, STATE, json.getBytes(StandardCharsets.UTF_8));
+        JsonObject json = snapshot.build(player);
+        String key = json.toString();
+        if (!always && key.equals(lastSent.get(player.getUniqueId()))) return;
+        lastSent.put(player.getUniqueId(), key);
+        snapshot.addLiveFields(player, json);
+        player.sendPluginMessage(plugin, STATE, json.toString().getBytes(StandardCharsets.UTF_8));
     }
 
     private void onMainThread(Runnable task) {

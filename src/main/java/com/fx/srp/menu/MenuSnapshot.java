@@ -6,6 +6,11 @@ import com.fx.srp.config.ConfigHandler;
 import com.fx.srp.managers.GameManager;
 import com.fx.srp.managers.gamemodes.CoopManager;
 import com.fx.srp.managers.gamemodes.MultiplayerGameModeManager;
+import com.fx.srp.managers.practice.BastionType;
+import com.fx.srp.managers.practice.PracticeFeature;
+import com.fx.srp.managers.practice.PracticeKit;
+import com.fx.srp.managers.practice.PracticeManager;
+import com.fx.srp.managers.practice.PracticeTimers;
 import com.fx.srp.model.requests.PendingRequest;
 import com.fx.srp.model.run.CoopSpeedrun;
 import com.fx.srp.model.run.Speedrun;
@@ -49,6 +54,13 @@ public class MenuSnapshot {
     private static final List<SeedType> SEED_TYPES = List.of(SeedType.VILLAGE, SeedType.TEMPLE, SeedType.SHIPWRECK,
             SeedType.RUINED_PORTAL, SeedType.MAPLESS, SeedType.RANDOM, SeedType.UNFILTERED);
 
+    private static final Map<BastionType, String> BASTION_HINTS = Map.of(
+            BastionType.TREASURE, "A bastion with the treasure room layout",
+            BastionType.BRIDGE, "A bastion with the bridge layout",
+            BastionType.HOGLIN, "A bastion with the hoglin stables layout",
+            BastionType.HOUSING, "A bastion with the housing units layout"
+    );
+
     private static final Map<SeedType, String> SEED_HINTS = Map.of(
             SeedType.VILLAGE, "A village near spawn",
             SeedType.TEMPLE, "A desert temple near spawn",
@@ -60,10 +72,12 @@ public class MenuSnapshot {
     );
 
     private final GameManager gameManager;
+    private final PracticeManager practice;
     private final ConfigHandler config = ConfigHandler.getInstance();
 
     public MenuSnapshot(GameManager gameManager) {
         this.gameManager = gameManager;
+        this.practice = gameManager.getPracticeManager();
     }
 
     /**
@@ -76,13 +90,17 @@ public class MenuSnapshot {
         UUID uuid = player.getUniqueId();
         Optional<Speedrun> active = gameManager.getActiveRun(player);
         Optional<Speedrun> stopped = active.isPresent() ? Optional.empty() : gameManager.getStoppedRun(uuid);
-        String where = active.map(MenuSnapshot::where).orElse(stopped.isPresent() ? "stopped" : "lobby");
+        boolean practicing = active.isEmpty() && practice.isInGrounds(player);
+        String where = active.map(MenuSnapshot::where)
+                .orElse(practicing ? "practice" : stopped.isPresent() ? "stopped" : "lobby");
         boolean lobby = "lobby".equals(where);
 
         Set<String> actions = new LinkedHashSet<>();
         Map<String, String> blocked = new LinkedHashMap<>();
         if (active.isPresent()) runActions(active.get(), actions);
+        else if (practicing) practiceActions(player, stopped.isPresent(), actions, blocked);
         else stopped.ifPresentOrElse(run -> stoppedActions(run, actions), () -> lobbyActions(player, actions, blocked));
+        if (!practicing && active.isEmpty() && mayPractice(player) && inLobbyWorld(player)) actions.add("practice");
 
         JsonObject json = new JsonObject();
         json.addProperty("v", VERSION);
@@ -102,6 +120,7 @@ public class MenuSnapshot {
             json.add("invite", invites(player, actions));
             json.add("seeds", seeds());
         }
+        if (practicing || (active.isEmpty() && mayPractice(player))) json.add("practice", practice(player, practicing));
         if (actions.contains("view")) {
             json.add("views", views());
             json.addProperty("view", gameManager.getSidebarView(player).name().toLowerCase(Locale.ROOT));
@@ -191,6 +210,101 @@ public class MenuSnapshot {
         if (!player.hasPermission("srp.use")) return modes;
         Arrays.stream(GameMode.values()).filter(mode -> player.hasPermission("srp." + id(mode))).forEach(modes::add);
         return modes;
+    }
+
+    /** Adds fields that change every tick, kept out of the change check so timers do not push. */
+    public void addLiveFields(Player player, JsonObject json) {
+        JsonObject practiceJson = json.getAsJsonObject("practice");
+        JsonObject timer = practiceJson == null ? null : practiceJson.getAsJsonObject("timer");
+        if (timer == null) return;
+        practice.timerStatus(player).filter(status -> status.getElapsed() >= 0)
+                .ifPresent(status -> timer.addProperty("elapsedMs", status.getElapsed()));
+    }
+
+    /* ==========================================================
+     *                       PRACTICE
+     * ========================================================== */
+    private void practiceActions(Player player, boolean hasStoppedRun, Set<String> actions, Map<String, String> blocked) {
+        if (hasStoppedRun) actions.add("resume");
+        if (!mayPractice(player)) return;
+        if (practice.isSearching(player)) blocked.put("practice.tp", "Still searching for your last teleport");
+        else actions.add("practice.tp");
+        actions.add("practice.kit");
+        List<UUID> party = gameManager.partyOf(player).orElse(List.of());
+        if (party.size() > 1) {
+            boolean anyoneOnline = party.stream().filter(member -> !member.equals(player.getUniqueId()))
+                    .anyMatch(member -> Bukkit.getPlayer(member) != null);
+            if (anyoneOnline) actions.add("practice.bring");
+            else blocked.put("practice.bring", "Nobody else from your party is online");
+        }
+        Optional<PracticeManager.VoteStatus> vote = practice.voteStatus();
+        if (vote.isEmpty() && !practice.getGrounds().isBusy()) actions.add("practice.reset");
+        if (vote.filter(status -> status.getVoters().contains(player.getUniqueId())).isPresent()) {
+            actions.add("practice.vote");
+        }
+        actions.add("practice.pb");
+        actions.add("practice.leave");
+    }
+
+    private JsonObject practice(Player viewer, boolean inside) {
+        JsonObject json = new JsonObject();
+        json.add("players", strings(Bukkit.getOnlinePlayers().stream().filter(practice::isInGrounds)
+                .map(Player::getName).sorted(String.CASE_INSENSITIVE_ORDER)));
+        if (!inside) return json;
+        JsonArray features = new JsonArray();
+        Arrays.stream(PracticeFeature.values()).forEach(feature -> features.add(option(feature.id(),
+                capitalize(feature.getDisplayName()), feature == PracticeFeature.END
+                        ? "Lands you on the End island, with the dragon back if it was killed"
+                        : "Lands you near a fresh " + feature.getDisplayName(), feature.getGoal().getDescription())));
+        json.add("features", features);
+        JsonArray bastions = new JsonArray();
+        Arrays.stream(BastionType.values()).forEach(type -> bastions.add(option(type.id(), capitalize(type.id()),
+                BASTION_HINTS.get(type), PracticeFeature.BASTION.getGoal().getDescription())));
+        json.add("bastions", bastions);
+        JsonArray kits = new JsonArray();
+        Arrays.stream(PracticeKit.values()).forEach(kit -> kits.add(option(kit.id(), capitalize(kit.id()),
+                capitalize(kit.getDescription()), null)));
+        json.add("kits", kits);
+        practice.timerStatus(viewer).ifPresent(status -> json.add("timer", timer(status)));
+        practice.voteStatus().ifPresent(vote -> json.add("vote", vote(vote, viewer.getUniqueId())));
+        return json;
+    }
+
+    private static JsonObject option(String id, String name, String hint, String goal) {
+        JsonObject json = new JsonObject();
+        json.addProperty("id", id);
+        json.addProperty("name", name);
+        json.addProperty("hint", hint);
+        if (goal != null) json.addProperty("goal", goal);
+        return json;
+    }
+
+    private static JsonObject timer(PracticeTimers.Status status) {
+        JsonObject json = new JsonObject();
+        json.addProperty("label", status.getLabel());
+        json.addProperty("goal", status.getGoal().getDescription());
+        json.addProperty("started", status.getElapsed() >= 0);
+        return json;
+    }
+
+    private static JsonObject vote(PracticeManager.VoteStatus vote, UUID viewer) {
+        JsonObject json = new JsonObject();
+        json.addProperty("by", name(vote.getRequester()));
+        json.addProperty("agreed", vote.getAgreed().size());
+        json.addProperty("of", vote.getVoters().size());
+        json.addProperty("secondsLeft", vote.getSecondsLeft());
+        if (vote.getRequester().equals(viewer)) json.addProperty("you", "asked");
+        else if (vote.getAgreed().contains(viewer)) json.addProperty("you", "agreed");
+        else if (vote.getVoters().contains(viewer)) json.addProperty("you", "pending");
+        return json;
+    }
+
+    private static boolean mayPractice(Player player) {
+        return player.hasPermission("srp.use") && player.hasPermission("srp.practice");
+    }
+
+    private static boolean inLobbyWorld(Player player) {
+        return player.getWorld().equals(Bukkit.getWorlds().get(0));
     }
 
     /* ==========================================================
@@ -358,6 +472,10 @@ public class MenuSnapshot {
 
     private static String id(GameMode mode) {
         return mode.name().toLowerCase(Locale.ROOT);
+    }
+
+    private static String capitalize(String text) {
+        return text.isEmpty() ? text : Character.toUpperCase(text.charAt(0)) + text.substring(1);
     }
 
     private static String name(UUID uuid) {

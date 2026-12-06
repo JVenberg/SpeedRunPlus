@@ -124,10 +124,12 @@ unless someone outside your group is in the practice overworld. Starting or resu
 | `/srp practice leave`                       | Go back to the lobby (`/srp leave` works too while inside)                                    |
 
 `no-kit` keeps your inventory instead of the kit, and `solo` leaves your party where it is; both go anywhere after
-`tp`. Nether teleports always put a gold helmet on anyone not wearing gold. Goals: portal spots end when you light a
-nether portal, bastions when you hold 12 ender pearls (split on entering the bastion), fortresses when you hold 6 blaze
-rods (split on the first), strongholds when you enter the End, and the End when the dragon dies. Assisted triangulation
-works in the practice overworld when it is enabled, and `/srp triangulation reset` resets it there.
+`tp`. Nether teleports always put a gold helmet on anyone not wearing gold; an old helmet goes into your inventory, or
+your ender chest when that's full. Goals: portal spots end when you light a nether portal, bastions when you've gained
+12 ender pearls (split on entering the bastion), fortresses when you've gained 6 blaze rods (split on the first),
+strongholds when you enter the End, and the End when the dragon dies. Pearls and rods you carried in don't count.
+Assisted triangulation works in the practice overworld when it is enabled, and `/srp triangulation reset` resets it
+there.
 
 ### 🛡️ Admin commands
 

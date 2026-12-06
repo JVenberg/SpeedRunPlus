@@ -58,18 +58,29 @@ public enum PracticeKit {
         player.setFireTicks(0);
     }
 
-    /** Gives a gold helmet to a player wearing no gold, keeping any old helmet. */
-    public static boolean goldHelmet(Player player) {
+    /** What {@link #goldHelmet} did. */
+    public enum Helmet { ALREADY_GOLD, PUT_ON, OLD_IN_ENDER_CHEST, NO_ROOM }
+
+    /** Gives a gold helmet to a player wearing no gold, keeping any old helmet and never dropping it. */
+    public static Helmet goldHelmet(Player player) {
         PlayerInventory inventory = player.getInventory();
         for (ItemStack armor : inventory.getArmorContents()) {
-            if (armor != null && GOLD_ARMOR.contains(armor.getType())) return false;
+            if (armor != null && GOLD_ARMOR.contains(armor.getType())) return Helmet.ALREADY_GOLD;
         }
         ItemStack old = inventory.getHelmet();
-        inventory.setHelmet(new ItemStack(Material.GOLDEN_HELMET));
+        Helmet result = Helmet.PUT_ON;
         if (old != null && !old.getType().isAir()) {
-            inventory.addItem(old).values().forEach(left -> player.getWorld().dropItem(player.getLocation(), left));
+            if (inventory.firstEmpty() != -1) {
+                inventory.addItem(old);
+            } else if (player.getEnderChest().firstEmpty() != -1) {
+                player.getEnderChest().addItem(old);
+                result = Helmet.OLD_IN_ENDER_CHEST;
+            } else {
+                return Helmet.NO_ROOM;
+            }
         }
-        return true;
+        inventory.setHelmet(new ItemStack(Material.GOLDEN_HELMET));
+        return result;
     }
 
     private List<ItemStack> items() {

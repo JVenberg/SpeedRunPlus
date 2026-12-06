@@ -26,6 +26,7 @@ import org.bukkit.block.BlockFace;
 import org.bukkit.block.BlockState;
 import org.bukkit.boss.DragonBattle;
 import org.bukkit.entity.EnderCrystal;
+import org.bukkit.entity.EnderDragon;
 import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerPortalEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
@@ -381,9 +382,15 @@ public class PracticeManager {
         event.getPlayer().sendMessage(ChatColor.RED + "That portal doesn't lead anywhere in the practice grounds.");
     }
 
-    /** Stops pearls and gateways from throwing players past the border. */
+    /** Sends the end exit back into the grounds, and stops pearls and gateways from passing the border. */
     public void handleTeleport(PlayerTeleportEvent event) {
         Location to = event.getTo();
+        World from = event.getFrom().getWorld();
+        if (from != null && from.equals(grounds.end()) && event.getFrom().getBlock().getType() == Material.END_PORTAL) {
+            timers.reach(event.getPlayer(), PracticeGoal.DRAGON);
+            if ((to == null || !PracticeGrounds.isGroundsWorld(to.getWorld())) && grounds.exists()) event.setTo(grounds.entry());
+            return;
+        }
         if (to == null || !PracticeGrounds.isGroundsWorld(to.getWorld())) return;
         PlayerTeleportEvent.TeleportCause cause = event.getCause();
         boolean natural = cause == PlayerTeleportEvent.TeleportCause.ENDER_PEARL
@@ -608,6 +615,7 @@ public class PracticeManager {
             DragonBattle battle = end.getEnderDragonBattle();
             if (battle == null || !end.equals(grounds.end()) || end.getPlayers().isEmpty()) return;
             if (battle.hasBeenPreviouslyKilled() && battle.getEnderDragon() == null
+                    && end.getEntitiesByClass(EnderDragon.class).isEmpty()
                     && battle.getRespawnPhase() == DragonBattle.RespawnPhase.NONE && respawnDragon(end, battle)) {
                 end.getPlayers().forEach(p -> p.sendMessage(ChatColor.YELLOW + "The dragon is coming back."));
             }

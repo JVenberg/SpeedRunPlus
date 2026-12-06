@@ -127,26 +127,29 @@ public class WorldOps implements Listener {
 
     private void pump() {
         if (stepRunning || pending != null) return;
-        if (current == null || current.cancelled || current.next >= current.steps.size()) {
-            current = queue.poll();
-            if (current == null) return;
-            current.onStart.run();
-        }
-        Job job = current;
-        int index = job.next++;
-        String name = job.names.get(index);
-        long started = System.nanoTime();
-        stepRunning = true;
         boolean[] finished = {false};
-        Runnable done = () -> {
-            if (finished[0]) return;
-            finished[0] = true;
-            plugin.getLogger().info("Practice " + job.label + ": " + name + " took "
-                    + (System.nanoTime() - started) / 1_000_000 + " ms");
-            stepRunning = false;
-            schedulePump();
-        };
+        Job job = current;
+        String name = "start";
         try {
+            if (job == null || job.cancelled || job.next >= job.steps.size()) {
+                current = job = queue.poll();
+                if (job == null) return;
+                job.onStart.run();
+            }
+            Job running = job;
+            int index = job.next++;
+            String step = job.names.get(index);
+            name = step;
+            long started = System.nanoTime();
+            stepRunning = true;
+            Runnable done = () -> {
+                if (finished[0]) return;
+                finished[0] = true;
+                plugin.getLogger().info("Practice " + running.label + ": " + step + " took "
+                        + (System.nanoTime() - started) / 1_000_000 + " ms");
+                stepRunning = false;
+                schedulePump();
+            };
             job.steps.get(index).run(done);
         } catch (Exception e) {
             finished[0] = true;
@@ -154,7 +157,8 @@ public class WorldOps implements Listener {
             job.cancelled = true;
             plugin.getLogger().log(Level.SEVERE, "Practice " + job.label + " failed at " + name, e);
             job.onFailure.accept(e);
-            schedulePump();
+        } finally {
+            if (!stepRunning && !isIdle()) schedulePump();
         }
     }
 
@@ -207,7 +211,10 @@ public class WorldOps implements Listener {
     public void unload(String name, boolean save) {
         World world = Bukkit.getWorld(name);
         if (world != null) {
-            for (Player player : world.getPlayers()) player.teleport(GameManager.lobbySpawn());
+            for (Player player : world.getPlayers()) {
+                if (player.isDead()) player.spigot().respawn();
+                player.teleport(GameManager.lobbySpawn());
+            }
             if (mvWorldManager.getMVWorld(name) != null) mvWorldManager.unloadWorld(name, false);
             if (!Bukkit.unloadWorld(world, save)) throw new IllegalStateException("Could not unload " + name);
         }

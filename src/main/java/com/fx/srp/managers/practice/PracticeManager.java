@@ -274,19 +274,16 @@ public class PracticeManager {
         Search search = startSearch(player, solo);
         search.setId = set.get().getId();
         Location landing = start.landing;
-        PracticeGrounds.loadAround(world, landing.getBlockX() >> 4, landing.getBlockZ() >> 4, 1).whenComplete((ignored, error) -> {
-            if (!plugin.isEnabled()) return;
-            Bukkit.getScheduler().runTask(plugin, () -> {
-                if (search.cancelled || !sets.isCurrent(world)) return;
-                List<Player> movers = claim(search, set.get());
-                if (movers.isEmpty()) return;
-                if (error != null) {
-                    movers.forEach(member -> member.sendMessage(ChatColor.RED + "The start took too long to load. Try again."));
-                    return;
-                }
-                begin(set.get(), movers, start, search.initiator, ChatColor.GREEN + "Retry: " + ChatColor.WHITE + start.label + ".");
-            });
-        });
+        PracticeGrounds.loadAround(world, landing.getBlockX() >> 4, landing.getBlockZ() >> 4, 1).whenComplete((ignored, error) -> sync(() -> {
+            if (search.cancelled || !sets.isCurrent(world)) return;
+            List<Player> movers = claim(search, set.get());
+            if (movers.isEmpty()) return;
+            if (error != null) {
+                movers.forEach(member -> member.sendMessage(ChatColor.RED + "The start took too long to load. Try again."));
+                return;
+            }
+            begin(set.get(), movers, start, search.initiator, ChatColor.GREEN + "Retry: " + ChatColor.WHITE + start.label + ".");
+        }));
     }
 
     /** Replaces the player's inventory with a speedrun kit. */
@@ -621,7 +618,11 @@ public class PracticeManager {
         };
         returning.add(uuid);
         boolean accepted = sets.ensureReady(player, null, ready -> {
-            if (!returning.contains(uuid) || !player.isOnline() || !isInLobby(player) || gameManager.isInRun(player)) return;
+            if (!returning.contains(uuid)) return;
+            if (!player.isOnline() || !isInLobby(player) || gameManager.isInRun(player)) {
+                returning.remove(uuid);
+                return;
+            }
             World world = Bukkit.getWorld(spot[5]);
             if (world == null || !ready.contains(world)) {
                 ready.entry(entry -> arrive(player, entry));
@@ -635,11 +636,10 @@ public class PracticeManager {
                 ready.entry(entry -> arrive(player, entry));
                 return;
             }
-            PracticeGrounds.loadAround(world, to.getBlockX() >> 4, to.getBlockZ() >> 4, 1).whenComplete((ignored, error) ->
-                    Bukkit.getScheduler().runTask(plugin, () -> {
-                        if (ready.isReady()) arrive(player, to);
-                        else giveUp.run();
-                    }));
+            PracticeGrounds.loadAround(world, to.getBlockX() >> 4, to.getBlockZ() >> 4, 1).whenComplete((ignored, error) -> sync(() -> {
+                if (ready.isReady()) arrive(player, to);
+                else giveUp.run();
+            }));
         }, giveUp);
         if (!accepted) {
             returning.remove(uuid);
@@ -650,9 +650,14 @@ public class PracticeManager {
     }
 
     private void arrive(Player player, Location to) {
-        if (!returning.contains(player.getUniqueId()) || !player.isOnline() || !isInLobby(player)) return;
+        UUID uuid = player.getUniqueId();
+        if (!returning.contains(uuid)) return;
+        if (!player.isOnline() || !isInLobby(player)) {
+            returning.remove(uuid);
+            return;
+        }
         player.teleport(to);
-        returning.remove(player.getUniqueId());
+        returning.remove(uuid);
         player.getPersistentDataContainer().remove(returnKey);
         player.sendMessage(ChatColor.GREEN + "Back in your practice worlds.");
     }
@@ -882,6 +887,10 @@ public class PracticeManager {
         return false;
     }
 
+    private void sync(Runnable task) {
+        if (plugin.isEnabled()) Bukkit.getScheduler().runTask(plugin, task);
+    }
+
     // A player on the death screen can't be teleported, and would keep a world from unloading
     private static void moveAlive(Player player, Location to) {
         if (player.isDead()) player.spigot().respawn();
@@ -893,7 +902,8 @@ public class PracticeManager {
         data.set(setKey, PersistentDataType.STRING, id);
         data.remove(legacyMarker);
         sendMenu(player);
-        if (returning.contains(player.getUniqueId())) return;
+        PracticeAdvancements.remember(player, advancementsKey);
+        if (returning.remove(player.getUniqueId())) return;
         PlayerInventory inventory = player.getInventory();
         inventory.clear();
         inventory.setArmorContents(null);
@@ -909,7 +919,6 @@ public class PracticeManager {
         player.setFallDistance(0f);
         player.setGameMode(GameMode.SURVIVAL);
         player.setScoreboard(Bukkit.getScoreboardManager().getMainScoreboard());
-        PracticeAdvancements.remember(player, advancementsKey);
         // Multiverse applies the world's game mode a tick after a world change
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (player.isOnline() && isInGrounds(player)) player.setGameMode(GameMode.SURVIVAL);
@@ -972,20 +981,17 @@ public class PracticeManager {
 
     private void teleportToEnd(Search search, PracticeGrounds set, boolean noKit) {
         World end = set.end();
-        PracticeGrounds.loadAround(end, 6, 0, 1).whenComplete((ignored, error) -> {
-            if (!plugin.isEnabled()) return;
-            Bukkit.getScheduler().runTask(plugin, () -> {
-                if (search.cancelled || !sets.isCurrent(end)) return;
-                List<Player> movers = claim(search, set);
-                if (movers.isEmpty()) return;
-                if (error != null) {
-                    movers.forEach(member -> member.sendMessage(ChatColor.RED + "The End took too long to load. Try again."));
-                    return;
-                }
-                Start start = new Start(PracticeFeature.END, new Location(end, 100.5, 49, 0.5, 90f, 0f), null, null, noKit);
-                begin(set, movers, start, search.initiator, ChatColor.GREEN + "The End.");
-            });
-        });
+        PracticeGrounds.loadAround(end, 6, 0, 1).whenComplete((ignored, error) -> sync(() -> {
+            if (search.cancelled || !sets.isCurrent(end)) return;
+            List<Player> movers = claim(search, set);
+            if (movers.isEmpty()) return;
+            if (error != null) {
+                movers.forEach(member -> member.sendMessage(ChatColor.RED + "The End took too long to load. Try again."));
+                return;
+            }
+            Start start = new Start(PracticeFeature.END, new Location(end, 100.5, 49, 0.5, 90f, 0f), null, null, noKit);
+            begin(set, movers, start, search.initiator, ChatColor.GREEN + "The End.");
+        }));
     }
 
     /** Starts an attempt for everyone: teleport, kit, armed timer, shared team time. */

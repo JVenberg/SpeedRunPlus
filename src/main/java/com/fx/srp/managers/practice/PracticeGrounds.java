@@ -73,6 +73,7 @@ public class PracticeGrounds {
     long emptySince;
     boolean shortGrace;
     boolean slotReleased;
+    boolean loadFailed;
     final List<Waiter> waiters = new ArrayList<>();
     final List<UUID> savedParty = new ArrayList<>();
     BossBar bossBar;

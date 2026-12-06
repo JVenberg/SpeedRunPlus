@@ -54,6 +54,7 @@ public class CommandListener implements Listener {
     public void onCommand(PlayerCommandPreprocessEvent event) {
         Player player = event.getPlayer();
         Optional<Speedrun> run = gameManager.getActiveRun(player);
+        if (run.isEmpty() && gameManager.getPracticeManager().isInGrounds(player)) expandPractice(event);
         if (expandShortcut(event, player, run.orElse(null))) return;
 
         // Admins bypass command restrictions
@@ -108,6 +109,15 @@ public class CommandListener implements Listener {
         String rest = parts.length > 2 ? " " + parts[2] : "";
         event.setMessage("/srp " + mode.name().toLowerCase(Locale.ROOT) + " " + parts[1] + rest);
         return false;
+    }
+
+    // In the practice grounds, /srp leave and /srp reset mean the practice ones
+    private void expandPractice(PlayerCommandPreprocessEvent event) {
+        String[] parts = event.getMessage().substring(1).split(" ", 3);
+        if (parts.length < 2 || !"srp".equalsIgnoreCase(parts[0])) return;
+        if (!"leave".equalsIgnoreCase(parts[1]) && !"reset".equalsIgnoreCase(parts[1])) return;
+        String rest = parts.length > 2 ? " " + parts[2] : "";
+        event.setMessage("/srp practice " + parts[1].toLowerCase(Locale.ROOT) + rest);
     }
 
     // /srp, /srp help and /srp <mode> only print help

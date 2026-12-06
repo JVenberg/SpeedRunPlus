@@ -30,3 +30,7 @@ permissions:
   srp.coop:
     description: Allows usage of the coop game mode
     default: true
+
+  srp.practice:
+    description: Allows usage of the practice grounds
+    default: true

@@ -8,7 +8,9 @@ import cloud.commandframework.arguments.standard.IntegerArgument;
 import cloud.commandframework.arguments.standard.StringArgument;
 import cloud.commandframework.bukkit.BukkitCommandManager;
 import cloud.commandframework.bukkit.parsers.PlayerArgument;
+import cloud.commandframework.context.CommandContext;
 import com.fx.srp.managers.GameManager;
+import com.fx.srp.managers.practice.PracticeManager;
 import com.fx.srp.model.seed.SeedCategory;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -18,6 +20,8 @@ import org.bukkit.entity.Player;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.BiConsumer;
+import java.util.function.Supplier;
 
 /**
  * Central registry responsible for registering all {@code /srp} commands.
@@ -167,8 +171,46 @@ public class CommandRegistry {
                         .handler(ctx -> gameManager.resetTriangulation(ctx.getSender()))
         );
 
+        registerPracticeCommands(commandManager, gameManager.getPracticeManager(), usagePermission);
+
         // Register admin commands
         registerAdminCommands(commandManager, gameManager);
+    }
+
+    private static void registerPracticeCommands(CommandManager<CommandSender> commandManager, PracticeManager practice,
+                                                 String usagePermission) {
+        String practicePermission = PERMISSION_PREFIX + "practice";
+        BiConsumer<Command.Builder<CommandSender>, BiConsumer<Player, CommandContext<CommandSender>>> register =
+                (builder, handler) -> commandManager.command(builder
+                        .permission(usagePermission)
+                        .permission(practicePermission)
+                        .handler(ctx -> {
+                            if (!(ctx.getSender() instanceof Player)) {
+                                ctx.getSender().sendMessage("This command must be run by a player.");
+                                return;
+                            }
+                            handler.accept((Player) ctx.getSender(), ctx);
+                        }));
+        Command.Builder<CommandSender> root = commandManager.commandBuilder(BASE_COMMAND).literal("practice");
+
+        register.accept(root, (player, ctx) -> practice.enter(player));
+        register.accept(root.literal("leave"), (player, ctx) -> practice.leave(player));
+        register.accept(root.literal("tp")
+                        .argument(suggesting("feature", PracticeManager::featureSuggestions, false))
+                        .argument(suggesting("type", PracticeManager::bastionSuggestions, true)),
+                (player, ctx) -> practice.teleport(player, ctx.get("feature"), ctx.<String>getOptional("type").orElse(null)));
+        register.accept(root.literal("kit").argument(suggesting("kit", PracticeManager::kitSuggestions, false)),
+                (player, ctx) -> practice.giveKit(player, ctx.get("kit")));
+        register.accept(root.literal("bring"), (player, ctx) -> practice.bringParty(player));
+        register.accept(root.literal("reset").argument(suggesting("answer", () -> List.of("yes", "no"), true)),
+                (player, ctx) -> practice.reset(player, ctx.<String>getOptional("answer").orElse(null)));
+        register.accept(root.literal("pb"), (player, ctx) -> practice.sendRecords(player));
+    }
+
+    private static CommandArgument<CommandSender, String> suggesting(String name, Supplier<List<String>> options, boolean optional) {
+        StringArgument.Builder<CommandSender> builder = StringArgument.<CommandSender>builder(name)
+                .withSuggestionsProvider((ctx, input) -> options.get());
+        return optional ? builder.asOptional().build() : builder.build();
     }
 
     private static void registerAdminCommands(CommandManager<CommandSender> commandManager, GameManager gameManager) {

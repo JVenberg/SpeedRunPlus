@@ -54,7 +54,7 @@ public class SpeedRunPlus extends JavaPlugin {
 
         // Initialize the game manager
         gameManager = new GameManager(this);
-        hub = new LobbyHub(this, gameManager);
+        hub = new LobbyHub(this, gameManager, mvWorldManager);
 
         // Initialize Cloud Command framework
         initializeCloudCommands(gameManager);

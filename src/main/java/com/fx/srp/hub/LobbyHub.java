@@ -10,6 +10,8 @@ import com.fx.srp.hub.HubLayout.Pos;
 import com.fx.srp.managers.GameManager;
 import com.fx.srp.managers.practice.PracticeFeature;
 import com.fx.srp.managers.practice.PracticeTimers;
+import com.onarandombox.MultiverseCore.api.MVWorldManager;
+import com.onarandombox.MultiverseCore.api.MultiverseWorld;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Chunk;
@@ -63,6 +65,7 @@ public final class LobbyHub {
 
     private final JavaPlugin plugin;
     private final GameManager gameManager;
+    private final MVWorldManager worlds;
     private final HubLayout layout = HubLayout.create();
     private final Map<Pos, HubSign> stations = new HashMap<>();
     private final Map<String, BlockData> blockData = new HashMap<>();
@@ -76,9 +79,10 @@ public final class LobbyHub {
     private Optional<Build> build = Optional.empty();
     private Optional<BukkitTask> refresher = Optional.empty();
 
-    public LobbyHub(JavaPlugin plugin, GameManager gameManager) {
+    public LobbyHub(JavaPlugin plugin, GameManager gameManager, MVWorldManager worlds) {
         this.plugin = plugin;
         this.gameManager = gameManager;
+        this.worlds = worlds;
         this.stationKey = new NamespacedKey(plugin, "hub_station");
         this.labelKey = new NamespacedKey(plugin, "hub_label");
         this.file = new File(plugin.getDataFolder(), "hub.yml");
@@ -304,6 +308,7 @@ public final class LobbyHub {
         World world = at.getWorld();
         Location arrival = absolute(layout.arrival).orElseThrow();
         world.setSpawnLocation(arrival.getBlockX(), arrival.getBlockY(), arrival.getBlockZ());
+        moveMultiverseSpawn(arrival);
         world.setGameRule(GameRule.SPAWN_RADIUS, 0);
         save(at);
         world.getPluginChunkTickets().getOrDefault(plugin, List.of()).forEach(chunk -> chunk.removePluginChunkTicket(plugin));
@@ -312,6 +317,14 @@ public final class LobbyHub {
         plugin.getLogger().info("Hub v" + VERSION + " built at " + at.getBlockX() + "," + at.getBlockY() + "," + at.getBlockZ()
                 + " in " + seconds + "s: " + job.changed + " blocks changed, cleared " + describe(job.cleared));
         job.sender.sendMessage(ChatColor.GREEN + "Lobby hub built in " + seconds + "s (" + job.changed + " blocks changed).");
+    }
+
+    // Multiverse sends first-time players to its own spawn, not the vanilla one
+    private void moveMultiverseSpawn(Location arrival) {
+        MultiverseWorld world = worlds.getMVWorld(arrival.getWorld());
+        if (world == null) return;
+        world.setSpawnLocation(arrival);
+        worlds.saveWorldsConfig();
     }
 
     private static String describe(Map<Material, Integer> cleared) {

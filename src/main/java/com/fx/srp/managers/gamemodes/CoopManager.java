@@ -1,175 +1,285 @@
 package com.fx.srp.managers.gamemodes;
 
 import com.fx.srp.SpeedRunPlus;
+import com.fx.srp.commands.GameMode;
 import com.fx.srp.managers.GameManager;
 import com.fx.srp.managers.util.WorldManager;
 import com.fx.srp.model.player.Speedrunner;
-import com.fx.srp.model.run.Speedrun;
 import com.fx.srp.model.run.CoopSpeedrun;
+import com.fx.srp.model.run.Speedrun;
 import com.fx.srp.util.time.TimeFormatter;
-import com.fx.srp.commands.GameMode;
 import lombok.NonNull;
 import org.apache.commons.lang.time.StopWatch;
+import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 
+import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
- * Manager responsible for handling all aspects of the Coop game mode (cooperative speedruns).
+ * Manager for the Coop game mode: parties of any size share one world set and timer.
  *
- * <p>Responsibilities include:</p>
- * <ul>
- *     <li>Tracking pending coop requests and enforcing timeouts</li>
- *     <li>Starting and stopping {@link CoopSpeedrun} instances</li>
- * </ul>
+ * <p>The leader invites players with {@code request}; each {@code accept} joins the party, and
+ * {@code start} begins a run for everyone in it. The party stays together between runs.</p>
  */
 public class CoopManager extends MultiplayerGameModeManager<CoopSpeedrun> {
 
-    /**
-     * Constructs a new CoopManager.
-     *
-     * @param plugin the main {@link SpeedRunPlus} plugin instance
-     * @param gameManager the {@link GameManager} for run registration and player management
-     * @param worldManager the {@link WorldManager} for creating and deleting worlds
-     */
+    private static final ChatColor YELLOW = ChatColor.YELLOW;
+    private static final ChatColor GRAY = ChatColor.GRAY;
+    private static final ChatColor RED = ChatColor.RED;
+
+    // Party leader -> members who accepted, in join order; only touched on the main thread
+    private final Map<UUID, Set<UUID>> parties = new ConcurrentHashMap<>();
+
     public CoopManager(SpeedRunPlus plugin, GameManager gameManager, WorldManager worldManager) {
         super(plugin, gameManager, worldManager);
     }
 
-    /* ==========================================================
-     *                       ACCEPT COOP
-     * ========================================================== */
-    /**
-     * Accepts a pending coop request and starts a {@link CoopSpeedrun}.
-     *
-     * <p>Sets up a shared {@link StopWatch}, captures player states, and more.</p>
-     *
-     * @param partner the player accepting the request
-     */
     @Override
-    public void start(Player partner) {
-        Player leader = getRequestSender(partner);
+    protected boolean allowsMultipleRequests() {
+        return true;
+    }
+
+    /* ==========================================================
+     *                       PARTY
+     * ========================================================== */
+
+    @Override
+    public void request(Player sender, Player target, GameMode gameMode) {
+        Optional<UUID> senderLeader = findLeaderOf(sender.getUniqueId());
+        if (senderLeader.isPresent()) {
+            sender.sendMessage(YELLOW + "Only " + GRAY + nameOf(senderLeader.get()) + YELLOW
+                    + " can invite players. Use " + GRAY + "/srp coop leave" + YELLOW + " to start your own party.");
+            return;
+        }
+        if (target != null && isInParty(target.getUniqueId())) {
+            sender.sendMessage(GRAY + target.getName() + YELLOW + " is already in a party!");
+            return;
+        }
+        super.request(sender, target, gameMode);
+    }
+
+    /** Joins the party of whoever invited {@code target}. */
+    @Override
+    public void accept(Player target) {
+        if (isInParty(target.getUniqueId())) {
+            target.sendMessage(YELLOW + "You are already in a party. Use " + GRAY + "/srp coop leave" + YELLOW + " first.");
+            return;
+        }
+        Player leader = getRequestSender(target);
         if (leader == null) return;
+        if (findLeaderOf(leader.getUniqueId()).isPresent()) {
+            target.sendMessage(YELLOW + "The other player is no longer available!");
+            return;
+        }
 
-        // Setup stopwatch
+        Set<UUID> members = parties.computeIfAbsent(leader.getUniqueId(), uuid -> new LinkedHashSet<>());
+        members.add(target.getUniqueId());
+
+        tellParty(leader.getUniqueId(), GRAY + target.getName() + YELLOW + " joined the party ("
+                + (members.size() + 1) + " players).");
+        leader.sendMessage(YELLOW + "Use " + GRAY + "/srp coop start" + YELLOW + " when everyone is in, or invite more with "
+                + GRAY + "/srp coop request <player>" + YELLOW + ".");
+        target.sendMessage(YELLOW + "Waiting for " + GRAY + leader.getName() + YELLOW + " to start the run.");
+    }
+
+    /** Leaves the player's party; a leader leaving disbands it. */
+    public void leave(Player player) {
+        UUID uuid = player.getUniqueId();
+        if (parties.containsKey(uuid)) {
+            tellParty(uuid, GRAY + player.getName() + YELLOW + " disbanded the party.");
+            parties.remove(uuid);
+            return;
+        }
+        Optional<UUID> leader = findLeaderOf(uuid);
+        if (leader.isEmpty()) {
+            player.sendMessage(YELLOW + "You are not in a party!");
+            return;
+        }
+        player.sendMessage(YELLOW + "You left the party.");
+        removeMember(leader.get(), uuid);
+        tellParty(leader.get(), GRAY + player.getName() + YELLOW + " left the party.");
+    }
+
+    /** Drops a player who disconnected from any party. */
+    public void handleQuit(Player player) {
+        UUID uuid = player.getUniqueId();
+        if (parties.containsKey(uuid)) {
+            parties.remove(uuid).forEach(member -> Optional.ofNullable(Bukkit.getPlayer(member)).ifPresent(p ->
+                    p.sendMessage(GRAY + player.getName() + YELLOW + " left the game, so the party was disbanded.")
+            ));
+            return;
+        }
+        findLeaderOf(uuid).ifPresent(leader -> {
+            removeMember(leader, uuid);
+            tellParty(leader, GRAY + player.getName() + YELLOW + " left the game and the party.");
+        });
+    }
+
+    /* ==========================================================
+     *                       START COOP
+     * ========================================================== */
+
+    /** Starts a {@link CoopSpeedrun} for the leader and every online member of their party. */
+    @Override
+    public void start(Player leader) {
+        UUID leaderUUID = leader.getUniqueId();
+        Optional<UUID> otherLeader = findLeaderOf(leaderUUID);
+        if (otherLeader.isPresent()) {
+            leader.sendMessage(YELLOW + "Only " + GRAY + nameOf(otherLeader.get()) + YELLOW + " can start the run.");
+            return;
+        }
+        if (gameManager.isInRun(leader)) {
+            leader.sendMessage(RED + "You are already in a speedrun!");
+            return;
+        }
+        List<Player> members = onlinePlayers(parties.getOrDefault(leaderUUID, Set.of())).stream()
+                .filter(member -> !gameManager.isInRun(member))
+                .collect(Collectors.toList());
+        if (members.isEmpty()) {
+            leader.sendMessage(YELLOW + "Invite players first with " + GRAY + "/srp coop request <player>" + YELLOW + ".");
+            return;
+        }
+
         StopWatch stopWatch = new StopWatch();
-        Speedrunner leaderSpeedrunner = new Speedrunner(leader, stopWatch);
-        Speedrunner partnerSpeedrunner = new Speedrunner(partner, stopWatch);
+        Speedrunner leaderRunner = new Speedrunner(leader, stopWatch);
+        List<Speedrunner> memberRunners = members.stream()
+                .map(member -> new Speedrunner(member, stopWatch))
+                .collect(Collectors.toList());
+        CoopSpeedrun run = new CoopSpeedrun(GameMode.COOP, leaderRunner, memberRunners, stopWatch, null);
 
-        // Capture the players' state - their inventory, levels, etc.
-        leaderSpeedrunner.captureState();
-        partnerSpeedrunner.captureState();
+        run.getSpeedrunners().forEach(Speedrunner::captureState);
+        gameManager.registerRun(run);
+        initializeRun(run);
 
-        CoopSpeedrun coopSpeedrun = new CoopSpeedrun(
-                GameMode.COOP,
-                leaderSpeedrunner,
-                partnerSpeedrunner,
-                stopWatch,
-                null
-        );
-        gameManager.registerRun(coopSpeedrun);
-
-        initializeRun(coopSpeedrun);
-
-        leader.sendMessage(ChatColor.YELLOW + "Creating the world...");
-        partner.sendMessage(ChatColor.YELLOW + "Creating the world...");
+        run.getPlayers().forEach(player -> player.sendMessage(YELLOW + "Creating the world..."));
         worldManager.createWorldsForPlayers(List.of(leader), null, sets -> {
-            // Get the set of worlds (overworld, nether, end) for each of the two players
-            WorldManager.WorldSet leaderWorldSet = sets.get(leader.getUniqueId());
+            WorldManager.WorldSet worldSet = sets.get(leaderUUID);
+            List<Speedrunner> runners = run.getSpeedrunners();
+            runners.forEach(runner -> runner.setWorldSet(worldSet));
 
-            // Assign them the world sets and set the shared seed
-            leaderSpeedrunner.setWorldSet(leaderWorldSet);
-            partnerSpeedrunner.setWorldSet(leaderWorldSet);
-            coopSpeedrun.setSeed(leaderWorldSet.getOverworld().getSeed());
-            coopSpeedrun.setSeedType(leaderWorldSet.getSeedType());
+            if (run.getState() != Speedrun.State.CREATING_WORLDS) {
+                worldManager.deleteWorldsForPlayers(List.of(leaderRunner), () -> {});
+                return;
+            }
 
-            // Freeze the players
-            leaderSpeedrunner.freeze();
-            partnerSpeedrunner.freeze();
+            run.setSeed(worldSet.getOverworld().getSeed());
+            run.setSeedType(worldSet.getSeedType());
 
-            // Teleport players
-            leader.teleport(leaderSpeedrunner.getWorldSet().getSpawn());
-            partner.teleport(partnerSpeedrunner.getWorldSet().getSpawn());
+            runners.forEach(Speedrunner::freeze);
+            runners.forEach(runner -> runner.getPlayer().teleport(worldSet.getSpawn()));
+            runners.forEach(Speedrunner::resetState);
 
-            // Reset players' state (health, hunger, inventory, etc.)
-            leaderSpeedrunner.resetState();
-            partnerSpeedrunner.resetState();
-
-            startCountdown(coopSpeedrun, List.of(leaderSpeedrunner, partnerSpeedrunner));
+            startCountdown(run, runners);
         });
     }
 
     /* ==========================================================
      *                       RESET COOP
      * ========================================================== */
-    /**
-     * Resets the worlds and state of a player in a {@link CoopSpeedrun}.
-     *
-     * <p>Does nothing.</p>
-     *
-     * @param player the player requesting the reset
-     */
+
     @Override
     public void reset(Player player) {
-        // Does nothing
+        // Not supported: stop the run and start a new one
     }
 
     /* ==========================================================
-     *                       STOP COOP
+     *                       LEAVE / STOP COOP
      * ========================================================== */
-    /**
-     * Stops a {@link CoopSpeedrun}, showing results to both players.
-     *
-     * <p>Displays titles with winner information and formatted run time.
-     * Calls {@link GameModeManager#finishRun} for cleanup.</p>
-     *
-     * @param winner any non-null Player declares all as winners
-     */
-    @Override
-    public void stop(@NonNull Player winner) {
-        // If not already in a speedrun
-        Optional<Speedrun> optional = gameManager.getActiveRun(winner);
-        if (optional.isEmpty()) {
-            winner.sendMessage(ChatColor.RED + "You are not in a speedrun!");
+
+    /** Removes a disconnecting player from the run; the run ends only when nobody is left. */
+    public void handleLeave(CoopSpeedrun run, Player leaver) {
+        Optional<Speedrunner> runner = run.getSpeedrunner(leaver);
+        if (runner.isEmpty()) return;
+
+        // The player's data is saved right after the quit event, so restore it now
+        runner.get().unfreeze();
+        runner.get().restoreState();
+
+        if (run.getState() != Speedrun.State.RUNNING || !run.removeSpeedrunner(runner.get())) {
+            abort(run, null, leaver.getName() + " left the game!");
             return;
         }
+        gameManager.removeFromRun(leaver);
 
-        // Get the run
-        CoopSpeedrun coopSpeedrun = (CoopSpeedrun) optional.get();
+        List<Player> remaining = run.getPlayers();
+        remaining.forEach(player -> player.sendMessage(GRAY + leaver.getName() + YELLOW + " left the run. "
+                + remaining.size() + (remaining.size() == 1 ? " player is" : " players are") + " still going."));
+    }
 
-        // Update the state
-        coopSpeedrun.setState(Speedrun.State.FINISHED);
+    @Override
+    public void stop(@NonNull Player winner) {
+        Optional<Speedrun> optional = gameManager.getActiveRun(winner);
+        if (optional.isEmpty()) {
+            winner.sendMessage(RED + "You are not in a speedrun!");
+            return;
+        }
+        CoopSpeedrun run = (CoopSpeedrun) optional.get();
+        run.setState(Speedrun.State.FINISHED);
 
-        // Get the players
-        Player leader = coopSpeedrun.getLeader().getPlayer();
-        Player partner = coopSpeedrun.getPartner().getPlayer();
-
-        // Get the final time
-        String formattedTime = new TimeFormatter(coopSpeedrun.getStopWatch())
+        String formattedTime = new TimeFormatter(run.getStopWatch())
                 .withHours()
                 .withSuperscriptMs()
                 .format();
-
-        // Announce winners
-        leader.sendTitle(
+        run.getPlayers().forEach(player -> player.sendTitle(
                 ChatColor.GREEN + "You won! ",
-                ChatColor.GREEN + "With a time of: " +
-                        ChatColor.ITALIC + ChatColor.GRAY + formattedTime,
+                ChatColor.GREEN + "With a time of: " + ChatColor.ITALIC + GRAY + formattedTime,
                 10,
                 140,
                 20
-        );
-        partner.sendTitle(
-                ChatColor.GREEN + "You won! ",
-                ChatColor.GREEN + "With a time of: " +
-                        ChatColor.ITALIC + ChatColor.GRAY + formattedTime,
-                10,
-                140,
-                20
-        );
+        ));
 
-        finishRun(coopSpeedrun, 200);
+        finishRun(run, 200);
+    }
+
+    /* ==========================================================
+     *                       HELPERS
+     * ========================================================== */
+
+    private Optional<UUID> findLeaderOf(UUID member) {
+        return parties.entrySet().stream()
+                .filter(entry -> entry.getValue().contains(member))
+                .map(Map.Entry::getKey)
+                .findFirst();
+    }
+
+    private boolean isInParty(UUID uuid) {
+        return parties.containsKey(uuid) || findLeaderOf(uuid).isPresent();
+    }
+
+    private void removeMember(UUID leader, UUID member) {
+        Set<UUID> members = parties.get(leader);
+        if (members == null) return;
+        members.remove(member);
+        if (members.isEmpty()) parties.remove(leader);
+    }
+
+    private void tellParty(UUID leader, String message) {
+        Stream.concat(Stream.of(leader), parties.getOrDefault(leader, Set.of()).stream())
+                .map(Bukkit::getPlayer)
+                .filter(Objects::nonNull)
+                .forEach(player -> player.sendMessage(message));
+    }
+
+    private List<Player> onlinePlayers(Collection<UUID> uuids) {
+        return uuids.stream()
+                .map(Bukkit::getPlayer)
+                .filter(Objects::nonNull)
+                .filter(Player::isOnline)
+                .collect(Collectors.toList());
+    }
+
+    private String nameOf(UUID uuid) {
+        return Optional.ofNullable(Bukkit.getOfflinePlayer(uuid).getName()).orElse("the party leader");
     }
 }

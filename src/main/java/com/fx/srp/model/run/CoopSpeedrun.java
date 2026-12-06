@@ -1,80 +1,80 @@
 package com.fx.srp.model.run;
 
+import com.fx.srp.commands.GameMode;
+import com.fx.srp.managers.gamemodes.CoopManager;
 import com.fx.srp.model.player.Speedrunner;
 import com.fx.srp.util.ui.TimerUtil;
-import com.fx.srp.commands.GameMode;
 import lombok.Getter;
 import org.apache.commons.lang.time.StopWatch;
 import org.bukkit.entity.Player;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Collectors;
 
 /**
- * Represents a coop speedrun with two players: a party leader and a partner.
- * <p>
- * Extends {@link Speedrun} and provides logic for managing a two-player competitive run.
- * </p>
+ * A coop speedrun: a party leader and any number of members sharing one world set and timer.
  */
 public class CoopSpeedrun extends Speedrun {
 
     @Getter
     private final Speedrunner leader;
 
-    @Getter
-    private final Speedrunner partner;
+    private final List<Speedrunner> speedrunners;
 
     /**
      * Constructs a new {@code CoopSpeedrun}.
      *
      * @param gameMode the {@code GameMode} that the run represents
-     * @param leader      The {@code Speedrunner} who initiated the coop speedrun.
-     * @param partner     The {@code Speedrunner} who was invited.
-     * @param stopWatch   The {@code StopWatch} instance to track elapsed time.
-     * @param seed        Optional seed for world generation. May be {@code null}.
+     * @param leader the {@code Speedrunner} who leads the party; the worlds are created for them
+     * @param members the other {@code Speedrunner}s in the party
+     * @param stopWatch the shared {@code StopWatch}
+     * @param seed the world seed, or {@code null} to pick one
      */
     public CoopSpeedrun(GameMode gameMode,
                         Speedrunner leader,
-                        Speedrunner partner,
+                        List<Speedrunner> members,
                         StopWatch stopWatch,
                         Long seed
     ) {
         super(gameMode, leader, stopWatch, seed);
         this.leader = leader;
-        this.partner = partner;
+        this.speedrunners = new CopyOnWriteArrayList<>();
+        this.speedrunners.add(leader);
+        this.speedrunners.addAll(members);
     }
 
-    /**
-     * Initializes timers for both participants of the coop run.
-     * <p>
-     * Uses {@link TimerUtil#createTimer(List, StopWatch)} to create a shared timer HUD for both players.
-     * </p>
-     */
     @Override
     public void initializeTimers() {
-        TimerUtil.createTimer(List.of(leader.getPlayer(), partner.getPlayer()), getStopWatch());
+        TimerUtil.createTimer(getPlayers(), getStopWatch());
     }
 
-    /**
-     * Returns a list of all speedrunners participating in this coop run.
-     *
-     * @return a {@code List<Speedrunner>} containing {@code leader} and {@code partner}.
-     */
     @Override
     public List<Speedrunner> getSpeedrunners() {
-        return List.of(leader, partner);
+        return List.copyOf(speedrunners);
+    }
+
+    public List<Player> getPlayers() {
+        return speedrunners.stream().map(Speedrunner::getPlayer).collect(Collectors.toList());
+    }
+
+    public Optional<Speedrunner> getSpeedrunner(Player player) {
+        return speedrunners.stream().filter(runner -> runner.getPlayer().equals(player)).findFirst();
     }
 
     /**
-     * Called when a player leaves the server during this coop run.
-     * <p>
-     * Automatically ends the coop run and declares no winners.
-     * </p>
+     * Drops a speedrunner from the run. The last one is kept so the run's worlds can still be deleted.
      *
-     * @param leaver The {@code Player} who left the server.
+     * @return whether the speedrunner was removed
      */
+    public boolean removeSpeedrunner(Speedrunner speedrunner) {
+        if (speedrunners.size() <= 1) return false;
+        return speedrunners.remove(speedrunner);
+    }
+
     @Override
     public void onPlayerLeave(Player leaver) {
-        // No winners
-        gameMode.getManager().abort(this, null, "Your partner has left the game!");
+        ((CoopManager) gameMode.getManager()).handleLeave(this, leaver);
     }
 }

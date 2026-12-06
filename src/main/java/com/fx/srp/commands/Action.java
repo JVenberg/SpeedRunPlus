@@ -4,6 +4,7 @@ import cloud.commandframework.arguments.CommandArgument;
 import cloud.commandframework.bukkit.parsers.PlayerArgument;
 import cloud.commandframework.context.CommandContext;
 import com.fx.srp.managers.GameManager;
+import com.fx.srp.managers.gamemodes.CoopManager;
 import lombok.Getter;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -51,10 +52,16 @@ public enum Action {
 
     DECLINE((gameManager, ctx) -> {
         GameMode gameMode = ctx.get(CommandRegistry.ContextKeys.GAME_MODE.getKey());
-        Player target = ctx.get(CommandRegistry.ContextKeys.PLAYER_TARGET.getKey());
         gameMode.getManager().asMultiplayerManager().ifPresent(gameModeManager ->
-                gameModeManager.decline(target)
+                gameModeManager.decline((Player) ctx.getSender())
         );
+    }),
+
+    LEAVE((gameManager, ctx) -> {
+        GameMode gameMode = ctx.get(CommandRegistry.ContextKeys.GAME_MODE.getKey());
+        if (gameMode.getManager() instanceof CoopManager) {
+            ((CoopManager) gameMode.getManager()).leave((Player) ctx.getSender());
+        }
     });
 
     private final BiConsumer<GameManager, CommandContext<CommandSender>> executor;

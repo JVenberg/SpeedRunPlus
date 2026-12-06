@@ -106,9 +106,12 @@ public class GameManager {
      * @return an {@link Optional} containing the {@link Speedrun}, or empty if no active run
      */
     public Optional<Speedrun> getActiveRun(World world){
-        return worldManager.getWorldOwnerUUID(world)
-                .map(Bukkit::getPlayer)
-                .flatMap(this::getActiveRun);
+        if (world == null) return Optional.empty();
+        return runRegistry.getAllRuns().stream()
+                .filter(run -> run.getSpeedrunners().stream().anyMatch(runner ->
+                        runner.getWorldSet() != null && runner.getWorldSet().contains(world.getName())
+                ))
+                .findFirst();
     }
 
     /**
@@ -310,6 +313,27 @@ public class GameManager {
      */
     public void handlePlayerQuit(Player player) {
         getActiveRun(player).ifPresent(run -> run.onPlayerLeave(player));
+        coopManager.handleQuit(player);
+    }
+
+    /**
+     * Sends a player who logs in inside a speedrun world they no longer belong to back to the lobby.
+     *
+     * @param player the joining player
+     */
+    public void handlePlayerJoin(Player player) {
+        if (isInRun(player)) return;
+        if (worldManager.getWorldOwnerUUID(player.getWorld()).isEmpty()) return;
+        player.teleport(Bukkit.getWorlds().get(0).getSpawnLocation());
+    }
+
+    /**
+     * Removes a single player from the run registry, leaving the rest of their run active.
+     *
+     * @param player the player to remove
+     */
+    public void removeFromRun(Player player) {
+        runRegistry.removeRun(player.getUniqueId());
     }
 
     /**
@@ -403,10 +427,12 @@ public class GameManager {
         sender.sendMessage(yellow + "/srp battle decline" + white + " - Decline a request to battle");
         sender.sendMessage(yellow + "/srp battle surrender" + white + " - Surrender the battle speedrun");
         sender.sendMessage("");
-        sender.sendMessage(yellow + "/srp coop request <player>" + white + " - Request a player to a coop speedrun");
-        sender.sendMessage(yellow + "/srp coop accept" + white + " - Accept a request to a coop speedrun");
-        sender.sendMessage(yellow + "/srp coop decline" + white + " - Decline a request to coop speedrun");
-        sender.sendMessage(yellow + "/srp coop stop" + white + " - Stop the coop speedrun");
+        sender.sendMessage(yellow + "/srp coop request <player>" + white + " - Invite a player to your coop party");
+        sender.sendMessage(yellow + "/srp coop accept" + white + " - Join the party that invited you");
+        sender.sendMessage(yellow + "/srp coop decline" + white + " - Decline a party invite");
+        sender.sendMessage(yellow + "/srp coop start" + white + " - Start a run for your whole party (leader)");
+        sender.sendMessage(yellow + "/srp coop leave" + white + " - Leave your party, or disband it (leader)");
+        sender.sendMessage(yellow + "/srp coop stop" + white + " - Stop the coop speedrun for everyone");
         sender.sendMessage(green + "===========================");
     }
 

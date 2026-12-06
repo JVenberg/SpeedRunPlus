@@ -98,7 +98,7 @@ public abstract class MultiplayerGameModeManager<T extends Speedrun>
         }
 
         // sender has already requested within threshold
-        if (pendingRequests.values().stream().anyMatch(req -> req.isByPlayer(senderUUID))) {
+        if (!allowsMultipleRequests() && pendingRequests.values().stream().anyMatch(req -> req.isByPlayer(senderUUID))) {
             sender.sendMessage(ChatColor.YELLOW + " You've already sent a request! Please wait.");
             return;
         }
@@ -238,5 +238,9 @@ public abstract class MultiplayerGameModeManager<T extends Speedrun>
         Bukkit.getScheduler().cancelTask(request.getTimeoutTaskId());
 
         return sender;
+    }
+
+    protected boolean allowsMultipleRequests() {
+        return false;
     }
 }

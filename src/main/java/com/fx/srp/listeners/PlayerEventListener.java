@@ -7,6 +7,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 
@@ -57,6 +58,11 @@ public class PlayerEventListener implements Listener {
      *
      * @param event the quit event triggered when a player leaves the server
      */
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        gameManager.handlePlayerJoin(event.getPlayer());
+    }
+
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         gameManager.handlePlayerQuit(event.getPlayer());

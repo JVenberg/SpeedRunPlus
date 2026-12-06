@@ -79,6 +79,12 @@ public class WorldManager {
             this.spawn = overworld.getSpawnLocation();
             this.seedType = seedType;
         }
+
+        public boolean contains(String worldName) {
+            return overworld.getName().equals(worldName)
+                    || nether.getName().equals(worldName)
+                    || end.getName().equals(worldName);
+        }
     }
 
     /**

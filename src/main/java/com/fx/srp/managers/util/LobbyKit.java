@@ -46,6 +46,10 @@ public final class LobbyKit {
                     + CMD + "/srp stop" + TEXT + " saves the run and brings everyone here.\n\n"
                     + CMD + "/srp resume" + TEXT + " takes you all back, paused. Resume again to start the clock.\n\n"
                     + CMD + "/srp surrender" + TEXT + " ends the run for good.",
+            "§lPractice§r\n\n"
+                    + CMD + "/srp practice" + TEXT + " takes you to shared survival worlds, walled off.\n\n"
+                    + CMD + "tp bastion" + TEXT + ", " + CMD + "fortress" + TEXT + ", " + CMD + "village" + TEXT + " and more drop you near a fresh one, with a timer.\n\n"
+                    + CMD + "/srp practice leave" + TEXT + " comes back.",
             "§lGood to know§r\n\n"
                     + "Logging off saves your spot and pauses the run.\n\n"
                     + "One saved run at a time: resume or surrender it before starting another.\n\n"

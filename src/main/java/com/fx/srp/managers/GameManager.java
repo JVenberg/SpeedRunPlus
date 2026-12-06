@@ -4,6 +4,7 @@ import com.fx.srp.SpeedRunPlus;
 import com.fx.srp.managers.gamemodes.SoloManager;
 import com.fx.srp.managers.gamemodes.BattleManager;
 import com.fx.srp.managers.gamemodes.CoopManager;
+import com.fx.srp.managers.practice.PracticeManager;
 import com.fx.srp.commands.Action;
 import com.fx.srp.commands.GameMode;
 import com.fx.srp.managers.util.AfkManager;
@@ -95,6 +96,7 @@ public class GameManager {
     private final TriangulationManager triangulationManager;
     @Getter private final SplitManager splitManager;
     private final RunStore runStore;
+    @Getter private final PracticeManager practiceManager;
 
     private static final int MAX_WAYPOINTS = 6;
     private static final int MAX_WAYPOINT_NAME = 16;
@@ -140,6 +142,8 @@ public class GameManager {
         GameMode.SOLO.bindManager(soloManager);
         GameMode.BATTLE.bindManager(battleManager);
         GameMode.COOP.bindManager(coopManager);
+
+        this.practiceManager = new PracticeManager(plugin, this);
 
         savedRuns.forEach(this::restoreRun);
         saveRuns();
@@ -193,6 +197,7 @@ public class GameManager {
      * @param run the {@link Speedrun} to register
      */
     public void registerRun(Speedrun run) {
+        practiceManager.releaseForRun(run.getSpeedrunners().stream().map(Speedrunner::getUuid).collect(Collectors.toList()));
         run.getSpeedrunners().forEach(player ->
                 runRegistry.addRun(player.getUuid(), run)
         );
@@ -516,7 +521,7 @@ public class GameManager {
         return button;
     }
 
-    private static Location lobbySpawn() {
+    public static Location lobbySpawn() {
         return Bukkit.getWorlds().get(0).getSpawnLocation().add(0.5, 0, 0.5);
     }
 
@@ -650,6 +655,7 @@ public class GameManager {
         Player player = event.getPlayer();
         UUID uuid = player.getUniqueId();
         if (getActiveRun(player).isPresent()) return;
+        practiceManager.handleSpawnLocation(event);
         Location spawn = event.getSpawnLocation();
         boolean inRunWorld = isRunWorld(spawn.getWorld());
         boolean stopped = stoppedRuns.containsKey(uuid);
@@ -674,16 +680,18 @@ public class GameManager {
         Location left = joinLocations.remove(player.getUniqueId());
         if (isRunWorld(player.getWorld())) player.teleport(lobbySpawn());
 
+        boolean practicing = practiceManager.handleJoin(player);
         Speedrun stopped = stoppedRuns.get(player.getUniqueId());
         if (stopped != null) {
             stopped.getSpeedrunner(player.getUniqueId()).filter(runner -> runner.getSnapshot() == null).ifPresent(runner -> {
                 runner.setSnapshot(RunSnapshot.capture(player, left != null ? left : player.getLocation()));
                 saveRuns();
             });
-            LobbyKit.apply(player);
+            if (!practicing) LobbyKit.apply(player);
             player.spigot().sendMessage(stoppedMessage(ChatColor.YELLOW + "Your run is stopped and saved: "));
             return;
         }
+        if (practicing) return;
         if (!PlayerStateStore.getInstance().restorePending(player)) LobbyKit.apply(player);
     }
 
@@ -841,6 +849,16 @@ public class GameManager {
     }
 
     /**
+     * The coop party the player is in, members included.
+     *
+     * @param player the player
+     * @return the party's member UUIDs, if any
+     */
+    public Optional<List<UUID>> partyOf(Player player) {
+        return coopManager.partyOf(player);
+    }
+
+    /**
      * The mode a mode-less command means for a player outside a run: coop in a party, otherwise solo.
      *
      * @param player the player
@@ -901,6 +919,7 @@ public class GameManager {
             getActiveRun(event.getPlayer()).ifPresent(run -> run.onPlayerRespawn(runner.get(), event));
             return;
         }
+        if (practiceManager.handleRespawn(event)) return;
         event.setRespawnLocation(lobbySpawn());
     }
 
@@ -999,6 +1018,8 @@ public class GameManager {
                     + yellow + "/srp leave" + white + " - Use whichever mode you're in");
             sender.sendMessage(yellow + "/srp coop request <player>" + white + ", " + yellow + "accept" + white + ", " + yellow + "decline"
                     + white + " - Build a coop party");
+            sender.sendMessage(yellow + "/srp practice" + white + " - Go to the shared practice grounds (" + yellow + "tp <feature>" + white + ", "
+                    + yellow + "kit <kit>" + white + ", " + yellow + "bring" + white + ", " + yellow + "reset" + white + ", " + yellow + "leave" + white + ")");
             sender.sendMessage(yellow + "/srp solo" + white + ", " + yellow + "/srp coop" + white + ", "
                     + yellow + "/srp battle" + white + " - Show one mode's full commands");
         }

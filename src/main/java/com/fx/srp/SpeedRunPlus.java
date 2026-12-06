@@ -6,6 +6,7 @@ import cloud.commandframework.execution.CommandExecutionCoordinator;
 import cloud.commandframework.paper.PaperCommandManager;
 import com.fx.srp.listeners.CommandListener;
 import com.fx.srp.listeners.PlayerEventListener;
+import com.fx.srp.listeners.PracticeListener;
 import com.fx.srp.listeners.WorldEventListener;
 import com.fx.srp.commands.CommandRegistry;
 import com.fx.srp.managers.GameManager;
@@ -144,6 +145,7 @@ public class SpeedRunPlus extends JavaPlugin {
         Bukkit.getPluginManager().registerEvents(new PlayerEventListener(gameManager), this);
         Bukkit.getPluginManager().registerEvents(new WorldEventListener(gameManager), this);
         Bukkit.getPluginManager().registerEvents(new CommandListener(gameManager), this);
+        Bukkit.getPluginManager().registerEvents(new PracticeListener(gameManager.getPracticeManager()), this);
     }
 
     private boolean isPaper() {

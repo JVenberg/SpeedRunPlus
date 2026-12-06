@@ -52,7 +52,7 @@ public class PracticeSets {
 
     /** What the practice manager does when a set's worlds go away. */
     public interface Hooks {
-        /** The set is about to unload or be deleted: drop anything that points into its worlds. */
+        /** The set is unloading or being deleted: drop anything pointing into its worlds. */
         void releasing(PracticeGrounds set);
 
         /** The set's worlds are gone for good. */
@@ -86,7 +86,7 @@ public class PracticeSets {
 
     private final Map<UUID, PracticeGrounds> byOwner = new HashMap<>();
     private final Map<String, PracticeGrounds> byId = new LinkedHashMap<>();
-    // Sets that never became ready or are being deleted; their worlds go at the next chance
+    // Sets never ready or being deleted; their worlds go at the next chance
     private final Set<String> pendingDeletes = new LinkedHashSet<>();
     private final Set<String> purging = new HashSet<>();
     private final Set<String> straysUnloading = new HashSet<>();
@@ -226,7 +226,7 @@ public class PracticeSets {
                 && byOwner.get(set.getOwner()) == set;
     }
 
-    /** Whether {@code world} is the loaded world of a ready set, not one being replaced or unloaded. */
+    /** Whether {@code world} is the loaded world of a ready set, not one going away. */
     public boolean isCurrent(World world) {
         return world != null && byWorld(world).filter(PracticeGrounds::isReady).isPresent()
                 && world.equals(Bukkit.getWorld(world.getName()));
@@ -237,7 +237,7 @@ public class PracticeSets {
         return (int) byId.values().stream().filter(PracticeSets::holdsSlot).count();
     }
 
-    // Unloading sets keep their slot until their worlds are gone, unless they were evicted for another set
+    // Unloading sets keep their slot until their worlds are gone, unless evicted for another
     private static boolean holdsSlot(PracticeGrounds set) {
         switch (set.getState()) {
             case QUEUED:
@@ -271,7 +271,7 @@ public class PracticeSets {
      *                      Getting a set ready
      * ========================================================== */
 
-    /** Runs {@code action} once the requester's set is ready; {@code false} if every slot is taken. */
+    /** Runs {@code action} once the requester's set is ready; {@code false} if slots are full. */
     public boolean ensureReady(Player requester, Long seed, Consumer<PracticeGrounds> action, Runnable dropped) {
         UUID owner = ownerOf(requester);
         PracticeGrounds set = byOwner.get(owner);
@@ -324,7 +324,7 @@ public class PracticeSets {
                 + (hasSet ? " Your worlds are saved; try again in a few minutes." : " Try again in a few minutes.");
     }
 
-    /** Runs {@code action} for the player when the set is ready, showing the build progress until then. */
+    /** Runs {@code action} for the player when the set is ready, showing progress meanwhile. */
     public void whenReady(PracticeGrounds set, Player player, Consumer<PracticeGrounds> action, Runnable dropped) {
         if (set.isReady()) {
             action.accept(set);
@@ -367,7 +367,7 @@ public class PracticeSets {
             case LOADING:
                 return "Loading your practice worlds...";
             case REBUILDING:
-                return "Rebuilding your practice worlds. You'll go in when they're ready.";
+                return "Rebuilding your practice worlds with seed " + set.getSeed() + ". You'll go in when they're ready.";
             default:
                 return isFresh(set) ? "Building your practice worlds. This takes a few seconds; you'll go in when they're ready."
                         : "Loading your practice worlds...";
@@ -409,7 +409,7 @@ public class PracticeSets {
      *                      Lifecycle
      * ========================================================== */
 
-    /** Starts building a new set for {@code owner}; the caller makes sure a slot is free. */
+    /** Starts building a new set for {@code owner}; the caller frees a slot first. */
     PracticeGrounds create(UUID owner, String ownerName, Long seed, boolean rebuild) {
         String id = newId();
         long now = System.currentTimeMillis();
@@ -693,7 +693,7 @@ public class PracticeSets {
         }
     }
 
-    // A practice world loaded with no set to show for it, say by Multiverse at startup
+    // A practice world loaded with no set behind it, say by Multiverse at startup
     private void unloadStrays(boolean now) {
         for (World world : new ArrayList<>(Bukkit.getWorlds())) {
             String name = world.getName();
@@ -773,7 +773,7 @@ public class PracticeSets {
         });
     }
 
-    // Removing a link leaves an empty section per world behind, which would pile up with every new set
+    // Removing a link leaves an empty world section behind, which piles up per set
     private void scrubPortalSections() {
         try {
             Field field = MultiverseNetherPortals.class.getDeclaredField("MVNPConfiguration");

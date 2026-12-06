@@ -27,7 +27,7 @@ import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.stream.Stream;
 
-/** Runs practice world work one step at a time, ticks apart, so the server never stalls for long. */
+/** Runs practice world work one step at a time, ticks apart, so nothing stalls. */
 public class WorldOps implements Listener {
 
     /** One unit of main-thread work that calls {@code done} when finished, possibly ticks later. */
@@ -35,7 +35,7 @@ public class WorldOps implements Listener {
         void run(Runnable done) throws Exception;
     }
 
-    /** A queued series of steps that run in order, each a few ticks after the last finished. */
+    /** Queued steps that run in order, each a few ticks after the last finished. */
     public final class Job {
         private final String label;
         private final List<String> names = new ArrayList<>();
@@ -182,7 +182,7 @@ public class WorldOps implements Listener {
      *                      World helpers
      * ========================================================== */
 
-    // Spawn chunks of a practice world are never kept loaded, so skip generating them at creation
+    // Practice worlds never keep spawn chunks loaded, so skip generating them at creation
     @EventHandler
     public void onWorldInit(WorldInitEvent event) {
         if (PracticeGrounds.idOf(event.getWorld().getName()).isPresent()) {
@@ -245,7 +245,7 @@ public class WorldOps implements Listener {
         return result;
     }
 
-    // Only ever deletes a direct child of the world container whose name is a practice world's
+    // Only deletes direct children of the world container with practice world names
     private boolean deleteFolder(File container, File folder) {
         try {
             File canonical = folder.getCanonicalFile();

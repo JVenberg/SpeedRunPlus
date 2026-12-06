@@ -98,7 +98,7 @@ public class PracticeTimers {
             return true;
         } catch (IOException | InvalidConfigurationException e) {
             recordsWritable = false;
-            plugin.getLogger().log(Level.SEVERE, "[SRP] Could not read " + recordsFile
+            plugin.getLogger().log(Level.SEVERE, "Could not read " + recordsFile
                     + ". Practice PBs are kept in memory only until it is fixed, and the file is left as it is.", e);
             return false;
         }
@@ -369,7 +369,7 @@ public class PracticeTimers {
         try {
             records.save(recordsFile);
         } catch (IOException e) {
-            plugin.getLogger().log(Level.WARNING, "[SRP] Could not save practice-pbs.yml", e);
+            plugin.getLogger().log(Level.WARNING, "Could not save practice-pbs.yml", e);
         }
     }
 }

@@ -34,7 +34,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-/** One practice set: an overworld, nether and end owned by a party leader or a solo player. */
+/** One practice set: an overworld, nether and end owned by a party leader or soloist. */
 public class PracticeGrounds {
 
     public static final String PREFIX = "srp-practice-";
@@ -46,7 +46,7 @@ public class PracticeGrounds {
     /** Where a set is in its life; see {@link PracticeSets}. */
     public enum State { QUEUED, CREATING, LOADING, READY, UNLOADING, UNLOADED, REBUILDING, DELETING }
 
-    /** A player waiting for the set, with what to run when ready or if it fails. */
+    /** A waiting player, and what to run when the set is ready or fails. */
     static final class Waiter {
         final UUID player;
         final Consumer<PracticeGrounds> action;
@@ -119,7 +119,7 @@ public class PracticeGrounds {
         return matcher.matches() ? Optional.of(matcher.group(1)) : Optional.empty();
     }
 
-    /** Whether a world name is reserved for practice, including the single shared set of older versions. */
+    /** Whether a world name is reserved for practice, including the old shared set. */
     public static boolean isPracticeName(String worldName) {
         return worldName != null && worldName.startsWith(PREFIX);
     }
@@ -168,7 +168,7 @@ public class PracticeGrounds {
         return Bukkit.getOnlinePlayers().stream().filter(player -> contains(player.getWorld())).collect(Collectors.toList());
     }
 
-    /** The UIDs of the worlds as they were last loaded, for forgetting what was found in them. */
+    /** The world UIDs from the last load, for forgetting what was found in them. */
     public List<UUID> worldIds() {
         return List.copyOf(worldIds);
     }
@@ -188,7 +188,7 @@ public class PracticeGrounds {
     /** A safe spot at the overworld spawn. */
     public Location entry() {
         World world = overworld();
-        // A Location only weakly holds its world, so a reloaded set must not reuse the old one
+        // A Location holds its world weakly, so a reloaded set needs a new one
         if (entry == null || !entry.isWorldLoaded() || entry.getWorld() != world) {
             Location spawn = world.getSpawnLocation();
             Block ground = world.getHighestBlockAt(spawn.getBlockX(), spawn.getBlockZ(), HeightMap.MOTION_BLOCKING_NO_LEAVES);

@@ -15,13 +15,16 @@ import com.fx.srp.model.seed.SeedCategory;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 /**
  * Central registry responsible for registering all {@code /srp} commands.
@@ -38,6 +41,8 @@ import java.util.function.Supplier;
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public class CommandRegistry {
+
+    private static final List<String> TP_OPTIONS = List.of("option1", "option2", "option3");
 
     private static final String BASE_COMMAND = "srp";
 
@@ -193,18 +198,43 @@ public class CommandRegistry {
                         }));
         Command.Builder<CommandSender> root = commandManager.commandBuilder(BASE_COMMAND).literal("practice");
 
-        register.accept(root, (player, ctx) -> practice.enter(player));
+        register.accept(root, (player, ctx) -> practice.enter(player, false));
+        register.accept(root.literal(PracticeManager.SOLO), (player, ctx) -> practice.enter(player, true));
         register.accept(root.literal("leave"), (player, ctx) -> practice.leave(player));
         register.accept(root.literal("tp")
                         .argument(suggesting("feature", PracticeManager::featureSuggestions, false))
-                        .argument(suggesting("type", PracticeManager::bastionSuggestions, true)),
-                (player, ctx) -> practice.teleport(player, ctx.get("feature"), ctx.<String>getOptional("type").orElse(null)));
+                        .argument(tpOption(TP_OPTIONS.get(0)))
+                        .argument(tpOption(TP_OPTIONS.get(1)))
+                        .argument(tpOption(TP_OPTIONS.get(2))),
+                (player, ctx) -> practice.teleport(player, ctx.get("feature"), tpOptions(ctx)));
+        register.accept(root.literal("retry").argument(suggesting("solo", () -> List.of(PracticeManager.SOLO), true)),
+                (player, ctx) -> {
+                    Optional<String> solo = ctx.getOptional("solo");
+                    if (solo.isPresent() && !PracticeManager.SOLO.equalsIgnoreCase(solo.get())) {
+                        player.sendMessage(ChatColor.RED + "Retry only takes solo.");
+                        return;
+                    }
+                    practice.retry(player, solo.isPresent());
+                });
         register.accept(root.literal("kit").argument(suggesting("kit", PracticeManager::kitSuggestions, false)),
                 (player, ctx) -> practice.giveKit(player, ctx.get("kit")));
         register.accept(root.literal("bring"), (player, ctx) -> practice.bringParty(player));
         register.accept(root.literal("reset").argument(suggesting("answer", () -> List.of("yes", "no"), true)),
                 (player, ctx) -> practice.reset(player, ctx.<String>getOptional("answer").orElse(null)));
         register.accept(root.literal("pb"), (player, ctx) -> practice.sendRecords(player));
+    }
+
+    // Bastion layout, stronghold variant, no-kit and solo, in any order
+    private static CommandArgument<CommandSender, String> tpOption(String name) {
+        return StringArgument.<CommandSender>builder(name)
+                .withSuggestionsProvider((ctx, input) -> PracticeManager.optionSuggestions(
+                        ctx.<String>getOptional("feature").orElse(""), tpOptions(ctx)))
+                .asOptional().build();
+    }
+
+    private static List<String> tpOptions(CommandContext<CommandSender> ctx) {
+        return TP_OPTIONS.stream().map(name -> ctx.<String>getOptional(name)).filter(Optional::isPresent).map(Optional::get)
+                .collect(Collectors.toList());
     }
 
     private static CommandArgument<CommandSender, String> suggesting(String name, Supplier<List<String>> options, boolean optional) {

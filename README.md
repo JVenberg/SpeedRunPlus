@@ -102,20 +102,32 @@ For additional info and help, see the subsections below or use the `/srp help` c
 
 #### 🎯 **Practice grounds**
 
-Shared natural worlds (overworld, nether, end) inside a world border, for practicing parts of a run together. A teleport
-arms a timer that starts when you move and stops at the goal; best times are kept per feature. Starting or resuming a
-run takes you out of the grounds.
+Shared natural worlds (overworld, nether, end) inside a world border, for practicing parts of a run together. Entering
+and teleporting take your whole co-op party along (anyone online in the lobby or the grounds, not in a run). Every
+teleport swaps in the matching kit and arms a timer for each player that starts when they move and stops at the goal;
+best times are kept per player and feature. When someone finishes, the rest of the group hears their time, and the
+first finish also shows the team time (first step to first finish). Overworld teleports set morning and clear weather
+unless someone outside your group is in the practice overworld. Starting or resuming a run takes you out of the grounds.
 
-| Command                         | Description                                                                                   |
-|:--------------------------------|:----------------------------------------------------------------------------------------------|
-| `/srp practice`                 | Enter the practice grounds                                                                    |
-| `/srp practice tp <feature>`    | Teleport near a fresh `ruined_portal`, `village`, `shipwreck`, `temple`, `fortress`, `stronghold` or `end` |
-| `/srp practice tp bastion [type]` | Teleport near a bastion, optionally `treasure`, `bridge`, `hoglin` or `housing`             |
-| `/srp practice kit <kit>`       | Get a `portal`, `bastion`, `fortress`, `stronghold` or `end` kit                              |
-| `/srp practice bring`           | Bring your co-op party to you                                                                 |
-| `/srp practice reset [yes\|no]` | Vote to rebuild the grounds with a new seed; everyone inside must agree within 30 seconds    |
-| `/srp practice pb`              | Show your practice best times                                                                 |
-| `/srp practice leave`           | Go back to the lobby (`/srp leave` works too while inside)                                    |
+| Command                                     | Description                                                                                   |
+|:--------------------------------------------|:----------------------------------------------------------------------------------------------|
+| `/srp practice [solo]`                      | Enter the practice grounds, with your party unless `solo`                                     |
+| `/srp practice tp <feature> [no-kit] [solo]` | Teleport near a fresh `ruined_portal`, `village`, `shipwreck`, `temple`, `fortress`, `stronghold` or `end` |
+| `/srp practice tp bastion [type]`           | Teleport near a bastion, optionally `treasure`, `bridge`, `hoglin` or `housing`               |
+| `/srp practice tp stronghold hunt`          | Land 700 to 1500 blocks from a stronghold with 12 eyes; split at the stronghold, done in the End |
+| `/srp practice tp stronghold blind`         | Land in the nether far from a stronghold with eyes, obsidian and flint and steel             |
+| `/srp practice retry [solo]`                | Back to the exact start of your last teleport, with a fresh kit and timer                    |
+| `/srp practice kit <kit>`                   | Get a `portal`, `bastion`, `fortress`, `stronghold`, `blind` or `end` kit                     |
+| `/srp practice bring`                       | Bring your co-op party to you; with your timer going they join your attempt                  |
+| `/srp practice reset [yes\|no]`             | Vote to rebuild the grounds with a new seed; everyone inside must agree within 30 seconds    |
+| `/srp practice pb`                          | Show your practice best times                                                                 |
+| `/srp practice leave`                       | Go back to the lobby (`/srp leave` works too while inside)                                    |
+
+`no-kit` keeps your inventory instead of the kit, and `solo` leaves your party where it is; both go anywhere after
+`tp`. Nether teleports always put a gold helmet on anyone not wearing gold. Goals: portal spots end when you light a
+nether portal, bastions when you hold 12 ender pearls (split on entering the bastion), fortresses when you hold 6 blaze
+rods (split on the first), strongholds when you enter the End, and the End when the dragon dies. Assisted triangulation
+works in the practice overworld when it is enabled, and `/srp triangulation reset` resets it there.
 
 ### 🛡️ Admin commands
 

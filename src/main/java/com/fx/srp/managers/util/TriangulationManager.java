@@ -38,17 +38,17 @@ public class TriangulationManager {
      * @param speedrunner the speedrunner whose performing the triangulation
      */
     public void tryTriangulation(Speedrunner speedrunner) {
+        tryTriangulation(speedrunner.getPlayer(), speedrunner.getEyeThrows());
+    }
+
+    /** Triangulates from any list of throws, such as the practice grounds' own. */
+    public void tryTriangulation(Player player, List<EyeThrow> eyeThrows) {
         // Get the triangulation strategy to use for triangulation
         TriangulationStrategy triangulationStrategy = getTriangulationStrategy();
         if (triangulationStrategy == null) return;
 
-        // Get the eye throws
-        List<EyeThrow> eyeThrows = speedrunner.getEyeThrows();
-
         // Determine whether enough info has been recorded for performing triangulation based on the strategy
         if (!triangulationStrategy.isReady(eyeThrows)) return;
-
-        Player player = speedrunner.getPlayer();
 
         // Trigger triangulation on the second eye thrown and on any subsequent eye throw
         TriangulationResult triangulationResult = triangulationStrategy.triangulate(eyeThrows);
@@ -70,33 +70,42 @@ public class TriangulationManager {
      * Restart assisted triangulation for a given speedrunner
      */
     public void resetTriangulation(Speedrunner speedrunner) {
+        resetTriangulation(speedrunner.getPlayer(), speedrunner.getEyeThrows());
+    }
+
+    public void resetTriangulation(Player player, List<EyeThrow> eyeThrows) {
         if (!configHandler.isAssistedTriangulation()) return;
 
-        speedrunner.resetEyeThrows();
-        speedrunner.getPlayer().sendMessage(
-                ChatColor.YELLOW + "Triangulation has reset! Throw an Eye of Ender to start triangulation!"
-        );
+        eyeThrows.clear();
+        player.sendMessage(ChatColor.YELLOW + "Triangulation has reset! Throw an Eye of Ender to start triangulation!");
     }
 
     /**
      * Send a help message on the first eye throw
      */
     public void sendFirstEyeMessage(Speedrunner speedrunner){
+        sendFirstEyeMessage(speedrunner.getPlayer());
+    }
+
+    public void sendFirstEyeMessage(Player player){
         if (!configHandler.isAssistedTriangulation()) return;
 
         TriangulationStrategy triangulationStrategy = getTriangulationStrategy();
         if (triangulationStrategy == null) return;
 
         // Send the help message
-        speedrunner.getPlayer().sendMessage(ChatColor.YELLOW + triangulationStrategy.getFirstEyeMessage());
+        player.sendMessage(ChatColor.YELLOW + triangulationStrategy.getFirstEyeMessage());
     }
 
     /**
      * Send a help message on subsequent eye throws after the second
      */
     public void sendRecalculationMessage(Speedrunner speedrunner){
-        // Send the help message
-        speedrunner.getPlayer().sendMessage(ChatColor.YELLOW + "Recalculating the stronghold location...");
+        sendRecalculationMessage(speedrunner.getPlayer());
+    }
+
+    public void sendRecalculationMessage(Player player){
+        player.sendMessage(ChatColor.YELLOW + "Recalculating the stronghold location...");
     }
 
     private TriangulationStrategy getTriangulationStrategy() {

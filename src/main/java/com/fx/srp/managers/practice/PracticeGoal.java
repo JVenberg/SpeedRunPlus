@@ -2,15 +2,28 @@ package com.fx.srp.managers.practice;
 
 import lombok.AllArgsConstructor;
 import lombok.Getter;
+import org.bukkit.Material;
 
-/** What a practice timer waits for. */
+/** What a practice timer waits for, and its optional split. */
 @AllArgsConstructor
+@Getter
 public enum PracticeGoal {
-    PORTAL("light a nether portal"),
-    BASTION("get into the bastion"),
-    BLAZE_ROD("pick up a blaze rod"),
-    END("enter the End"),
-    DRAGON("kill the dragon");
+    PORTAL("light a nether portal", null, null, 0),
+    BASTION("hold 12 ender pearls", "into the bastion", Material.ENDER_PEARL, 12),
+    BLAZE_ROD("hold 6 blaze rods", "first blaze rod", Material.BLAZE_ROD, 6),
+    END("enter the End", null, null, 0),
+    HUNT("find the stronghold, then enter the End", "found the stronghold", null, 0),
+    DRAGON("kill the dragon", null, null, 0);
 
-    @Getter private final String description;
+    private final String description;
+    /** What the split marks, or {@code null} for goals without one. */
+    private final String split;
+    /** The item to hold for goals that count one, else {@code null}. */
+    private final Material item;
+    private final int amount;
+
+    /** The goal with its split, as menus show it. */
+    public String summary() {
+        return split == null ? description : description + " (split: " + split + ")";
+    }
 }

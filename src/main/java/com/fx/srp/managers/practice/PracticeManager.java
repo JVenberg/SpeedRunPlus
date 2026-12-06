@@ -3,6 +3,8 @@ package com.fx.srp.managers.practice;
 import com.fx.srp.SpeedRunPlus;
 import com.fx.srp.managers.GameManager;
 import com.fx.srp.managers.util.LobbyKit;
+import com.fx.srp.managers.util.TriangulationManager;
+import com.fx.srp.model.EyeThrow;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -25,6 +27,7 @@ import org.bukkit.block.BlockState;
 import org.bukkit.boss.DragonBattle;
 import org.bukkit.entity.EnderCrystal;
 import org.bukkit.entity.EnderDragon;
+import org.bukkit.entity.EnderSignal;
 import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerPortalEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
@@ -42,6 +45,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -56,6 +60,10 @@ public class PracticeManager {
 
     private static final long VOTE_TICKS = 20L * 30;
     private static final double PORTAL_CREDIT_RANGE = 12;
+    private static final long MORNING = 1000;
+    private static final int CLEAR_TICKS = 20 * 60 * 10;
+    public static final String NO_KIT = "no-kit";
+    public static final String SOLO = "solo";
 
     private final SpeedRunPlus plugin;
     private final GameManager gameManager;
@@ -65,7 +73,11 @@ public class PracticeManager {
     private final NamespacedKey marker;
     private final NamespacedKey advancementsKey;
 
-    private final Map<UUID, Request> requests = new HashMap<>();
+    private final TriangulationManager triangulation = new TriangulationManager();
+
+    private final Map<UUID, Search> searches = new HashMap<>();
+    private final Map<UUID, Start> lastStarts = new HashMap<>();
+    private final Map<UUID, List<EyeThrow>> eyeThrows = new HashMap<>();
     private final List<Runnable> afterBuild = new ArrayList<>();
     private final Set<UUID> diedInGrounds = new HashSet<>();
     private Vote vote;
@@ -85,14 +97,52 @@ public class PracticeManager {
         }
     }
 
-    /** A teleport the player asked for that hasn't happened yet. */
-    private static final class Request {
+    /** A teleport that hasn't happened yet, and the players waiting on it. */
+    private static final class Search {
+        private final UUID initiator;
+        private final Set<UUID> members = new LinkedHashSet<>();
         private FeatureLocator.Job job;
         private boolean cancelled;
+
+        private Search(UUID initiator) {
+            this.initiator = initiator;
+        }
 
         private void cancel() {
             cancelled = true;
             if (job != null) job.cancel();
+        }
+    }
+
+    /** Where an attempt starts and how, kept so it can be retried. */
+    private static final class Start {
+        private final PracticeFeature feature;
+        private final Location landing;
+        private final Location target;
+        private final boolean noKit;
+        private final String label;
+        private final String key;
+
+        private Start(PracticeFeature feature, Location landing, Location target, BastionType type, boolean noKit) {
+            this.feature = feature;
+            this.landing = landing;
+            this.target = target;
+            this.noKit = noKit;
+            this.label = feature == PracticeFeature.END ? "Dragon"
+                    : capitalize(feature.getDisplayName()) + (type != null ? " (" + type.id() + ")" : "");
+            this.key = feature.key() + (type != null ? "-" + type.id() : "");
+        }
+    }
+
+    /** What a {@code /srp practice tp} asked for. */
+    private static final class Choice {
+        private PracticeFeature feature;
+        private BastionType type;
+        private boolean noKit;
+        private boolean solo;
+
+        private Choice(PracticeFeature feature) {
+            this.feature = feature;
         }
     }
 
@@ -110,15 +160,22 @@ public class PracticeManager {
      *                      Commands
      * ========================================================== */
 
-    /** Takes a lobby player into the grounds, or shows the menu to someone already there. */
-    public void enter(Player player) {
+    /** Takes a lobby player, and their party unless {@code solo}, into the grounds. */
+    public void enter(Player player, boolean solo) {
         if (refuses(player)) return;
         if (isInGrounds(player)) {
             sendMenu(player);
             return;
         }
+        List<Player> group = new ArrayList<>();
+        group.add(player);
+        if (!solo) partyMembers(player).stream().filter(this::canEnter).forEach(group::add);
         whenReady(player, () -> grounds.entry(entry -> {
-            if (canEnter(player)) player.teleport(entry);
+            List<Player> movers = group.stream().filter(this::canEnter).collect(Collectors.toList());
+            if (!movers.contains(player)) return;
+            morning(movers);
+            movers.forEach(member -> member.teleport(entry));
+            tellParty(player, movers, " took the party to the practice grounds.");
         }));
     }
 
@@ -132,44 +189,44 @@ public class PracticeManager {
         player.sendMessage(ChatColor.YELLOW + "Back in the lobby.");
     }
 
-    /**
-     * Teleports the player near a fresh structure of the given kind.
-     *
-     * @param featureId which structure
-     * @param typeId    for bastions, an optional layout
-     */
-    public void teleport(Player player, String featureId, String typeId) {
+    /** Sends the player, and their party unless {@code solo}, near a fresh structure. */
+    public void teleport(Player player, String first, List<String> options) {
         if (refuses(player)) return;
-        Optional<PracticeFeature> feature = PracticeFeature.byId(featureId);
-        if (feature.isEmpty()) {
-            player.sendMessage(ChatColor.RED + "Unknown place: " + featureId + ". Try " + featureIds() + ".");
-            return;
-        }
-        BastionType wanted = null;
-        if (typeId != null) {
-            Optional<BastionType> type = BastionType.byId(typeId);
-            if (feature.get() != PracticeFeature.BASTION || type.isEmpty()) {
-                player.sendMessage(ChatColor.RED + "Only bastions take a type: treasure, bridge, hoglin or housing.");
-                return;
-            }
-            wanted = type.get();
-        }
-        UUID uuid = player.getUniqueId();
-        if (requests.containsKey(uuid)) {
-            player.sendMessage(ChatColor.RED + "Still searching for your last teleport.");
-            return;
-        }
-        Request request = new Request();
-        requests.put(uuid, request);
-        BastionType bastionType = wanted;
+        Optional<Choice> parsed = parse(player, first, options);
+        if (parsed.isEmpty()) return;
+        Choice choice = parsed.get();
+        Search search = startSearch(player, choice.solo);
         whenReady(player, () -> {
-            if (request.cancelled) return;
-            if (!canEnter(player) && !isInGrounds(player)) {
-                requests.remove(uuid, request);
-                return;
-            }
-            if (feature.get() == PracticeFeature.END) teleportToEnd(player, request);
-            else search(player, feature.get(), bastionType, request);
+            if (search.cancelled) return;
+            if (choice.feature == PracticeFeature.END) teleportToEnd(search, choice.noKit);
+            else search(search, choice);
+        });
+    }
+
+    /** Sends the player, and their party unless {@code solo}, back to their last start. */
+    public void retry(Player player, boolean solo) {
+        if (refuses(player)) return;
+        Start start = lastStarts.get(player.getUniqueId());
+        World world = start == null ? null : start.landing.getWorld();
+        if (start == null || !grounds.isCurrent(world)) {
+            player.sendMessage(ChatColor.YELLOW + "Nothing to retry yet. " + ChatColor.GRAY
+                    + "Retry takes you back to where your last /srp practice tp put you.");
+            return;
+        }
+        Search search = startSearch(player, solo);
+        Location landing = start.landing;
+        PracticeGrounds.loadAround(world, landing.getBlockX() >> 4, landing.getBlockZ() >> 4, 1).whenComplete((ignored, error) -> {
+            if (!plugin.isEnabled()) return;
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                if (search.cancelled || !grounds.isCurrent(world)) return;
+                List<Player> movers = claim(search);
+                if (movers.isEmpty()) return;
+                if (error != null) {
+                    movers.forEach(member -> member.sendMessage(ChatColor.RED + "The start took too long to load. Try again."));
+                    return;
+                }
+                begin(movers, start, search.initiator, ChatColor.GREEN + "Retry: " + ChatColor.WHITE + start.label + ".");
+            });
         });
     }
 
@@ -189,7 +246,7 @@ public class PracticeManager {
         player.sendMessage(ChatColor.GREEN + "Kit for " + kit.get().getDescription() + ".");
     }
 
-    /** Pulls the player's coop party to where they stand in the grounds. */
+    /** Pulls the party here; with a timer going, they join the attempt. */
     public void bringParty(Player player) {
         if (!isInGrounds(player)) {
             player.sendMessage(ChatColor.RED + "Go to the practice grounds first: /srp practice");
@@ -203,20 +260,35 @@ public class PracticeManager {
         List<String> brought = new ArrayList<>();
         List<String> skipped = new ArrayList<>();
         Location here = player.getLocation();
+        Start start = lastStarts.get(player.getUniqueId());
+        Optional<PracticeTimers.Team> team = start == null ? Optional.empty() : timers.joinable(player);
         for (UUID uuid : party) {
             if (uuid.equals(player.getUniqueId())) continue;
             Player member = Bukkit.getPlayer(uuid);
             if (member == null) continue;
-            if (gameManager.isInRun(member) || (!isInGrounds(member) && !isInLobby(member))) {
+            if (!eligible(member)) {
                 skipped.add(member.getName());
                 continue;
             }
-            cancelRequest(uuid);
+            leaveSearch(uuid);
+            timers.cancel(member, null);
+            member.leaveVehicle();
+            member.setFallDistance(0f);
             member.teleport(here);
-            member.sendMessage(ChatColor.GRAY + player.getName() + ChatColor.YELLOW + " brought you to their practice spot.");
             brought.add(member.getName());
+            if (team.isEmpty()) {
+                member.sendMessage(ChatColor.GRAY + player.getName() + ChatColor.YELLOW + " brought you to their practice spot.");
+                continue;
+            }
+            String kit = equip(member, start);
+            lastStarts.put(uuid, start);
+            eyeThrows.remove(uuid);
+            member.sendMessage(ChatColor.GRAY + player.getName() + ChatColor.YELLOW + " brought you into their "
+                    + start.label + " attempt. " + kit);
+            timers.arm(member, start.feature.getGoal(), start.key, start.label, start.target, team.get());
         }
-        if (!brought.isEmpty()) player.sendMessage(ChatColor.GREEN + "Brought " + String.join(", ", brought) + ".");
+        String joined = team.isPresent() ? " into your " + start.label + " attempt" : "";
+        if (!brought.isEmpty()) player.sendMessage(ChatColor.GREEN + "Brought " + String.join(", ", brought) + joined + ".");
         if (!skipped.isEmpty()) player.sendMessage(ChatColor.GRAY + "Busy, so not brought: " + String.join(", ", skipped) + ".");
         if (brought.isEmpty() && skipped.isEmpty()) player.sendMessage(ChatColor.GRAY + "Nobody from your party is online.");
     }
@@ -334,7 +406,7 @@ public class PracticeManager {
         boolean inside = isInGrounds(player);
         if (!wasInside && inside) onEnter(player);
         if (wasInside && !inside) onLeave(player);
-        if (inside && player.getWorld().equals(grounds.end())) timers.reach(player, PracticeGoal.END);
+        if (inside && player.getWorld().equals(grounds.end())) timers.enteredEnd(player);
     }
 
     public void handleDeath(Player player) {
@@ -345,7 +417,8 @@ public class PracticeManager {
 
     public void handleQuit(Player player) {
         UUID uuid = player.getUniqueId();
-        cancelRequest(uuid);
+        leaveSearch(uuid);
+        eyeThrows.remove(uuid);
         timers.forget(uuid);
         diedInGrounds.remove(uuid);
         dropFromVote(uuid);
@@ -367,8 +440,8 @@ public class PracticeManager {
         });
     }
 
-    public void handleBlazeRod(Player player, Material item) {
-        if (item == Material.BLAZE_ROD && isInGrounds(player)) timers.reach(player, PracticeGoal.BLAZE_ROD);
+    public void handlePickup(Player player) {
+        if (isInGrounds(player)) timers.checkItemsSoon(player);
     }
 
     public void handleDragonDeath(World world) {
@@ -454,8 +527,8 @@ public class PracticeManager {
             List<Runnable> waiting = new ArrayList<>(afterBuild);
             afterBuild.clear();
             if (!ok) {
-                requests.values().forEach(Request::cancel);
-                requests.clear();
+                searches.values().forEach(Search::cancel);
+                searches.clear();
                 Bukkit.getOnlinePlayers().stream().filter(PracticeManager::isInLobby).forEach(p ->
                         p.sendMessage(ChatColor.RED + "The practice grounds couldn't be built. See the server log."));
                 return;
@@ -465,8 +538,10 @@ public class PracticeManager {
     }
 
     private void rebuild(UUID requester) {
-        requests.values().forEach(Request::cancel);
-        requests.clear();
+        searches.values().forEach(Search::cancel);
+        searches.clear();
+        lastStarts.clear();
+        eyeThrows.clear();
         locator.clear();
         Set<UUID> returning = new LinkedHashSet<>();
         playersInGrounds().forEach(player -> {
@@ -576,7 +651,8 @@ public class PracticeManager {
 
     private void onLeave(Player player) {
         UUID uuid = player.getUniqueId();
-        cancelRequest(uuid);
+        leaveSearch(uuid);
+        eyeThrows.remove(uuid);
         timers.cancel(player, null);
         dropFromVote(uuid);
         player.getPersistentDataContainer().remove(marker);
@@ -584,63 +660,114 @@ public class PracticeManager {
         if (isInLobby(player) && !gameManager.isInRun(player)) LobbyKit.apply(player);
     }
 
-    private void search(Player player, PracticeFeature feature, BastionType wanted, Request request) {
-        World world = feature.isNether() ? grounds.nether() : grounds.overworld();
-        String what = wanted != null ? wanted.id() + " bastion" : feature.getDisplayName();
-        player.sendMessage(ChatColor.GRAY + "Looking for a " + what + "...");
-        UUID uuid = player.getUniqueId();
-        request.job = locator.locate(world, feature, wanted, (result, error) -> {
-            if (request.cancelled || !requests.remove(uuid, request) || !grounds.isCurrent(world)) return;
-            if (!player.isOnline() || gameManager.isInRun(player) || !(isInGrounds(player) || canEnter(player))) return;
+    private void search(Search search, Choice choice) {
+        PracticeFeature feature = choice.feature;
+        World world = feature.isNetherStructure() ? grounds.nether() : grounds.overworld();
+        World landWorld = feature.isNether() ? grounds.nether() : grounds.overworld();
+        String what = choice.type != null ? choice.type.id() + " bastion"
+                : feature.isHunt() ? "stronghold and a start far from it" : feature.getDisplayName();
+        members(search).forEach(member -> member.sendMessage(ChatColor.GRAY + "Looking for a " + what + "..."));
+        search.job = locator.locate(world, landWorld, feature, choice.type, (result, error) -> {
+            if (search.cancelled || !grounds.isCurrent(world) || !grounds.isCurrent(landWorld)) return;
+            List<Player> movers = claim(search);
+            if (movers.isEmpty()) return;
             if (error != null) {
-                player.sendMessage(ChatColor.RED + error);
+                movers.forEach(member -> member.sendMessage(ChatColor.RED + error));
                 return;
             }
-            timers.cancel(player, null);
-            player.leaveVehicle();
-            player.setFallDistance(0f);
-            player.teleport(result.getLanding());
-            BastionType type = result.getBastionType();
-            String label = capitalize(feature.getDisplayName()) + (type != null ? " (" + type.id() + ")" : "");
-            String key = feature.id() + (type != null ? "-" + type.id() : "");
-            int distance = (int) Math.round(Math.hypot(result.getTarget().getX() - result.getLanding().getX(),
-                    result.getTarget().getZ() - result.getLanding().getZ()));
+            Start start = new Start(feature, result.getLanding(), result.getTarget(), result.getBastionType(), choice.noKit);
             String again = result.isVisitedBefore() ? ChatColor.GRAY + " Every fresh one is taken, so this one was visited before." : "";
-            TextComponent message = new TextComponent(ChatColor.GREEN + label + ChatColor.WHITE + ", about " + distance
-                    + " blocks ahead." + again + " ");
-            message.addExtra(button(ChatColor.AQUA + "[" + capitalize(feature.getKit().id()) + " kit]",
-                    "/srp practice kit " + feature.getKit().id(), "Swap your inventory for the " + feature.getKit().id() + " kit"));
-            player.spigot().sendMessage(message);
-            timers.arm(player, feature.getGoal(), key, label, result.getTarget());
+            begin(movers, start, search.initiator, intro(start) + again);
         });
     }
 
-    private void teleportToEnd(Player player, Request request) {
+    private static String intro(Start start) {
+        String label = ChatColor.GREEN + start.label + ChatColor.WHITE;
+        switch (start.feature) {
+            case HUNT:
+                return label + ". Throw eyes to find the stronghold.";
+            case BLIND:
+                return label + ". Travel out through the nether, build a portal back up, then follow your eyes.";
+            default:
+                int distance = (int) Math.round(Math.hypot(start.target.getX() - start.landing.getX(),
+                        start.target.getZ() - start.landing.getZ()));
+                return label + ", about " + distance + " blocks ahead.";
+        }
+    }
+
+    private void teleportToEnd(Search search, boolean noKit) {
         World end = grounds.end();
-        UUID uuid = player.getUniqueId();
         PracticeGrounds.loadAround(end, 6, 0, 1).whenComplete((ignored, error) -> {
             if (!plugin.isEnabled()) return;
             Bukkit.getScheduler().runTask(plugin, () -> {
-                if (request.cancelled || !requests.remove(uuid, request) || !grounds.isCurrent(end)) return;
+                if (search.cancelled || !grounds.isCurrent(end)) return;
+                List<Player> movers = claim(search);
+                if (movers.isEmpty()) return;
                 if (error != null) {
-                    player.sendMessage(ChatColor.RED + "The End took too long to load. Try again.");
+                    movers.forEach(member -> member.sendMessage(ChatColor.RED + "The End took too long to load. Try again."));
                     return;
                 }
-                if (player.isOnline() && !gameManager.isInRun(player) && (isInGrounds(player) || canEnter(player))) arriveInEnd(player, end);
+                Start start = new Start(PracticeFeature.END, new Location(end, 100.5, 49, 0.5, 90f, 0f), null, null, noKit);
+                begin(movers, start, search.initiator, ChatColor.GREEN + "The End.");
             });
         });
     }
 
-    private void arriveInEnd(Player player, World end) {
+    /** Starts an attempt for everyone: teleport, kit, armed timer, shared team time. */
+    private void begin(List<Player> movers, Start start, UUID initiator, String intro) {
+        World world = start.landing.getWorld();
+        if (world.equals(grounds.overworld())) morning(movers);
+        if (start.feature == PracticeFeature.END) buildEndPlatform(world);
+        PracticeTimers.Team team = movers.size() > 1 ? new PracticeTimers.Team() : null;
+        for (Player member : movers) {
+            timers.cancel(member, null);
+            member.leaveVehicle();
+            member.setFallDistance(0f);
+            member.teleport(start.landing.clone());
+            String kit = equip(member, start);
+            lastStarts.put(member.getUniqueId(), start);
+            eyeThrows.remove(member.getUniqueId());
+            member.sendMessage(intro + " " + kit);
+            timers.arm(member, start.feature.getGoal(), start.key, start.label, start.target, team);
+        }
+        Player leader = Bukkit.getPlayer(initiator);
+        if (leader != null && movers.contains(leader)) tellParty(leader, movers, " took the party along.");
+        if (start.feature == PracticeFeature.END) bringDragonBack(world);
+    }
+
+    // No-kit keeps the inventory, but the nether still gets a gold helmet
+    private String equip(Player player, Start start) {
+        if (!start.noKit) start.feature.getKit().give(player);
+        boolean helmet = player.getWorld().equals(grounds.nether()) && PracticeKit.goldHelmet(player);
+        if (!start.noKit) return ChatColor.GRAY + "Kit for " + start.feature.getKit().getDescription() + ".";
+        return ChatColor.GRAY + "Kept your inventory" + (helmet ? ", with a gold helmet on." : ".");
+    }
+
+    // Skipped when others in the overworld would see the sky jump
+    private void morning(Collection<Player> movers) {
+        World world = grounds.overworld();
+        Set<UUID> moving = movers.stream().map(Player::getUniqueId).collect(Collectors.toSet());
+        if (world.getPlayers().stream().anyMatch(other -> !moving.contains(other.getUniqueId()))) {
+            movers.forEach(member -> member.sendMessage(ChatColor.GRAY
+                    + "Left the time and weather alone, since others are in the practice overworld."));
+            return;
+        }
+        world.setTime(MORNING);
+        world.setStorm(false);
+        world.setThundering(false);
+        world.setWeatherDuration(CLEAR_TICKS);
+    }
+
+    private void buildEndPlatform(World end) {
         for (int x = 98; x <= 102; x++) {
             for (int z = -2; z <= 2; z++) {
                 end.getBlockAt(x, 48, z).setType(Material.OBSIDIAN, false);
                 for (int y = 49; y <= 51; y++) end.getBlockAt(x, y, z).setType(Material.AIR, false);
             }
         }
-        timers.cancel(player, null);
-        player.setFallDistance(0f);
-        player.teleport(new Location(end, 100.5, 49, 0.5, 90f, 0f));
+    }
+
+    private void bringDragonBack(World end) {
         // The fight only knows whether the dragon is dead once a player has been nearby for a moment
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             DragonBattle battle = end.getEnderDragonBattle();
@@ -651,10 +778,6 @@ public class PracticeManager {
                 end.getPlayers().forEach(p -> p.sendMessage(ChatColor.YELLOW + "The dragon is coming back."));
             }
         }, 100L);
-        TextComponent message = new TextComponent(ChatColor.GREEN + "The End. ");
-        message.addExtra(button(ChatColor.AQUA + "[End kit]", "/srp practice kit end", "Swap your inventory for the end kit"));
-        player.spigot().sendMessage(message);
-        timers.arm(player, PracticeGoal.DRAGON, "end", "Dragon", null);
     }
 
     // Same as a player placing four crystals around the exit portal
@@ -673,9 +796,137 @@ public class PracticeManager {
         return Bukkit.getOnlinePlayers().stream().filter(this::isInGrounds).collect(Collectors.toList());
     }
 
-    private void cancelRequest(UUID uuid) {
-        Request request = requests.remove(uuid);
-        if (request != null) request.cancel();
+    /* ==========================================================
+     *                      Parties and searches
+     * ========================================================== */
+
+    // Online party members, the player not included
+    private List<Player> partyMembers(Player player) {
+        return gameManager.partyOf(player).orElse(List.of()).stream()
+                .filter(uuid -> !uuid.equals(player.getUniqueId()))
+                .map(Bukkit::getPlayer).filter(member -> member != null).collect(Collectors.toList());
+    }
+
+    private boolean eligible(Player player) {
+        return player.isOnline() && !player.isDead() && !gameManager.isInRun(player) && (isInGrounds(player) || isInLobby(player));
+    }
+
+    /** Waits on a teleport for the player and, unless solo, their party, replacing earlier waits. */
+    private Search startSearch(Player player, boolean solo) {
+        Search search = new Search(player.getUniqueId());
+        join(search, player);
+        if (solo) return search;
+        List<String> busy = new ArrayList<>();
+        for (Player member : partyMembers(player)) {
+            if (eligible(member)) join(search, member);
+            else busy.add(member.getName());
+        }
+        if (!busy.isEmpty()) player.sendMessage(ChatColor.GRAY + "Busy, so not coming along: " + String.join(", ", busy) + ".");
+        return search;
+    }
+
+    private void join(Search search, Player member) {
+        leaveSearch(member.getUniqueId());
+        searches.put(member.getUniqueId(), search);
+        search.members.add(member.getUniqueId());
+    }
+
+    private void leaveSearch(UUID uuid) {
+        Search search = searches.remove(uuid);
+        if (search == null) return;
+        search.members.remove(uuid);
+        if (search.members.isEmpty()) search.cancel();
+    }
+
+    private List<Player> members(Search search) {
+        return search.members.stream().map(Bukkit::getPlayer).filter(member -> member != null).collect(Collectors.toList());
+    }
+
+    /** Ends the search, returning the members still waiting who can move now. */
+    private List<Player> claim(Search search) {
+        List<Player> movers = new ArrayList<>();
+        for (UUID uuid : search.members) {
+            if (!searches.remove(uuid, search)) continue;
+            Player member = Bukkit.getPlayer(uuid);
+            if (member != null && eligible(member)) movers.add(member);
+        }
+        search.members.clear();
+        return movers;
+    }
+
+    private static void tellParty(Player leader, List<Player> movers, String what) {
+        List<String> others = movers.stream().filter(member -> member != leader).map(Player::getName).collect(Collectors.toList());
+        if (others.isEmpty()) return;
+        movers.stream().filter(member -> member != leader).forEach(member -> member.sendMessage(ChatColor.GRAY + leader.getName() + what));
+        leader.sendMessage(ChatColor.GRAY + "Took " + String.join(", ", others) + " along.");
+    }
+
+    private Optional<Choice> parse(Player player, String first, List<String> options) {
+        Optional<PracticeFeature> feature = PracticeFeature.byId(first);
+        if (feature.isEmpty()) {
+            player.sendMessage(ChatColor.RED + "Unknown place: " + first + ". Try " + String.join(", ", featureSuggestions()) + ".");
+            return Optional.empty();
+        }
+        Choice choice = new Choice(feature.get());
+        for (String option : options) {
+            String word = option.toLowerCase(Locale.ROOT);
+            Optional<BastionType> type = BastionType.byId(word);
+            if (word.equals(NO_KIT) || word.equals("nokit")) {
+                choice.noKit = true;
+            } else if (word.equals(SOLO)) {
+                choice.solo = true;
+            } else if (choice.feature == PracticeFeature.BASTION && choice.type == null && type.isPresent()) {
+                choice.type = type.get();
+            } else if (choice.feature == PracticeFeature.STRONGHOLD && word.equals("hunt")) {
+                choice.feature = PracticeFeature.HUNT;
+            } else if (choice.feature == PracticeFeature.STRONGHOLD && (word.equals("blind") || word.equals("nether"))) {
+                choice.feature = PracticeFeature.BLIND;
+            } else if (type.isPresent()) {
+                player.sendMessage(ChatColor.RED + "Only bastions take a type: treasure, bridge, hoglin or housing.");
+                return Optional.empty();
+            } else {
+                player.sendMessage(ChatColor.RED + "Unknown option: " + option + ". Add "
+                        + String.join(", ", optionSuggestions(first, List.of())) + ".");
+                return Optional.empty();
+            }
+        }
+        return Optional.of(choice);
+    }
+
+    /* ==========================================================
+     *                      Eyes of ender
+     * ========================================================== */
+
+    /** Records an eye thrown in the practice overworld for assisted triangulation. */
+    public void handleEyeThrow(Player player, EnderSignal eye) {
+        if (!isInGrounds(player) || !eye.getWorld().equals(grounds.overworld())) return;
+        List<EyeThrow> throwsSoFar = eyeThrows.computeIfAbsent(player.getUniqueId(), uuid -> new ArrayList<>());
+        throwsSoFar.add(new EyeThrow(eye.getUniqueId(), player, eye.getLocation(), eye.getTargetLocation(),
+                System.currentTimeMillis(), null, null, eye.getDropItem()));
+        if (throwsSoFar.size() == 1) triangulation.sendFirstEyeMessage(player);
+        if (throwsSoFar.size() > 2) triangulation.sendRecalculationMessage(player);
+        triangulation.tryTriangulation(player, throwsSoFar);
+    }
+
+    /** Feeds where the thrower stood when their eye broke or dropped to the triangulation. */
+    public void handleEyeRemoved(EnderSignal eye) {
+        for (Map.Entry<UUID, List<EyeThrow>> entry : eyeThrows.entrySet()) {
+            Optional<EyeThrow> found = entry.getValue().stream().filter(t -> t.getUuid().equals(eye.getUniqueId())).findFirst();
+            if (found.isEmpty()) continue;
+            Player player = Bukkit.getPlayer(entry.getKey());
+            if (player == null) return;
+            found.get().setPlayerPosition(player.getLocation());
+            found.get().setPlayerViewDirection(player.getEyeLocation().getDirection().setY(0).normalize());
+            triangulation.tryTriangulation(player, entry.getValue());
+            return;
+        }
+    }
+
+    /** Restarts the player's triangulation; {@code false} if they aren't practicing. */
+    public boolean resetTriangulation(Player player) {
+        if (!isInGrounds(player)) return false;
+        triangulation.resetTriangulation(player, eyeThrows.computeIfAbsent(player.getUniqueId(), uuid -> new ArrayList<>()));
+        return true;
     }
 
     private void sendMenu(Player player) {
@@ -684,17 +935,20 @@ public class PracticeManager {
         TextComponent places = new TextComponent(ChatColor.YELLOW + "Go to: ");
         Arrays.stream(PracticeFeature.values()).forEach(feature -> {
             places.addExtra(button(ChatColor.AQUA + "[" + capitalize(feature.getDisplayName()) + "]",
-                    "/srp practice tp " + feature.id(), "Teleport near a " + feature.getDisplayName()));
+                    "/srp practice tp " + feature.getId(), hint(feature)));
             places.addExtra(" ");
         });
         player.spigot().sendMessage(places);
         TextComponent bastions = new TextComponent(ChatColor.YELLOW + "Bastion type: ");
         Arrays.stream(BastionType.values()).forEach(type -> {
             bastions.addExtra(button(ChatColor.AQUA + "[" + capitalize(type.id()) + "]",
-                    "/srp practice tp bastion " + type.id(), "Teleport near a " + type.id() + " bastion"));
+                    "/srp practice tp bastion " + type.id(), "Lands you near a " + type.id() + " bastion"));
             bastions.addExtra(" ");
         });
         player.spigot().sendMessage(bastions);
+        player.sendMessage(ChatColor.GRAY + "Teleports bring your party and swap in the matching kit. Add "
+                + ChatColor.WHITE + SOLO + ChatColor.GRAY + " to go alone, or " + ChatColor.WHITE + NO_KIT
+                + ChatColor.GRAY + " to keep your inventory.");
         TextComponent kits = new TextComponent(ChatColor.YELLOW + "Kits: ");
         Arrays.stream(PracticeKit.values()).forEach(kit -> {
             kits.addExtra(button(ChatColor.AQUA + "[" + capitalize(kit.id()) + "]", "/srp practice kit " + kit.id(),
@@ -703,7 +957,11 @@ public class PracticeManager {
         });
         player.spigot().sendMessage(kits);
         TextComponent more = new TextComponent("");
-        more.addExtra(button(ChatColor.GREEN + "[Bring my party]", "/srp practice bring", "Pull your coop party to you"));
+        more.addExtra(button(ChatColor.GREEN + "[Retry]", "/srp practice retry",
+                "Back to the start of your last teleport, with a fresh kit and timer"));
+        more.addExtra(" ");
+        more.addExtra(button(ChatColor.GREEN + "[Bring my party]", "/srp practice bring",
+                "Pull your coop party to you; with your timer going, they join your attempt"));
         more.addExtra(" ");
         more.addExtra(button(ChatColor.GREEN + "[PBs]", "/srp practice pb", "Your practice personal bests"));
         more.addExtra(" ");
@@ -711,6 +969,20 @@ public class PracticeManager {
         more.addExtra(" ");
         more.addExtra(button(ChatColor.RED + "[Leave]", "/srp practice leave", "Back to the lobby"));
         player.spigot().sendMessage(more);
+    }
+
+    /** What a teleport to the feature does, for menus. */
+    public static String hint(PracticeFeature feature) {
+        switch (feature) {
+            case END:
+                return "Lands you on the End island, with the dragon back if it was killed";
+            case HUNT:
+                return "Lands you 700 to 1500 blocks from a stronghold, with eyes to find it";
+            case BLIND:
+                return "Lands you in the nether, far from a stronghold, with eyes and obsidian to get there";
+            default:
+                return "Lands you near a fresh " + feature.getDisplayName();
+        }
     }
 
     private static BaseComponent button(String label, String command, String hover) {
@@ -725,12 +997,23 @@ public class PracticeManager {
         return text.isEmpty() ? text : Character.toUpperCase(text.charAt(0)) + text.substring(1);
     }
 
-    private static String featureIds() {
-        return Arrays.stream(PracticeFeature.values()).map(PracticeFeature::id).collect(Collectors.joining(", "));
+    /** The first word after {@code /srp practice tp}. */
+    public static List<String> featureSuggestions() {
+        return Arrays.stream(PracticeFeature.values()).map(feature -> feature.getId().split(" ")[0]).distinct()
+                .collect(Collectors.toList());
     }
 
-    public static List<String> featureSuggestions() {
-        return Arrays.stream(PracticeFeature.values()).map(PracticeFeature::id).collect(Collectors.toList());
+    /** The words that can follow a feature, minus those already given. */
+    public static List<String> optionSuggestions(String feature, List<String> given) {
+        Set<String> used = given.stream().map(word -> word.toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
+        List<String> options = new ArrayList<>();
+        boolean variant = used.stream().anyMatch(word -> BastionType.byId(word).isPresent()
+                || word.equals("hunt") || word.equals("blind") || word.equals("nether"));
+        if ("bastion".equalsIgnoreCase(feature) && !variant) options.addAll(bastionSuggestions());
+        if ("stronghold".equalsIgnoreCase(feature) && !variant) options.addAll(List.of("hunt", "blind"));
+        if (!used.contains(NO_KIT)) options.add(NO_KIT);
+        if (!used.contains(SOLO)) options.add(SOLO);
+        return options;
     }
 
     public static List<String> bastionSuggestions() {
@@ -767,7 +1050,14 @@ public class PracticeManager {
         return timers.status(player.getUniqueId());
     }
 
+    /** Whether the player started a teleport that is still being searched for. */
     public boolean isSearching(Player player) {
-        return requests.containsKey(player.getUniqueId());
+        Search search = searches.get(player.getUniqueId());
+        return search != null && search.initiator.equals(player.getUniqueId());
+    }
+
+    public boolean canRetry(Player player) {
+        Start start = lastStarts.get(player.getUniqueId());
+        return start != null && grounds.isCurrent(start.landing.getWorld());
     }
 }

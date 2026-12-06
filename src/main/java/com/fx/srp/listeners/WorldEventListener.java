@@ -118,7 +118,10 @@ public class WorldEventListener implements Listener {
 
         // Determine which run this player participates in
         Optional<Speedrun> run = gameManager.getActiveRun(player);
-        if (run.isEmpty()) return; // Not in a speedrun
+        if (run.isEmpty()) {
+            gameManager.getPracticeManager().handleEyeThrow(player, eye);
+            return;
+        }
 
         Speedrun speedrun = run.get();
 
@@ -178,7 +181,10 @@ public class WorldEventListener implements Listener {
 
         // Get the speedrunner responsible for throwing the eye
         Optional<Speedrunner> speedrunnerOpt = gameManager.getEyeThrower(eye);
-        if (speedrunnerOpt.isEmpty()) return;
+        if (speedrunnerOpt.isEmpty()) {
+            gameManager.getPracticeManager().handleEyeRemoved(eye);
+            return;
+        }
 
         Speedrunner speedrunner = speedrunnerOpt.get();
 

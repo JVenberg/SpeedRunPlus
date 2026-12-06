@@ -964,7 +964,10 @@ public class GameManager {
     public void resetTriangulation(CommandSender sender) {
         if (!(sender instanceof Player)) return;
 
-        getSpeedrunner((Player) sender).ifPresent(triangulationManager::resetTriangulation);
+        Player player = (Player) sender;
+        Optional<Speedrunner> speedrunner = getSpeedrunner(player);
+        if (speedrunner.isPresent()) triangulationManager.resetTriangulation(speedrunner.get());
+        else practiceManager.resetTriangulation(player);
     }
 
     /**
@@ -1024,8 +1027,11 @@ public class GameManager {
                     + yellow + "/srp leave" + white + " - Use whichever mode you're in");
             sender.sendMessage(yellow + "/srp coop request <player>" + white + ", " + yellow + "accept" + white + ", " + yellow + "decline"
                     + white + " - Build a coop party");
-            sender.sendMessage(yellow + "/srp practice" + white + " - Go to the shared practice grounds (" + yellow + "tp <feature>" + white + ", "
-                    + yellow + "kit <kit>" + white + ", " + yellow + "bring" + white + ", " + yellow + "reset" + white + ", " + yellow + "leave" + white + ")");
+            sender.sendMessage(yellow + "/srp practice [solo]" + white + " - Go to the shared practice grounds; your party comes along");
+            sender.sendMessage(yellow + "/srp practice tp <place> [no-kit] [solo]" + white + " - Take your party near a fresh structure, with kits and timers ("
+                    + yellow + "tp bastion treasure" + white + ", " + yellow + "tp stronghold hunt" + white + ", " + yellow + "tp stronghold blind" + white + ")");
+            sender.sendMessage(yellow + "/srp practice retry [solo]" + white + ", " + yellow + "kit <kit>" + white + ", " + yellow + "bring" + white + ", "
+                    + yellow + "pb" + white + ", " + yellow + "reset" + white + ", " + yellow + "leave" + white + " - Back to the last start, and the rest");
             sender.sendMessage(yellow + "/srp solo" + white + ", " + yellow + "/srp coop" + white + ", "
                     + yellow + "/srp battle" + white + " - Show one mode's full commands");
         }

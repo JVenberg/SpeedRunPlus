@@ -8,17 +8,25 @@ import org.bukkit.ChatColor;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Sound;
+import org.bukkit.World;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.logging.Level;
 
@@ -26,8 +34,22 @@ import java.util.logging.Level;
 public class PracticeTimers {
 
     private static final long MAX_RUN_MS = 30L * 60 * 1000;
-    private static final double BASTION_RANGE = 128;
+    private static final double STRUCTURE_RANGE = 128;
+    // Stronghold tops sit at least ten blocks under sea level
+    private static final int STRONGHOLD_TOP = 60;
+    private static final int RECORDS_FORMAT = 2;
+    private static final Set<Material> STRONGHOLD_BLOCKS = EnumSet.of(
+            Material.STONE_BRICKS, Material.MOSSY_STONE_BRICKS, Material.CRACKED_STONE_BRICKS, Material.CHISELED_STONE_BRICKS,
+            Material.INFESTED_STONE_BRICKS, Material.INFESTED_MOSSY_STONE_BRICKS, Material.INFESTED_CRACKED_STONE_BRICKS,
+            Material.INFESTED_CHISELED_STONE_BRICKS, Material.STONE_BRICK_STAIRS, Material.STONE_BRICK_SLAB,
+            Material.MOSSY_STONE_BRICK_STAIRS, Material.MOSSY_STONE_BRICK_SLAB, Material.END_PORTAL_FRAME);
 
+    /** Players sent on one attempt; team time runs from first step to first finish. */
+    public static final class Team {
+        private final Set<UUID> members = new LinkedHashSet<>();
+        private long startedAt;
+        private boolean finished;
+    }
 
     private static final class Timer {
         private final PracticeGoal goal;
@@ -35,14 +57,17 @@ public class PracticeTimers {
         private final String label;
         private final Location armedAt;
         private final Location target;
+        private Team team;
         private long startedAt;
+        private long split;
 
-        private Timer(PracticeGoal goal, String key, String label, Location armedAt, Location target) {
+        private Timer(PracticeGoal goal, String key, String label, Location armedAt, Location target, Team team) {
             this.goal = goal;
             this.key = key;
             this.label = label;
             this.armedAt = armedAt;
             this.target = target;
+            this.team = team;
         }
     }
 
@@ -56,6 +81,21 @@ public class PracticeTimers {
         this.plugin = plugin;
         this.recordsFile = new File(plugin.getDataFolder(), "practice-pbs.yml");
         this.records = YamlConfiguration.loadConfiguration(recordsFile);
+        migrateRecords();
+    }
+
+    // Bastion and fortress times from before the pearl and rod goals measured something else
+    private void migrateRecords() {
+        if (records.getInt("format", 1) >= RECORDS_FORMAT) return;
+        for (String uuid : records.getKeys(false)) {
+            ConfigurationSection section = records.getConfigurationSection(uuid);
+            if (section == null) continue;
+            for (String key : section.getKeys(false)) {
+                if (key.startsWith("bastion") || key.equals("fortress")) section.set(key, null);
+            }
+        }
+        records.set("format", RECORDS_FORMAT);
+        if (recordsFile.exists()) saveRecords();
     }
 
     /**
@@ -64,10 +104,13 @@ public class PracticeTimers {
      * @param key    the personal best this attempt counts towards
      * @param label  what the action bar calls the attempt
      * @param target where the goal is, for goals that need a place
+     * @param team   the group sent together, or {@code null} for a solo attempt
      */
-    public void arm(Player player, PracticeGoal goal, String key, String label, Location target) {
-        timers.put(player.getUniqueId(), new Timer(goal, key, label, player.getLocation(), target));
-        player.sendMessage(ChatColor.GRAY + "Timer: " + goal.getDescription() + ". It starts when you move.");
+    public void arm(Player player, PracticeGoal goal, String key, String label, Location target, Team team) {
+        cancel(player, null);
+        if (team != null) team.members.add(player.getUniqueId());
+        timers.put(player.getUniqueId(), new Timer(goal, key, label, player.getLocation(), target, team));
+        player.sendMessage(ChatColor.GRAY + "Timer: " + goal.summary() + ". It starts when you move.");
         if (ticker == null) ticker = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 2L, 2L);
     }
 
@@ -86,6 +129,18 @@ public class PracticeTimers {
     public Optional<PracticeGoal> runningGoal(Player player) {
         Timer timer = timers.get(player.getUniqueId());
         return timer != null && timer.startedAt > 0 ? Optional.of(timer.goal) : Optional.empty();
+    }
+
+    /** The team of the player's timer, created for a solo one, so others can join. */
+    public Optional<Team> joinable(Player player) {
+        Timer timer = timers.get(player.getUniqueId());
+        if (timer == null) return Optional.empty();
+        if (timer.team == null) {
+            timer.team = new Team();
+            timer.team.members.add(player.getUniqueId());
+            timer.team.startedAt = timer.startedAt;
+        }
+        return Optional.of(timer.team);
     }
 
     public boolean isEmpty() {
@@ -110,7 +165,7 @@ public class PracticeTimers {
         private final long elapsed;
     }
 
-    /** Starts an armed timer on the first step, and checks goals reached by walking. */
+    /** Starts an armed timer on the first step, and checks splits reached by walking. */
     public void onMove(Player player, Location to) {
         Timer timer = timers.get(player.getUniqueId());
         if (timer == null) return;
@@ -121,15 +176,24 @@ public class PracticeTimers {
             double dz = to.getZ() - from.getZ();
             // Sinking after a landing in water isn't the player moving
             boolean movedVertically = !to.getBlock().isLiquid() && Math.abs(to.getY() - from.getY()) > 0.6;
-            if (dx * dx + dz * dz > 0.01 || movedVertically) timer.startedAt = System.currentTimeMillis();
+            if (dx * dx + dz * dz > 0.01 || movedVertically) start(timer);
             return;
         }
-        if (timer.goal == PracticeGoal.BASTION && timer.target != null && to.getWorld() == timer.target.getWorld()
-                && horizontalDistance(to, timer.target) <= BASTION_RANGE) {
-            Material below = to.clone().subtract(0, 0.2, 0).getBlock().getType();
-            Material feet = to.getBlock().getType();
-            if (BastionType.isBastionBlock(below) || BastionType.isBastionBlock(feet)) complete(player);
+        if (timer.split > 0 || timer.target == null || to.getWorld() != timer.target.getWorld()
+                || horizontalDistance(to, timer.target) > STRUCTURE_RANGE) return;
+        Material below = to.clone().subtract(0, 0.2, 0).getBlock().getType();
+        Material feet = to.getBlock().getType();
+        if (timer.goal == PracticeGoal.BASTION && (BastionType.isBastionBlock(below) || BastionType.isBastionBlock(feet))) {
+            split(player, timer);
+        } else if (timer.goal == PracticeGoal.HUNT && to.getWorld().getEnvironment() == World.Environment.NORMAL
+                && to.getBlockY() <= STRONGHOLD_TOP && (STRONGHOLD_BLOCKS.contains(below) || STRONGHOLD_BLOCKS.contains(feet))) {
+            split(player, timer);
         }
+    }
+
+    private static void start(Timer timer) {
+        timer.startedAt = System.currentTimeMillis();
+        if (timer.team != null && timer.team.startedAt == 0) timer.team.startedAt = timer.startedAt;
     }
 
     /** Finishes the player's timer if it is running towards {@code goal}. */
@@ -137,10 +201,50 @@ public class PracticeTimers {
         if (runningGoal(player).filter(goal::equals).isPresent()) complete(player);
     }
 
+    /** Finishes timers whose goal is getting to the End. */
+    public void enteredEnd(Player player) {
+        Optional<PracticeGoal> goal = runningGoal(player);
+        if (goal.filter(g -> g == PracticeGoal.END || g == PracticeGoal.HUNT).isPresent()) complete(player);
+    }
+
+    /** Re-counts held items next tick, after a pickup has landed in the inventory. */
+    public void checkItemsSoon(Player player) {
+        Timer timer = timers.get(player.getUniqueId());
+        if (timer == null || timer.goal.getItem() == null) return;
+        Bukkit.getScheduler().runTask(plugin, () -> checkItems(player));
+    }
+
+    private void checkItems(Player player) {
+        Timer timer = timers.get(player.getUniqueId());
+        if (timer == null || timer.startedAt == 0 || timer.goal.getItem() == null || !player.isOnline()) return;
+        int held = held(player, timer.goal.getItem());
+        if (timer.goal == PracticeGoal.BLAZE_ROD && held > 0 && timer.split == 0) split(player, timer);
+        if (held >= timer.goal.getAmount()) complete(player);
+    }
+
+    /** How many of an item the player carries in the main inventory and offhand. */
+    static int held(Player player, Material item) {
+        PlayerInventory inventory = player.getInventory();
+        int count = 0;
+        for (ItemStack stack : inventory.getStorageContents()) {
+            if (stack != null && stack.getType() == item) count += stack.getAmount();
+        }
+        ItemStack offhand = inventory.getItemInOffHand();
+        if (offhand.getType() == item) count += offhand.getAmount();
+        return count;
+    }
+
+    private void split(Player player, Timer timer) {
+        timer.split = System.currentTimeMillis() - timer.startedAt;
+        player.sendMessage(ChatColor.GRAY + "Split, " + timer.goal.getSplit() + ": " + ChatColor.WHITE + format(timer.split));
+        player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.8f, 1.5f);
+    }
+
     private void complete(Player player) {
         Timer timer = timers.remove(player.getUniqueId());
         if (timer == null) return;
-        long time = System.currentTimeMillis() - timer.startedAt;
+        long now = System.currentTimeMillis();
+        long time = now - timer.startedAt;
         String path = player.getUniqueId() + "." + timer.key;
         long best = records.getLong(path, 0L);
         boolean record = best == 0 || time < best;
@@ -151,10 +255,27 @@ public class PracticeTimers {
         String pb = record
                 ? ChatColor.GOLD + "New PB!" + (best > 0 ? ChatColor.GRAY + " (was " + format(best) + ")" : "")
                 : ChatColor.GRAY + "PB " + format(best);
+        String split = timer.split > 0 ? ChatColor.GRAY + "  split " + format(timer.split) : "";
+        String teamTime = teamTime(timer, now);
         player.sendTitle(ChatColor.GREEN + format(time), pb, 5, 50, 15);
-        player.sendMessage(ChatColor.GREEN + timer.label + ": " + ChatColor.WHITE + format(time) + "  " + pb);
+        player.sendMessage(ChatColor.GREEN + timer.label + ": " + ChatColor.WHITE + format(time) + "  " + pb + split + teamTime);
         player.playSound(player.getLocation(), record ? Sound.UI_TOAST_CHALLENGE_COMPLETE : Sound.ENTITY_PLAYER_LEVELUP, 1f, 1f);
         player.sendActionBar("");
+        if (timer.team == null) return;
+        String news = ChatColor.AQUA + player.getName() + ChatColor.GRAY + " finished " + timer.label + ": "
+                + ChatColor.WHITE + format(time) + (record ? ChatColor.GOLD + " (PB)" : "") + teamTime;
+        for (UUID member : timer.team.members) {
+            Player other = Bukkit.getPlayer(member);
+            if (other != null && other != player) other.sendMessage(news);
+        }
+    }
+
+    // Only the first finish of a group sets the team time
+    private static String teamTime(Timer timer, long now) {
+        Team team = timer.team;
+        if (team == null || team.members.size() < 2 || team.finished || team.startedAt == 0) return "";
+        team.finished = true;
+        return ChatColor.GRAY + "  team time " + ChatColor.WHITE + format(now - team.startedAt);
     }
 
     /** Lists the player's practice personal bests. */
@@ -176,6 +297,7 @@ public class PracticeTimers {
             return;
         }
         long now = System.currentTimeMillis();
+        List<Player> counting = new ArrayList<>();
         timers.entrySet().removeIf(entry -> {
             Player player = Bukkit.getPlayer(entry.getKey());
             Timer timer = entry.getValue();
@@ -190,9 +312,12 @@ public class PracticeTimers {
                 player.sendMessage(ChatColor.GRAY + "Timer stopped after 30 minutes.");
                 return true;
             }
-            player.sendActionBar(ChatColor.YELLOW + timer.label + " " + ChatColor.WHITE + format(elapsed));
+            String split = timer.split > 0 ? ChatColor.GRAY + "  " + timer.goal.getSplit() + " " + format(timer.split) : "";
+            player.sendActionBar(ChatColor.YELLOW + timer.label + " " + ChatColor.WHITE + format(elapsed) + split);
+            if (timer.goal.getItem() != null) counting.add(player);
             return false;
         });
+        counting.forEach(this::checkItems);
     }
 
     private static double horizontalDistance(Location a, Location b) {

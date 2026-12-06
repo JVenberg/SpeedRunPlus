@@ -47,8 +47,17 @@ public final class LobbyKit {
                     + CMD + "/srp resume" + TEXT + " takes you all back, paused. Resume again to start the clock.\n\n"
                     + CMD + "/srp surrender" + TEXT + " ends the run for good.",
             "§lPractice§r\n\n"
-                    + CMD + "/srp practice" + TEXT + " takes you to shared survival worlds, walled off.\n\n"
-                    + CMD + "tp bastion" + TEXT + ", " + CMD + "fortress" + TEXT + ", " + CMD + "village" + TEXT + " and more drop you near a fresh one, with a timer.\n\n"
+                    + CMD + "/srp practice" + TEXT + " takes you and your party to shared survival worlds, walled off.\n\n"
+                    + CMD + "tp bastion" + TEXT + ", " + CMD + "fortress" + TEXT + ", " + CMD + "village" + TEXT
+                    + " and more take the party near a fresh one, with kits and timers.",
+            "§lPractice drills§r\n\n"
+                    + CMD + "tp stronghold hunt" + TEXT + ": find it with eyes.\n"
+                    + CMD + "tp stronghold blind" + TEXT + ": get there from the nether.\n\n"
+                    + "Bastion: hold 12 pearls. Fortress: hold 6 rods.\n\n"
+                    + "Add " + CMD + "solo" + TEXT + " to go alone, " + CMD + "no-kit" + TEXT + " to keep your stuff.",
+            "§lPractice, again§r\n\n"
+                    + CMD + "/srp practice retry" + TEXT + " goes back to the last start, fresh kit and timer.\n\n"
+                    + CMD + "bring" + TEXT + " pulls your party to you.\n\n"
                     + CMD + "/srp practice leave" + TEXT + " comes back.",
             "§lGood to know§r\n\n"
                     + "Logging off saves your spot and pauses the run.\n\n"

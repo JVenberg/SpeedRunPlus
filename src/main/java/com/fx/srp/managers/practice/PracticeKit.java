@@ -14,9 +14,11 @@ import org.bukkit.potion.PotionType;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 
 /** Typical speedrun loadouts for each part of a run. */
 @AllArgsConstructor
@@ -24,8 +26,12 @@ public enum PracticeKit {
     PORTAL("portal building: water bucket, flint and steel, blocks, gravel and a door for ravines"),
     BASTION("bastion routing: gold helmet, iron tools, blocks"),
     FORTRESS("blaze fight: iron sword, fire resistance, pearls, blocks"),
-    STRONGHOLD("stronghold: 12 eyes, pearls, water bucket"),
+    STRONGHOLD("stronghold: 12 eyes, pearls, water bucket, tools"),
+    BLIND("blind travel: gold helmet, 12 eyes, obsidian, flint and steel, pearls"),
     END("dragon fight: beds, bow, pearls, water bucket");
+
+    private static final Set<Material> GOLD_ARMOR = EnumSet.of(Material.GOLDEN_HELMET, Material.GOLDEN_CHESTPLATE,
+            Material.GOLDEN_LEGGINGS, Material.GOLDEN_BOOTS);
 
     @Getter private final String description;
 
@@ -44,12 +50,26 @@ public enum PracticeKit {
         inventory.setArmorContents(null);
         inventory.setItemInOffHand(null);
         items().forEach(inventory::addItem);
-        if (this == BASTION || this == FORTRESS) inventory.setHelmet(new ItemStack(Material.GOLDEN_HELMET));
+        if (this == BASTION || this == FORTRESS || this == BLIND) inventory.setHelmet(new ItemStack(Material.GOLDEN_HELMET));
         AttributeInstance maxHealth = player.getAttribute(Attribute.GENERIC_MAX_HEALTH);
         player.setHealth(maxHealth != null ? maxHealth.getValue() : 20.0);
         player.setFoodLevel(20);
         player.setSaturation(5f);
         player.setFireTicks(0);
+    }
+
+    /** Gives a gold helmet to a player wearing no gold, keeping any old helmet. */
+    public static boolean goldHelmet(Player player) {
+        PlayerInventory inventory = player.getInventory();
+        for (ItemStack armor : inventory.getArmorContents()) {
+            if (armor != null && GOLD_ARMOR.contains(armor.getType())) return false;
+        }
+        ItemStack old = inventory.getHelmet();
+        inventory.setHelmet(new ItemStack(Material.GOLDEN_HELMET));
+        if (old != null && !old.getType().isAir()) {
+            inventory.addItem(old).values().forEach(left -> player.getWorld().dropItem(player.getLocation(), left));
+        }
+        return true;
     }
 
     private List<ItemStack> items() {
@@ -98,6 +118,21 @@ public enum PracticeKit {
                 add(items, Material.IRON_PICKAXE, 1);
                 add(items, Material.IRON_SWORD, 1);
                 add(items, Material.IRON_SHOVEL, 1);
+                add(items, Material.IRON_AXE, 1);
+                add(items, Material.WATER_BUCKET, 1);
+                add(items, Material.COBBLESTONE, 64);
+                add(items, Material.CRAFTING_TABLE, 1);
+                add(items, Material.COOKED_PORKCHOP, 16);
+                break;
+            case BLIND:
+                add(items, Material.ENDER_EYE, 12);
+                add(items, Material.ENDER_PEARL, 10);
+                add(items, Material.OBSIDIAN, 12);
+                add(items, Material.FLINT_AND_STEEL, 1);
+                add(items, Material.IRON_PICKAXE, 1);
+                add(items, Material.IRON_AXE, 1);
+                add(items, Material.IRON_SHOVEL, 1);
+                items.add(fireResistance());
                 add(items, Material.WATER_BUCKET, 1);
                 add(items, Material.COBBLESTONE, 64);
                 add(items, Material.CRAFTING_TABLE, 1);

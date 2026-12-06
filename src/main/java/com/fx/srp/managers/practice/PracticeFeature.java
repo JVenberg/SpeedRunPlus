@@ -6,24 +6,29 @@ import org.bukkit.StructureType;
 import org.bukkit.World;
 
 import java.util.Arrays;
-import java.util.Locale;
 import java.util.Optional;
 
 /** Places {@code /srp practice tp} can take you, with how far from them you land. */
 @AllArgsConstructor
 @Getter
 public enum PracticeFeature {
-    RUINED_PORTAL("ruined portal", StructureType.RUINED_PORTAL, false, 12, 35, 40, PracticeGoal.PORTAL, PracticeKit.PORTAL),
-    VILLAGE("village", StructureType.VILLAGE, false, 30, 70, 32, PracticeGoal.PORTAL, PracticeKit.PORTAL),
-    SHIPWRECK("shipwreck", StructureType.SHIPWRECK, false, 15, 40, 24, PracticeGoal.PORTAL, PracticeKit.PORTAL),
-    TEMPLE("desert temple", StructureType.DESERT_PYRAMID, false, 20, 45, 32, PracticeGoal.PORTAL, PracticeKit.PORTAL),
-    BASTION("bastion", StructureType.BASTION_REMNANT, true, 30, 80, 27, PracticeGoal.BASTION, PracticeKit.BASTION),
-    FORTRESS("fortress", StructureType.NETHER_FORTRESS, true, 30, 80, 27, PracticeGoal.BLAZE_ROD, PracticeKit.FORTRESS),
-    STRONGHOLD("stronghold", StructureType.STRONGHOLD, false, 10, 40, 32, PracticeGoal.END, PracticeKit.STRONGHOLD),
-    END("End island", null, false, 0, 0, 0, PracticeGoal.DRAGON, PracticeKit.END);
+    RUINED_PORTAL("ruined_portal", "ruined portal", StructureType.RUINED_PORTAL, false, 12, 35, 40, PracticeGoal.PORTAL, PracticeKit.PORTAL),
+    VILLAGE("village", "village", StructureType.VILLAGE, false, 30, 70, 32, PracticeGoal.PORTAL, PracticeKit.PORTAL),
+    SHIPWRECK("shipwreck", "shipwreck", StructureType.SHIPWRECK, false, 15, 40, 24, PracticeGoal.PORTAL, PracticeKit.PORTAL),
+    TEMPLE("temple", "desert temple", StructureType.DESERT_PYRAMID, false, 20, 45, 32, PracticeGoal.PORTAL, PracticeKit.PORTAL),
+    BASTION("bastion", "bastion", StructureType.BASTION_REMNANT, true, 30, 80, 27, PracticeGoal.BASTION, PracticeKit.BASTION),
+    FORTRESS("fortress", "fortress", StructureType.NETHER_FORTRESS, true, 30, 80, 27, PracticeGoal.BLAZE_ROD, PracticeKit.FORTRESS),
+    STRONGHOLD("stronghold", "stronghold", StructureType.STRONGHOLD, false, 10, 40, 32, PracticeGoal.END, PracticeKit.STRONGHOLD),
+    HUNT("stronghold hunt", "stronghold hunt", StructureType.STRONGHOLD, false, 700, 1500, 32, PracticeGoal.HUNT, PracticeKit.STRONGHOLD),
+    // Distances are overworld blocks between the stronghold and the landing's portal exit
+    BLIND("stronghold blind", "blind travel", StructureType.STRONGHOLD, true, 900, 2400, 32, PracticeGoal.HUNT, PracticeKit.BLIND),
+    END("end", "End island", null, false, 0, 0, 0, PracticeGoal.DRAGON, PracticeKit.END);
 
+    /** The words after {@code /srp practice tp}. */
+    private final String id;
     private final String displayName;
     private final StructureType structure;
+    /** Whether the player lands in the nether. */
     private final boolean nether;
     private final int minDistance;
     private final int maxDistance;
@@ -32,8 +37,19 @@ public enum PracticeFeature {
     private final PracticeGoal goal;
     private final PracticeKit kit;
 
-    public String id() {
-        return name().toLowerCase(Locale.ROOT);
+    /** The personal best key, without spaces. */
+    public String key() {
+        return id.replace(' ', '-');
+    }
+
+    /** Whether the structure itself is in the nether, not only the landing. */
+    public boolean isNetherStructure() {
+        return nether && structure != StructureType.STRONGHOLD;
+    }
+
+    /** A stronghold drill that starts far away and is found with eyes. */
+    public boolean isHunt() {
+        return this == HUNT || this == BLIND;
     }
 
     /** Placement-grid steps a locate needs to cover the world's border from any point inside it. */
@@ -42,6 +58,6 @@ public enum PracticeFeature {
     }
 
     public static Optional<PracticeFeature> byId(String id) {
-        return Arrays.stream(values()).filter(feature -> feature.id().equalsIgnoreCase(id)).findFirst();
+        return Arrays.stream(values()).filter(feature -> feature.id.equalsIgnoreCase(id)).findFirst();
     }
 }

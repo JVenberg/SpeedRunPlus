@@ -230,6 +230,8 @@ public class MenuSnapshot {
         if (practice.isSearching(player)) blocked.put("practice.tp", "Still searching for your last teleport");
         else actions.add("practice.tp");
         actions.add("practice.kit");
+        if (practice.canRetry(player)) actions.add("practice.retry");
+        else blocked.put("practice.retry", "Nothing to retry yet: teleport somewhere first");
         List<UUID> party = gameManager.partyOf(player).orElse(List.of());
         if (party.size() > 1) {
             boolean anyoneOnline = party.stream().filter(member -> !member.equals(player.getUniqueId()))
@@ -250,16 +252,16 @@ public class MenuSnapshot {
         JsonObject json = new JsonObject();
         json.add("players", strings(Bukkit.getOnlinePlayers().stream().filter(practice::isInGrounds)
                 .map(Player::getName).sorted(String.CASE_INSENSITIVE_ORDER)));
+        json.addProperty("noKit", true);
         if (!inside) return json;
+        String together = partyOnline(viewer) ? ". Your party comes too" : "";
         JsonArray features = new JsonArray();
-        Arrays.stream(PracticeFeature.values()).forEach(feature -> features.add(option(feature.id(),
-                capitalize(feature.getDisplayName()), feature == PracticeFeature.END
-                        ? "Lands you on the End island, with the dragon back if it was killed"
-                        : "Lands you near a fresh " + feature.getDisplayName(), feature.getGoal().getDescription())));
+        Arrays.stream(PracticeFeature.values()).forEach(feature -> features.add(option(feature.getId(),
+                capitalize(feature.getDisplayName()), PracticeManager.hint(feature) + together, feature.getGoal().summary())));
         json.add("features", features);
         JsonArray bastions = new JsonArray();
         Arrays.stream(BastionType.values()).forEach(type -> bastions.add(option(type.id(), capitalize(type.id()),
-                BASTION_HINTS.get(type), PracticeFeature.BASTION.getGoal().getDescription())));
+                BASTION_HINTS.get(type) + together, PracticeFeature.BASTION.getGoal().summary())));
         json.add("bastions", bastions);
         JsonArray kits = new JsonArray();
         Arrays.stream(PracticeKit.values()).forEach(kit -> kits.add(option(kit.id(), capitalize(kit.id()),
@@ -268,6 +270,11 @@ public class MenuSnapshot {
         practice.timerStatus(viewer).ifPresent(status -> json.add("timer", timer(status)));
         practice.voteStatus().ifPresent(vote -> json.add("vote", vote(vote, viewer.getUniqueId())));
         return json;
+    }
+
+    private boolean partyOnline(Player viewer) {
+        return gameManager.partyOf(viewer).orElse(List.of()).stream()
+                .anyMatch(member -> !member.equals(viewer.getUniqueId()) && Bukkit.getPlayer(member) != null);
     }
 
     private static JsonObject option(String id, String name, String hint, String goal) {
@@ -282,7 +289,7 @@ public class MenuSnapshot {
     private static JsonObject timer(PracticeTimers.Status status) {
         JsonObject json = new JsonObject();
         json.addProperty("label", status.getLabel());
-        json.addProperty("goal", status.getGoal().getDescription());
+        json.addProperty("goal", status.getGoal().summary());
         json.addProperty("started", status.getElapsed() >= 0);
         return json;
     }

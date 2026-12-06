@@ -52,7 +52,7 @@ public class PracticeListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onPickup(EntityPickupItemEvent event) {
         if (event.getEntity() instanceof Player) {
-            practiceManager.handleBlazeRod((Player) event.getEntity(), event.getItem().getItemStack().getType());
+            practiceManager.handlePickup((Player) event.getEntity());
         }
     }
 

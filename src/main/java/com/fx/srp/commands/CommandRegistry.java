@@ -187,16 +187,22 @@ public class CommandRegistry {
                                                  String usagePermission) {
         String practicePermission = PERMISSION_PREFIX + "practice";
         BiConsumer<Command.Builder<CommandSender>, BiConsumer<Player, CommandContext<CommandSender>>> register =
-                (builder, handler) -> commandManager.command(builder
-                        .permission(usagePermission)
-                        .permission(practicePermission)
-                        .handler(ctx -> {
-                            if (!(ctx.getSender() instanceof Player)) {
-                                ctx.getSender().sendMessage("This command must be run by a player.");
-                                return;
-                            }
-                            handler.accept((Player) ctx.getSender(), ctx);
-                        }));
+                (builder, handler) -> {
+                    Command<CommandSender> command = builder
+                            .permission(usagePermission)
+                            .permission(practicePermission)
+                            .handler(ctx -> {
+                                if (!(ctx.getSender() instanceof Player)) {
+                                    ctx.getSender().sendMessage("This command must be run by a player.");
+                                    return;
+                                }
+                                handler.accept((Player) ctx.getSender(), ctx);
+                            }).build();
+                    commandManager.command(command);
+                    // Cloud 1.8 fills these in lazily and throws when two optionals follow each other
+                    command.getArguments().stream().filter(argument -> !argument.isRequired() && argument.getOwningCommand() == null)
+                            .forEach(argument -> argument.setOwningCommand(command));
+                };
         Command.Builder<CommandSender> root = commandManager.commandBuilder(BASE_COMMAND).literal("practice");
 
         register.accept(root, (player, ctx) -> practice.enter(player, false));

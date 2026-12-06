@@ -141,7 +141,7 @@ public class WorldOps implements Listener {
         Runnable done = () -> {
             if (finished[0]) return;
             finished[0] = true;
-            plugin.getLogger().info("[SRP] Practice " + job.label + ": " + name + " took "
+            plugin.getLogger().info("Practice " + job.label + ": " + name + " took "
                     + (System.nanoTime() - started) / 1_000_000 + " ms");
             stepRunning = false;
             schedulePump();
@@ -152,7 +152,7 @@ public class WorldOps implements Listener {
             finished[0] = true;
             stepRunning = false;
             job.cancelled = true;
-            plugin.getLogger().log(Level.SEVERE, "[SRP] Practice " + job.label + " failed at " + name, e);
+            plugin.getLogger().log(Level.SEVERE, "Practice " + job.label + " failed at " + name, e);
             job.onFailure.accept(e);
             schedulePump();
         }
@@ -245,7 +245,7 @@ public class WorldOps implements Listener {
             boolean practice = PracticeGrounds.idOf(canonical.getName()).isPresent()
                     || PracticeGrounds.LEGACY_NAMES.contains(canonical.getName());
             if (!practice || !container.getCanonicalFile().equals(canonical.getParentFile())) {
-                plugin.getLogger().severe("[SRP] Refusing to delete " + canonical + ": not a practice world folder");
+                plugin.getLogger().severe("Refusing to delete " + canonical + ": not a practice world folder");
                 return false;
             }
             if (!canonical.exists()) return true;
@@ -253,12 +253,12 @@ public class WorldOps implements Listener {
                 paths.sorted(Comparator.reverseOrder()).map(Path::toFile).forEach(File::delete);
             }
             if (canonical.exists()) {
-                plugin.getLogger().warning("[SRP] Could not delete all of " + canonical);
+                plugin.getLogger().warning("Could not delete all of " + canonical);
                 return false;
             }
             return true;
         } catch (IOException e) {
-            plugin.getLogger().log(Level.WARNING, "[SRP] Could not delete " + folder, e);
+            plugin.getLogger().log(Level.WARNING, "Could not delete " + folder, e);
             return false;
         }
     }

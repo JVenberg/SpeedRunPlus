@@ -3,11 +3,11 @@ package com.fx.srp.managers.practice;
 import lombok.Getter;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
-import org.bukkit.FluidCollisionMode;
 import org.bukkit.HeightMap;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.StructureType;
+import org.bukkit.Tag;
 import org.bukkit.World;
 import org.bukkit.WorldBorder;
 import org.bukkit.block.Block;
@@ -18,7 +18,6 @@ import org.bukkit.entity.EntityType;
 import org.bukkit.loot.LootTable;
 import org.bukkit.loot.Lootable;
 import org.bukkit.plugin.Plugin;
-import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 
 import java.util.ArrayList;
@@ -36,16 +35,10 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
-import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.stream.Collectors;
 
-/**
- * Finds a structure inside the practice border and a safe place to land near it. Locating runs one search per
- * tick on the main thread; the chunks around the find, and then around the landing, are generated asynchronously
- * before anything reads them. Searches never mark structures as explored, which vanilla would save for good;
- * freshness is tracked here.
- */
+/** Finds a structure inside the practice border and a safe place to land near it. */
 public class FeatureLocator {
 
     private static final int MAX_ATTEMPTS = 12;
@@ -62,7 +55,13 @@ public class FeatureLocator {
     private static final int PORTAL_SCAN = 24;
     private static final int PORTAL_DEPTH = 6;
     private static final int MIN_PORTAL_BLOCKS = 4;
-    private static final int SIGHT_BLOCKS = 8;
+    private static final int SIGHT_BLOCKS = 32;
+    // Fewer obsidian blocks in sight than this reads as a buried or hidden portal
+    private static final int MIN_VISIBLE = 6;
+    private static final int MAX_PILLAR = 3;
+    private static final int PILLAR_TRIES = 10;
+    private static final Set<Material> SEE_THROUGH = EnumSet.of(Material.GRASS, Material.TALL_GRASS, Material.FERN,
+            Material.LARGE_FERN, Material.DEAD_BUSH, Material.SNOW);
     private static final int ANCHOR_TRIES = 60;
     private static final int ANCHOR_SPREAD = 20;
     // Where a run's nether trip usually starts from, in overworld blocks from the origin
@@ -96,6 +95,8 @@ public class FeatureLocator {
         private final long startedAt = System.currentTimeMillis();
         private final Set<Long> seen = new HashSet<>();
         private Location revisit;
+        /** The best view among portals skipped as hidden, used if nothing better turns up. */
+        private Spare spare;
         private int attempts;
         private boolean cancelled;
 
@@ -122,6 +123,40 @@ public class FeatureLocator {
         private int targetY = 64;
         private BastionType type;
         private List<Location> sight = List.of();
+    }
+
+    /** Open feet block {@code base}, raised on {@code pillar} dirt blocks, and the obsidian seen from there. */
+    private static final class Spot {
+        private final Block base;
+        private final int pillar;
+        private final int visible;
+
+        private Spot(Block base, int pillar, int visible) {
+            this.base = base;
+            this.pillar = pillar;
+            this.visible = visible;
+        }
+
+        private Block feet() {
+            return base.getRelative(BlockFace.UP, pillar);
+        }
+
+        private Location build() {
+            for (int i = 0; i < pillar; i++) base.getRelative(BlockFace.UP, i).setType(Material.DIRT, false);
+            return center(feet());
+        }
+    }
+
+    private static final class Spare {
+        private final Location structure;
+        private final Aim aim;
+        private final Spot spot;
+
+        private Spare(Location structure, Aim aim, Spot spot) {
+            this.structure = structure;
+            this.aim = aim;
+            this.spot = spot;
+        }
     }
 
     private final Plugin plugin;
@@ -157,6 +192,12 @@ public class FeatureLocator {
                 Location again = job.revisit;
                 job.revisit = null;
                 survey(job, again, true);
+                return;
+            }
+            if (job.spare != null) {
+                Spare spare = job.spare;
+                job.spare = null;
+                deliver(job, spare.structure, spare.aim, spare.spot.build(), viewNote(spare.aim, spare.spot), false);
                 return;
             }
             String what = job.wanted != null ? job.wanted.id() + " bastion" : job.feature.getDisplayName();
@@ -309,17 +350,37 @@ public class FeatureLocator {
 
     private void land(Job job, Location structure, Aim aim, List<int[]> columns, boolean again) {
         World world = job.landWorld;
-        Location landing = job.feature.isNether()
-                ? netherLanding(world, columns, aim.targetY, aim.facing)
-                : overworldLanding(world, columns, aim.sight);
-        if (landing == null) landing = fallback(world, columns, job.feature.isNether(), aim.targetY);
+        if (job.feature.isNether()) {
+            Location landing = netherLanding(world, columns, aim.targetY, aim.facing);
+            deliver(job, structure, aim, landing != null ? landing : netherFallback(world, columns, aim.targetY), "", again);
+            return;
+        }
+        Spot spot = overworldLanding(world, columns, aim.sight);
+        boolean triesLeft = job.attempts < CHOOSY_ATTEMPTS && System.currentTimeMillis() - job.startedAt < TIMEOUT_MS;
+        if (!aim.sight.isEmpty() && spot.visible < MIN_VISIBLE && !again && triesLeft) {
+            rejected(job.world).add(chunkKey(structure));
+            if (job.spare == null || spot.visible > job.spare.spot.visible) job.spare = new Spare(structure, aim, spot);
+            plugin.getLogger().info(String.format("[SRP] Practice locate %s: skipped hidden portal at %s"
+                    + " (%d obsidian in view at best), attempt %d", job.feature.getId(), coords(structure), spot.visible, job.attempts));
+            next(job);
+            return;
+        }
+        deliver(job, structure, aim, spot.build(), viewNote(aim, spot), again);
+    }
+
+    private void deliver(Job job, Location structure, Aim aim, Location landing, String view, boolean again) {
         face(landing, aim.facing);
         visited(job.world).add(chunkKey(structure));
-        String view = aim.sight.isEmpty() ? "" : sees(world, landing, aim.sight) ? ", portal in view" : ", portal not in view";
         plugin.getLogger().info(String.format("[SRP] Practice locate %s: found %s, target %s, landing %s (%s), attempts %d%s%s",
-                job.feature.getId(), coords(structure), coords(aim.target), coords(landing), world.getName(), job.attempts,
-                view, again ? ", visited before" : ""));
+                job.feature.getId(), coords(structure), coords(aim.target), coords(landing), landing.getWorld().getName(),
+                job.attempts, view, again ? ", visited before" : ""));
         job.callback.accept(new Result(landing, aim.target, aim.type, again), null);
+    }
+
+    private static String viewNote(Aim aim, Spot spot) {
+        if (aim.sight.isEmpty()) return "";
+        return String.format(", portal %s (%d obsidian%s)", spot.visible >= MIN_VISIBLE ? "in view" : "not in view",
+                spot.visible, spot.pillar > 0 ? ", on a " + spot.pillar + "-block pillar" : "");
     }
 
     private void loadThen(Job job, World world, Set<Long> chunks, Runnable then) {
@@ -467,39 +528,89 @@ public class FeatureLocator {
      *                      Landing: where to stand
      * ========================================================== */
 
-    // Dry ground with a view of the portal beats dry ground, which beats water
-    private static Location overworldLanding(World world, List<int[]> columns, List<Location> sight) {
-        Location dry = null;
-        Location water = null;
+    // Dry ground seeing the most of the portal, then a short pillar if no spot sees enough, then water
+    private static Spot overworldLanding(World world, List<int[]> columns, List<Location> sight) {
+        List<Spot> dry = new ArrayList<>();
+        Block water = null;
         for (int[] column : columns) {
             int y = world.getHighestBlockYAt(column[0], column[1], HeightMap.MOTION_BLOCKING_NO_LEAVES);
             Block ground = world.getBlockAt(column[0], y, column[1]);
             Block feet = ground.getRelative(BlockFace.UP);
             Block head = feet.getRelative(BlockFace.UP);
             if (ground.getType() == Material.WATER) {
-                if (water == null && isClear(feet) && isClear(head)) water = center(feet);
+                if (water == null && isClear(feet) && isClear(head)) water = feet;
                 continue;
             }
             if (ground.isLiquid() || !ground.getType().isSolid() || PracticeGrounds.isHazard(ground.getType())) continue;
             if (!isClear(feet) || !isClear(head)) continue;
-            if (sight.isEmpty() || sees(world, center(feet), sight)) return center(feet);
-            if (dry == null) dry = center(feet);
+            if (sight.isEmpty()) return new Spot(feet, 0, -1);
+            dry.add(new Spot(feet, 0, visibleObsidian(world, feet, sight)));
         }
-        return dry != null ? dry : water;
+        if (dry.isEmpty()) {
+            Block feet = water != null ? water : world.getHighestBlockAt(columns.get(0)[0], columns.get(0)[1],
+                    HeightMap.MOTION_BLOCKING_NO_LEAVES).getRelative(BlockFace.UP);
+            return new Spot(feet, 0, sight.isEmpty() ? -1 : visibleObsidian(world, feet, sight));
+        }
+        dry.sort(Comparator.comparingInt((Spot spot) -> spot.visible).reversed());
+        Spot best = dry.get(0);
+        if (best.visible >= MIN_VISIBLE) return best;
+        for (Spot spot : dry.subList(0, Math.min(PILLAR_TRIES, dry.size()))) {
+            for (int height = 1; height <= MAX_PILLAR; height++) {
+                Block raised = spot.base.getRelative(BlockFace.UP, height);
+                if (!isClear(raised.getRelative(BlockFace.UP))) break;
+                Spot pillar = new Spot(spot.base, height, visibleObsidian(world, raised, sight));
+                if (pillar.visible >= MIN_VISIBLE) return pillar;
+                if (pillar.visible > best.visible) best = pillar;
+            }
+        }
+        return best;
     }
 
-    private static boolean sees(World world, Location feet, List<Location> sight) {
-        Location eye = feet.clone().add(0, 1.62, 0);
+    // Counts distinct blocks, so one exposed block of a buried portal stays one
+    private static int visibleObsidian(World world, Block feet, List<Location> sight) {
+        Vector eye = center(feet).toVector().add(new Vector(0, 1.62, 0));
+        Set<Block> seen = new HashSet<>();
         for (Location target : sight) {
-            Vector direction = target.toVector().subtract(eye.toVector());
-            double distance = direction.length();
-            if (distance < 1) return true;
-            RayTraceResult hit = world.rayTraceBlocks(eye, direction.normalize(), distance + 1, FluidCollisionMode.NEVER, true);
-            if (hit == null || hit.getHitBlock() == null) continue;
-            Material type = hit.getHitBlock().getType();
-            if (type == Material.OBSIDIAN || type == Material.CRYING_OBSIDIAN) return true;
+            Block hit = firstObsidian(world, eye, target.toVector());
+            if (hit != null) seen.add(hit);
         }
-        return false;
+        return seen.size();
+    }
+
+    /** Walks the blocks from {@code eye} to {@code target}: the first obsidian, or null if anything else is in the way. */
+    private static Block firstObsidian(World world, Vector eye, Vector target) {
+        Vector direction = target.clone().subtract(eye);
+        double length = direction.length();
+        if (length < 1e-6) return null;
+        direction.multiply(1 / length);
+        int[] cell = {eye.getBlockX(), eye.getBlockY(), eye.getBlockZ()};
+        double[] origin = {eye.getX(), eye.getY(), eye.getZ()};
+        double[] dir = {direction.getX(), direction.getY(), direction.getZ()};
+        int[] step = new int[3];
+        double[] next = new double[3];
+        double[] delta = new double[3];
+        for (int axis = 0; axis < 3; axis++) {
+            step[axis] = dir[axis] > 0 ? 1 : -1;
+            delta[axis] = dir[axis] == 0 ? Double.MAX_VALUE : Math.abs(1 / dir[axis]);
+            double edge = dir[axis] > 0 ? cell[axis] + 1 - origin[axis] : origin[axis] - cell[axis];
+            next[axis] = dir[axis] == 0 ? Double.MAX_VALUE : edge * delta[axis];
+        }
+        while (true) {
+            int axis = next[0] <= next[1] && next[0] <= next[2] ? 0 : next[1] <= next[2] ? 1 : 2;
+            if (next[axis] > length) return null;
+            cell[axis] += step[axis];
+            next[axis] += delta[axis];
+            if (cell[1] < 0 || cell[1] > 255) return null;
+            Block block = world.getBlockAt(cell[0], cell[1], cell[2]);
+            Material type = block.getType();
+            if (type == Material.OBSIDIAN || type == Material.CRYING_OBSIDIAN) return block;
+            if (!seeThrough(type)) return null;
+        }
+    }
+
+    // Air, grass and flowers are all a player sees through; leaves, water and the rest block the view
+    private static boolean seeThrough(Material type) {
+        return type.isAir() || SEE_THROUGH.contains(type) || Tag.FLOWERS.isTagged(type);
     }
 
     private static Location netherLanding(World world, List<int[]> columns, int targetY, Location target) {
@@ -581,12 +692,8 @@ public class FeatureLocator {
         return block.isPassable() && !block.isLiquid() && !PracticeGrounds.isHazard(block.getType());
     }
 
-    // No safe spot nearby: stand on the surface in the overworld, or carve a small ledge in the nether
-    private static Location fallback(World world, List<int[]> columns, boolean nether, int targetY) {
-        if (!nether) {
-            Block ground = world.getHighestBlockAt(columns.get(0)[0], columns.get(0)[1], HeightMap.MOTION_BLOCKING_NO_LEAVES);
-            return center(ground.getRelative(BlockFace.UP));
-        }
+    // No safe spot nearby in the nether: carve a small ledge
+    private static Location netherFallback(World world, List<int[]> columns, int targetY) {
         int y = Math.max(32, Math.min(100, targetY));
         int[] column = columns.stream().filter(c -> !nearBastion(world.getBlockAt(c[0], y, c[1]))).findFirst().orElse(columns.get(0));
         for (int dx = -2; dx <= 2; dx++) {

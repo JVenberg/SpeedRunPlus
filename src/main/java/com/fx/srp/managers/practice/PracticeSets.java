@@ -248,7 +248,7 @@ public class PracticeSets {
         if (used() < settings.getMaxLoadedSets()) return true;
         Optional<PracticeGrounds> victim = evictable();
         if (victim.isEmpty()) return false;
-        plugin.getLogger().info("[SRP] Practice set " + victim.get().getId() + " unloads to free a slot");
+        plugin.getLogger().info("Practice set " + victim.get().getId() + " unloads to free a slot");
         unload(victim.get(), true);
         return true;
     }
@@ -413,7 +413,7 @@ public class PracticeSets {
         pendingDeletes.remove(set.getId());
         set.touch();
         save();
-        plugin.getLogger().info("[SRP] Practice set " + set.getId() + " of " + set.getOwnerName() + " is ready (seed "
+        plugin.getLogger().info("Practice set " + set.getId() + " of " + set.getOwnerName() + " is ready (seed "
                 + set.getSeed() + ", chunks loaded " + set.overworld().getChunkCount() + "/" + set.nether().getChunkCount()
                 + "/" + set.end().getChunkCount() + ", " + used() + "/" + settings.getMaxLoadedSets() + " slots used)");
         hideBar(set);
@@ -465,7 +465,7 @@ public class PracticeSets {
         set.job = null;
         set.emptySince = 0;
         set.shortGrace = false;
-        plugin.getLogger().info("[SRP] Practice set " + set.getId() + " unloaded");
+        plugin.getLogger().info("Practice set " + set.getId() + " unloaded");
         save();
         if (set.waiters.isEmpty()) return;
         if (!evicted || reserveSlot()) {
@@ -479,7 +479,7 @@ public class PracticeSets {
     /** Deletes a set's worlds for good. */
     public void delete(PracticeGrounds set, String reason) {
         if (set.getState() == State.DELETING) return;
-        plugin.getLogger().info("[SRP] Deleting practice set " + set.getId() + " of " + set.getOwnerName() + ": " + reason);
+        plugin.getLogger().info("Deleting practice set " + set.getId() + " of " + set.getOwnerName() + ": " + reason);
         if (set.job != null) set.job.cancel();
         set.job = null;
         set.setState(State.DELETING);
@@ -528,9 +528,9 @@ public class PracticeSets {
                         byId.remove(id);
                         if (Boolean.TRUE.equals(ok)) {
                             pendingDeletes.remove(id);
-                            plugin.getLogger().info("[SRP] Practice set " + id + " deleted");
+                            plugin.getLogger().info("Practice set " + id + " deleted");
                         } else {
-                            plugin.getLogger().warning("[SRP] Practice set " + id + " could not be fully deleted; retrying later");
+                            plugin.getLogger().warning("Practice set " + id + " could not be fully deleted; retrying later");
                         }
                         save();
                     }));
@@ -581,7 +581,7 @@ public class PracticeSets {
             }
             long grace = set.shortGrace ? settings.unloadAfterRunStartMillis() : settings.unloadAfterMillis();
             if (now - set.emptySince < grace) continue;
-            plugin.getLogger().info("[SRP] Practice set " + set.getId() + " has been empty for "
+            plugin.getLogger().info("Practice set " + set.getId() + " has been empty for "
                     + (now - set.emptySince) / 1000 + " s, unloading");
             unload(set, false);
         }
@@ -621,12 +621,12 @@ public class PracticeSets {
             boolean expected = set != null && set.getState() != State.UNLOADED;
             if (expected || !world.getPlayers().isEmpty()) continue;
             boolean save = set != null;
-            plugin.getLogger().warning("[SRP] Unloading stray practice world " + name);
+            plugin.getLogger().warning("Unloading stray practice world " + name);
             if (now) {
                 try {
                     ops.unload(name, save);
                 } catch (RuntimeException e) {
-                    plugin.getLogger().log(Level.WARNING, "[SRP] Could not unload " + name, e);
+                    plugin.getLogger().log(Level.WARNING, "Could not unload " + name, e);
                 }
                 continue;
             }
@@ -656,7 +656,7 @@ public class PracticeSets {
         expire(System.currentTimeMillis());
         save();
         sweepTask = Bukkit.getScheduler().runTaskTimer(plugin, this::sweep, SWEEP_TICKS, SWEEP_TICKS);
-        plugin.getLogger().info("[SRP] Practice sets: " + byId.size() + " stored, " + pendingDeletes.size()
+        plugin.getLogger().info("Practice sets: " + byId.size() + " stored, " + pendingDeletes.size()
                 + " to delete, up to " + settings.getMaxLoadedSets() + " loaded at once");
     }
 
@@ -666,16 +666,16 @@ public class PracticeSets {
                 || mvWorldManager.getMVWorld(name) != null || mvWorldManager.getUnloadedWorlds().contains(name)
                 || new File(container, name).exists()).collect(Collectors.toList());
         if (found.isEmpty()) return;
-        plugin.getLogger().info("[SRP] Removing the old shared practice grounds: " + String.join(", ", found));
+        plugin.getLogger().info("Removing the old shared practice grounds: " + String.join(", ", found));
         for (String name : PracticeGrounds.LEGACY_NAMES) {
             try {
                 ops.unload(name, false);
             } catch (RuntimeException e) {
-                plugin.getLogger().log(Level.WARNING, "[SRP] Could not unload " + name, e);
+                plugin.getLogger().log(Level.WARNING, "Could not unload " + name, e);
             }
         }
         ops.deleteFolders(PracticeGrounds.LEGACY_NAMES).thenAccept(ok -> plugin.getLogger().info(ok
-                ? "[SRP] Old practice grounds deleted" : "[SRP] Some old practice grounds folders could not be deleted"));
+                ? "Old practice grounds deleted" : "Some old practice grounds folders could not be deleted"));
     }
 
     private void scrubPortalLinks() {
@@ -711,7 +711,7 @@ public class PracticeSets {
             }
             if (changed) portalManager.saveMVNPConfig();
         } catch (ReflectiveOperationException | RuntimeException e) {
-            plugin.getLogger().log(Level.FINE, "[SRP] Could not tidy the Multiverse-NetherPortals config", e);
+            plugin.getLogger().log(Level.FINE, "Could not tidy the Multiverse-NetherPortals config", e);
         }
     }
 
@@ -725,7 +725,7 @@ public class PracticeSets {
             if (Bukkit.getWorld(folder.getName()) == null) orphans.add(folder.getName());
         }
         if (orphans.isEmpty()) return;
-        plugin.getLogger().info("[SRP] Deleting practice world folders no set owns: " + String.join(", ", orphans));
+        plugin.getLogger().info("Deleting practice world folders no set owns: " + String.join(", ", orphans));
         ops.deleteFolders(orphans);
     }
 
@@ -788,7 +788,7 @@ public class PracticeSets {
         try {
             out.save(file);
         } catch (IOException e) {
-            plugin.getLogger().log(Level.WARNING, "[SRP] Could not save practice.yml", e);
+            plugin.getLogger().log(Level.WARNING, "Could not save practice.yml", e);
         }
     }
 

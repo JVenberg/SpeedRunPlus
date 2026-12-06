@@ -10,6 +10,7 @@ import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -57,23 +58,30 @@ public class PracticeTimers {
         private final String label;
         private final Location armedAt;
         private final Location target;
+        /** How many of the goal item the player already carried, which don't count. */
+        private final int baseline;
         private Team team;
         private long startedAt;
-        private long split;
+        /** Milliseconds from start to the split, or -1 before it. */
+        private long split = -1;
 
-        private Timer(PracticeGoal goal, String key, String label, Location armedAt, Location target, Team team) {
+        private Timer(PracticeGoal goal, String key, String label, Location armedAt, Location target, int baseline,
+                Team team) {
             this.goal = goal;
             this.key = key;
             this.label = label;
             this.armedAt = armedAt;
             this.target = target;
+            this.baseline = baseline;
             this.team = team;
         }
     }
 
     private final Plugin plugin;
     private final File recordsFile;
-    private final YamlConfiguration records;
+    private final YamlConfiguration records = new YamlConfiguration();
+    /** Off when practice-pbs.yml couldn't be read, so saving never overwrites it. */
+    private boolean recordsWritable = true;
     private final Map<UUID, Timer> timers = new HashMap<>();
     private final List<Runnable> recordListeners = new ArrayList<>();
     private BukkitTask ticker;
@@ -81,11 +89,23 @@ public class PracticeTimers {
     public PracticeTimers(Plugin plugin) {
         this.plugin = plugin;
         this.recordsFile = new File(plugin.getDataFolder(), "practice-pbs.yml");
-        this.records = YamlConfiguration.loadConfiguration(recordsFile);
-        migrateRecords();
+        if (loadRecords()) migrateRecords();
     }
 
-    // Bastion and fortress times from before the pearl and rod goals measured something else
+    private boolean loadRecords() {
+        if (!recordsFile.exists()) return true;
+        try {
+            records.load(recordsFile);
+            return true;
+        } catch (IOException | InvalidConfigurationException e) {
+            recordsWritable = false;
+            plugin.getLogger().log(Level.SEVERE, "[SRP] Could not read " + recordsFile
+                    + ". Practice PBs are kept in memory only until it is fixed, and the file is left as it is.", e);
+            return false;
+        }
+    }
+
+    // Format 1 bastion and fortress times count a different goal, so they are dropped
     private void migrateRecords() {
         if (records.getInt("format", 1) >= RECORDS_FORMAT) return;
         for (String uuid : records.getKeys(false)) {
@@ -110,7 +130,8 @@ public class PracticeTimers {
     public void arm(Player player, PracticeGoal goal, String key, String label, Location target, Team team) {
         cancel(player, null);
         if (team != null) team.members.add(player.getUniqueId());
-        timers.put(player.getUniqueId(), new Timer(goal, key, label, player.getLocation(), target, team));
+        int baseline = goal.getItem() == null ? 0 : held(player, goal.getItem());
+        timers.put(player.getUniqueId(), new Timer(goal, key, label, player.getLocation(), target, baseline, team));
         player.sendMessage(ChatColor.GRAY + "Timer: " + goal.summary() + ". It starts when you move.");
         if (ticker == null) ticker = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 2L, 2L);
     }
@@ -119,12 +140,19 @@ public class PracticeTimers {
     public void cancel(Player player, String reason) {
         Timer timer = timers.remove(player.getUniqueId());
         if (timer == null) return;
+        leaveTeam(player.getUniqueId(), timer);
         if (reason != null && timer.startedAt > 0) player.sendMessage(ChatColor.GRAY + "Timer stopped: " + reason + ".");
         player.sendActionBar("");
     }
 
     public void forget(UUID uuid) {
-        timers.remove(uuid);
+        Timer timer = timers.remove(uuid);
+        if (timer != null) leaveTeam(uuid, timer);
+    }
+
+    // Finishers stay on the team so they hear later finishes; anyone who drops out leaves it
+    private static void leaveTeam(UUID uuid, Timer timer) {
+        if (timer.team != null) timer.team.members.remove(uuid);
     }
 
     public Optional<PracticeGoal> runningGoal(Player player) {
@@ -180,7 +208,7 @@ public class PracticeTimers {
             if (dx * dx + dz * dz > 0.01 || movedVertically) start(timer);
             return;
         }
-        if (timer.split > 0 || timer.target == null || to.getWorld() != timer.target.getWorld()
+        if (timer.split >= 0 || timer.target == null || to.getWorld() != timer.target.getWorld()
                 || horizontalDistance(to, timer.target) > STRUCTURE_RANGE) return;
         Material below = to.clone().subtract(0, 0.2, 0).getBlock().getType();
         Material feet = to.getBlock().getType();
@@ -218,9 +246,9 @@ public class PracticeTimers {
     private void checkItems(Player player) {
         Timer timer = timers.get(player.getUniqueId());
         if (timer == null || timer.startedAt == 0 || timer.goal.getItem() == null || !player.isOnline()) return;
-        int held = held(player, timer.goal.getItem());
-        if (timer.goal == PracticeGoal.BLAZE_ROD && held > 0 && timer.split == 0) split(player, timer);
-        if (held >= timer.goal.getAmount()) complete(player);
+        int gained = held(player, timer.goal.getItem()) - timer.baseline;
+        if (timer.goal == PracticeGoal.BLAZE_ROD && gained > 0 && timer.split < 0) split(player, timer);
+        if (gained >= timer.goal.getAmount()) complete(player);
     }
 
     /** How many of an item the player carries in the main inventory and offhand. */
@@ -257,7 +285,7 @@ public class PracticeTimers {
         String pb = record
                 ? ChatColor.GOLD + "New PB!" + (best > 0 ? ChatColor.GRAY + " (was " + format(best) + ")" : "")
                 : ChatColor.GRAY + "PB " + format(best);
-        String split = timer.split > 0 ? ChatColor.GRAY + "  split " + format(timer.split) : "";
+        String split = timer.split >= 0 ? ChatColor.GRAY + "  split " + format(timer.split) : "";
         String teamTime = teamTime(timer, now);
         player.sendTitle(ChatColor.GREEN + format(time), pb, 5, 50, 15);
         player.sendMessage(ChatColor.GREEN + timer.label + ": " + ChatColor.WHITE + format(time) + "  " + pb + split + teamTime);
@@ -321,7 +349,10 @@ public class PracticeTimers {
         timers.entrySet().removeIf(entry -> {
             Player player = Bukkit.getPlayer(entry.getKey());
             Timer timer = entry.getValue();
-            if (player == null) return true;
+            if (player == null) {
+                leaveTeam(entry.getKey(), timer);
+                return true;
+            }
             if (timer.startedAt == 0) {
                 player.sendActionBar(ChatColor.GRAY + timer.label + ": move to start");
                 return false;
@@ -330,9 +361,10 @@ public class PracticeTimers {
             if (elapsed > MAX_RUN_MS) {
                 player.sendActionBar("");
                 player.sendMessage(ChatColor.GRAY + "Timer stopped after 30 minutes.");
+                leaveTeam(entry.getKey(), timer);
                 return true;
             }
-            String split = timer.split > 0 ? ChatColor.GRAY + "  " + timer.goal.getSplit() + " " + format(timer.split) : "";
+            String split = timer.split >= 0 ? ChatColor.GRAY + "  " + timer.goal.getSplit() + " " + format(timer.split) : "";
             player.sendActionBar(ChatColor.YELLOW + timer.label + " " + ChatColor.WHITE + format(elapsed) + split);
             if (timer.goal.getItem() != null) counting.add(player);
             return false;
@@ -353,6 +385,7 @@ public class PracticeTimers {
     }
 
     private void saveRecords() {
+        if (!recordsWritable) return;
         try {
             records.save(recordsFile);
         } catch (IOException e) {

@@ -100,18 +100,25 @@ For additional info and help, see the subsections below or use the `/srp help` c
 | `/srp coop decline`          | Decline a request to a cooperative speedrun            |
 | `/srp coop surrender`        | Stop the current cooperative speedrun - no winners     |
 
-#### 🎯 **Practice grounds**
+#### 🎯 **Practice worlds**
 
-Shared natural worlds (overworld, nether, end) inside a world border, for practicing parts of a run together. Entering
-and teleporting take your whole co-op party along (anyone online in the lobby or the grounds, not in a run). Every
-teleport swaps in the matching kit and arms a timer for each player that starts when they move and stops at the goal;
-best times are kept per player and feature. When someone finishes, the rest of the group hears their time, and the
-first finish also shows the team time (first step to first finish). Overworld teleports set morning and clear weather
-unless someone outside your group is in the practice overworld. Starting or resuming a run takes you out of the grounds.
+Every co-op party (owned by its leader) and every solo player gets their own natural worlds (overworld, nether, end)
+inside a world border, built the first time they practice, for practicing parts of a run together. Nobody else plays in
+them. Entering and teleporting take your whole co-op party along (anyone online in the lobby or your worlds, not in a
+run). Every teleport swaps in the matching kit and arms a timer for each player that starts when they move and stops at
+the goal; best times are kept per player and feature. When someone finishes, the rest of the group hears their time,
+and the first finish also shows the team time (first step to first finish). Overworld teleports set morning and clear
+weather. Starting or resuming a run takes you out of your practice worlds.
+
+Only a few sets of worlds are loaded at once (`max-loaded-sets`). Building one takes a few seconds and shows a progress
+bar; when every slot is taken, the set idle the longest makes room, or you're told to try again later. Empty worlds are
+saved and unloaded after a while and load again, with the same seed, when you come back; sets unused for days are
+deleted. Logging off inside, even across a restart, brings you back to the same spot. Joining a party takes you to the
+party's worlds and keeps yours for when you practice alone; leaving a party sends you out of its worlds.
 
 | Command                                     | Description                                                                                   |
 |:--------------------------------------------|:----------------------------------------------------------------------------------------------|
-| `/srp practice [solo]`                      | Enter the practice grounds, with your party unless `solo`                                     |
+| `/srp practice [solo]`                      | Enter your practice worlds, with your party unless `solo`; built on first use                 |
 | `/srp practice tp <feature> [no-kit] [solo]` | Teleport near a fresh `ruined_portal`, `village`, `shipwreck`, `temple`, `fortress`, `stronghold` or `end` |
 | `/srp practice tp bastion [type]`           | Teleport near a bastion, optionally `treasure`, `bridge`, `hoglin` or `housing`               |
 | `/srp practice tp stronghold hunt`          | Land 700 to 1500 blocks from a stronghold with 12 eyes; split at the stronghold, done in the End |
@@ -119,15 +126,19 @@ unless someone outside your group is in the practice overworld. Starting or resu
 | `/srp practice retry [solo]`                | Back to the exact start of your last teleport, with a fresh kit and timer                    |
 | `/srp practice kit <kit>`                   | Get a `portal`, `bastion`, `fortress`, `stronghold`, `blind` or `end` kit                     |
 | `/srp practice bring`                       | Bring your co-op party to you; with your timer going they join your attempt                  |
-| `/srp practice reset [yes\|no]`             | Vote to rebuild the grounds with a new seed; everyone inside must agree within 30 seconds    |
+| `/srp practice rebuild [seed]`              | New worlds for your party, with a random or given seed; others inside get 5 seconds to cancel |
+| `/srp practice rebuild cancel`              | Stop a rebuild that is counting down (`/srp practice reset` is an old name for `rebuild`)     |
+| `/srp practice info`                        | Show your worlds' id, seed and state, and how many sets are loaded                            |
 | `/srp practice pb`                          | Show your practice best times                                                                 |
 | `/srp practice leave`                       | Go back to the lobby (`/srp leave` works too while inside)                                    |
 
 `no-kit` keeps your inventory instead of the kit, and `solo` leaves your party where it is; both go anywhere after
-`tp`. Nether teleports always put a gold helmet on anyone not wearing gold. Goals: portal spots end when you light a
-nether portal, bastions when you hold 12 ender pearls (split on entering the bastion), fortresses when you hold 6 blaze
-rods (split on the first), strongholds when you enter the End, and the End when the dragon dies. Assisted triangulation
-works in the practice overworld when it is enabled, and `/srp triangulation reset` resets it there.
+`tp`. Nether teleports always put a gold helmet on anyone not wearing gold; an old helmet goes into your inventory, or
+your ender chest when that's full. Goals: portal spots end when you light a nether portal, bastions when you've gained
+12 ender pearls (split on entering the bastion), fortresses when you've gained 6 blaze rods (split on the first),
+strongholds when you enter the End, and the End when the dragon dies. Pearls and rods you carried in don't count.
+Assisted triangulation works in the practice overworld when it is enabled, and `/srp triangulation reset` resets it
+there.
 
 #### 🏛️ **Lobby hub**
 
@@ -157,6 +168,9 @@ For the full list of admin commands, use:
 ```terminaloutput
 /srp admin help
 ```
+
+`/srp admin practice list` shows every set of practice worlds, its owner, state and players, and `/srp admin practice
+unload <id>` or `delete <id>` unloads or deletes one.
 
 ## ️🛠️ Configuration & Permissions
 
@@ -285,6 +299,35 @@ afk:
 
 </details>
 
+Practice worlds have their own file, `practice.yml`, written with these defaults on first start. The plugin also keeps
+its list of sets there, so edit it while the server is stopped; the settings are read at startup.
+
+```yaml
+settings:
+  max-loaded-sets: 2                 # sets of worlds loaded at once; each set is an overworld, nether and end
+  unload-after-seconds: 300          # an empty set is saved and unloaded after this long
+  unload-after-run-start-seconds: 60 # sooner when its players just left for a run
+  delete-after-hours: 72             # a set nobody used for this long is deleted
+  max-stored-sets: 12                # beyond this, the least recently used sets are deleted
+  delete-on-disband: false           # delete a party's set when the party disbands
+  view-distance: 8
+  no-tick-view-distance: -1          # -1 leaves Paper's default
+  keep-spawn-loaded: false
+  build-step-gap-ticks: 2            # ticks between world steps while building, loading or unloading
+  rebuild-delay-seconds: 5           # countdown before a rebuild when others are inside
+  rebuild-cooldown-seconds: 30
+  return-on-join: true               # players who log off inside come back to the same spot
+  border:
+    overworld-min-half: 1500         # the overworld border reaches the nearest stronghold, within these limits
+    overworld-max-half: 3000
+    stronghold-margin: 160
+    nether-size: 4000
+    end-size: 512
+```
+
+Roughly, an empty loaded set costs tens of MB of memory and an occupied one 150 to 300 MB at view distance 8, so raise
+`max-loaded-sets` with the server's memory.
+
 ### 🔑 Permissions
 
 **SpeedRun+** includes a set of permissions, that integrate seamlessly into [LuckPerms](https://luckperms.net/), and let
@@ -299,7 +342,7 @@ Below is a brief overview of permissions, but be sure to see the `plugin.yml` fo
 | `srp.solo`   | Allows the player to use all Solo commands          | _True_  |
 | `srp.battle` | Allows the player to use all Battle commands        | _True_  |
 | `srp.coop`   | Allows the player to use all Co-op commands         | _True_  |
-| `srp.practice` | Allows the player to use the practice grounds     | _True_  |
+| `srp.practice` | Allows the player to use practice worlds          | _True_  |
 | `srp.admin`  | Allows the player to use all administrator commands | _False_ |
 
 ## 🤝 Support & Contact

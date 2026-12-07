@@ -4,11 +4,13 @@ import com.fx.srp.config.ConfigHandler;
 import com.fx.srp.model.EyeThrow;
 import com.fx.srp.model.TriangulationResult;
 import com.fx.srp.model.player.Speedrunner;
+import com.fx.srp.util.Buttons;
 import com.fx.srp.util.triangulation.AssistedProbabilisticTriangulation;
 import com.fx.srp.util.triangulation.DeterministicTriangulation;
 import com.fx.srp.util.triangulation.ProbabilisticTriangulation;
 import com.fx.srp.util.triangulation.TriangulationStrategy;
 import lombok.NoArgsConstructor;
+import net.md_5.bungee.api.chat.TextComponent;
 import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 import org.bukkit.util.Vector;
@@ -55,7 +57,9 @@ public class TriangulationManager {
 
         // On failed triangulation
         if (triangulationResult == null){
-            player.sendMessage(ChatColor.RED + "Triangulation failed! Try moving more blocks between throws!");
+            TextComponent failed = new TextComponent(ChatColor.RED + "Triangulation failed! Try moving more blocks between throws! ");
+            failed.addExtra(resetButton());
+            player.spigot().sendMessage(failed);
             return;
         }
 
@@ -179,5 +183,10 @@ public class TriangulationManager {
         }
 
         player.sendMessage(message.toString());
+        player.spigot().sendMessage(resetButton());
+    }
+
+    private static TextComponent resetButton() {
+        return Buttons.of(ChatColor.AQUA + "[Reset]", "/srp triangulation reset", "Forget your eye throws and start over");
     }
 }

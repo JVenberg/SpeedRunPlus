@@ -356,7 +356,7 @@ final class HubLayout {
         set(0, 1, cz + 1, STAIRS + "[facing=north]");
         set(0, 1, cz - 1, STAIRS + "[facing=south]");
         for (int[] c : new int[][]{{1, 1}, {1, -1}, {-1, 1}, {-1, -1}}) set(c[0], 1, cz + c[1], SLAB);
-        for (int[] p : new int[][]{{2, 3}, {-3, 1}, {-2, -2}, {3, -1}}) attach(p[0], 1, cz + p[1], "lily_pad");
+        for (int[] p : new int[][]{{1, 3}, {-3, 1}, {-2, -2}, {3, -1}}) attach(p[0], 1, cz + p[1], "lily_pad");
         set(2, 0, cz - 2, "sea_pickle[pickles=3,waterlogged=true]");
         set(-2, 0, cz + 2, "sea_pickle[pickles=2,waterlogged=true]");
     }

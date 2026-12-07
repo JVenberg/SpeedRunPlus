@@ -1,4 +1,4 @@
-// First join, help, guide book, tab completion and the lobby menu state.
+// First join, help, guide book, tab completion, command errors and the lobby menu state.
 const nbt = require('prismarine-nbt');
 
 const HELP = ['/srp', '/srp help', '/srp solo', '/srp coop', '/srp battle'];
@@ -11,6 +11,20 @@ const LOBBY_REPLIES = ['/srp pause', '/srp resume', '/srp surrender', '/srp stop
   '/srp start village nonsense', '/srp coop accept', '/srp coop decline', '/srp battle accept', '/srp coop leave',
   '/srp coop request Newbie', '/srp practice leave', '/srp practice retry', '/srp practice bring', '/srp practice pb',
   '/srp practice info', '/srp parkour quit', '/srp triangulation reset', '/srp admin help', '/srp nonsense'];
+const COMMAND_ERRORS = ['/srp coop request', '/srp coop request Nobody', '/srp view nonsense', '/srp solo nonsense',
+  '/srp solo pause extra', '/srp pb extra', '/srp help extra', '/srp triangulation', '/srp triangulation nonsense',
+  '/srp practice nonsense', '/srp practice tp', '/srp practice kit', '/srp practice retry nonsense', '/srp SOLO pb',
+  '/srp admin seed village 5', '/srp practice reset yes extra', '/srp practice retry solo extra', '/srp start a b c',
+  '/srp solo request', '/srp parkour'];
+const OP_ERRORS = ['/srp admin', '/srp admin nonsense', '/srp admin seed', '/srp admin seed nonsense 1',
+  '/srp admin seed village 99', '/srp admin seed village x', '/srp admin stop Nobody', '/srp admin podium',
+  '/srp admin practice', '/srp admin practice unload', '/srp admin podium load extra',
+  '/srp admin seed village 5 extra', '/srp admin stop Admin1 extra', '/srp admin hub'];
+const CONSOLE = ['srp help', 'srp start', 'srp admin help', 'srp admin practice list', 'srp nonsense'];
+const TAB_EDGES = ['/srp SO', '/srp solo', '/srp start VIL', '/srp wp remove x', '/srp view f', '/srp coop request N',
+  '/srp practice tp nonsense ', '/srp practice retry solo ', '/srp help ', '/srp solo pause '];
+const OP_TAB_EDGES = ['/srp admin seed village 1', '/srp admin seed VILLAGE ', '/srp admin seed nonsense ',
+  '/srp admin stop Admin1 '];
 const OP_TAB = ['/srp ', '/srp admin ', '/srp admin practice ', '/srp admin podium ', '/srp admin seed ', '/srp admin seed village ',
   '/srp admin hub ', '/srp admin stop '];
 
@@ -58,4 +72,8 @@ module.exports = async t => {
   check.golden('text/admin-replies', await replies(op, ['/srp admin practice list', '/srp admin podium load',
     '/srp admin podium unload', '/srp admin podium load', '/srp admin stop', '/srp admin practice unload nope',
     '/srp admin practice delete nope']));
+  check.golden('text/command-errors', await replies(newbie, COMMAND_ERRORS));
+  check.golden('text/op-command-errors', await replies(op, OP_ERRORS));
+  check.golden('text/tab-edges', { newbie: await tabs(newbie, TAB_EDGES), op: await tabs(op, OP_TAB_EDGES) });
+  check.golden('text/console-replies', Object.fromEntries(CONSOLE.map(command => [command, t.rcon(command)])));
 };

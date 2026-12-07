@@ -6,6 +6,7 @@ import com.fx.srp.core.Phase;
 import com.fx.srp.managers.GameManager;
 import com.fx.srp.managers.util.WorldManager;
 import com.fx.srp.model.player.Speedrunner;
+import com.fx.srp.model.seed.SeedCategory;
 import com.fx.srp.model.seed.SeedTypeDisplay;
 import com.fx.srp.util.Buttons;
 import com.fx.srp.util.Chat;
@@ -45,6 +46,20 @@ public final class RunFlow {
     public void create(Run run) {
         game.registerRun(run);
         run.getOnlinePlayers().forEach(player -> Chat.info(player, "Creating the world..."));
+    }
+
+    /** Creates the leader's worlds for a solo or coop run, then counts it in. */
+    public void launch(Run run, SeedCategory.SeedType seedType, boolean op) {
+        create(run);
+        worlds.createWorldsForPlayers(List.of(run.getLeader().getPlayer()), seedType, op,
+                message -> run.getOnlinePlayers().forEach(player -> player.sendMessage(message)),
+                sets -> begin(run, sets));
+    }
+
+    /** Creates fresh worlds for each battler, then counts the battle in. */
+    public void launchBattle(Run run) {
+        create(run);
+        worlds.createWorldsForPlayers(run.getOnlinePlayers(), sets -> begin(run, sets));
     }
 
     /** Hands each runner their new worlds, or the leader's, and counts the run in. */

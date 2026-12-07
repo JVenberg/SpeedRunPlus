@@ -1,0 +1,14 @@
+{
+  "pending": [
+    "Ba2  already has a pending request!"
+  ],
+  "alreadySent": [
+    " You've already sent a request! Please wait."
+  ],
+  "acceptNothing": [
+    "You have no pending request!"
+  ],
+  "declineNothing": [
+    "You have no pending request!"
+  ]
+}

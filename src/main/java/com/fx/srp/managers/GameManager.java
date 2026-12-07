@@ -5,9 +5,6 @@ import com.fx.srp.util.Chat;
 import com.fx.srp.config.Text;
 import com.fx.srp.util.Tasks;
 import com.fx.srp.SpeedRunPlus;
-import com.fx.srp.managers.gamemodes.BattleManager;
-import com.fx.srp.managers.gamemodes.CoopManager;
-import com.fx.srp.managers.gamemodes.MultiplayerGameModeManager;
 import com.fx.srp.managers.practice.PracticeManager;
 import com.fx.srp.commands.Action;
 import com.fx.srp.core.Mode;
@@ -24,6 +21,8 @@ import com.fx.srp.managers.util.TriangulationManager;
 import com.fx.srp.managers.util.WorldManager;
 import com.fx.srp.model.player.RunSnapshot;
 import com.fx.srp.model.player.Speedrunner;
+import com.fx.srp.party.Invites;
+import com.fx.srp.party.Parties;
 import com.fx.srp.run.Run;
 import com.fx.srp.run.RunFlow;
 import com.fx.srp.run.RunPause;
@@ -69,9 +68,8 @@ public class GameManager {
 
     private final Runs runs = new Runs();
 
-    // Game modes
-    private final BattleManager battleManager;
-    private final CoopManager coopManager;
+    private final Parties parties;
+    private final Invites battles;
 
     // Utilities
     private final WorldManager worldManager;
@@ -120,9 +118,9 @@ public class GameManager {
         this.shelf = new Shelf(this, runs, pause);
         this.waypoints = new Waypoints(runs);
 
-        // Game mode managers
-        this.battleManager = new BattleManager(plugin, this, worldManager);
-        this.coopManager = new CoopManager(plugin, this, worldManager);
+        long inviteTimeoutMs = plugin.getSettings().maxRequestTimeMs;
+        this.parties = new Parties(this, inviteTimeoutMs);
+        this.battles = new Invites(Mode.BATTLE, inviteTimeoutMs, false, this::isInRun);
 
         this.practiceManager = new PracticeManager(plugin, this);
 
@@ -148,17 +146,38 @@ public class GameManager {
         return sidebar;
     }
 
-    public CoopManager getCoopManager() {
-        return coopManager;
+    public Parties getParties() {
+        return parties;
     }
 
-    /** The manager of a mode's requests; solo has none. */
-    public Optional<MultiplayerGameModeManager> parties(Mode mode) {
+    /** The requests waiting in a mode; solo has none. */
+    public Optional<Invites> invites(Mode mode) {
         switch (mode) {
-            case COOP: return Optional.of(coopManager);
-            case BATTLE: return Optional.of(battleManager);
+            case COOP: return Optional.of(parties.getInvites());
+            case BATTLE: return Optional.of(battles);
             default: return Optional.empty();
         }
+    }
+
+    /** Invites a player to a coop party, or challenges them to a battle. */
+    public void request(Mode mode, Player sender, Player target) {
+        if (mode == Mode.COOP) parties.request(sender, target);
+        else battles.send(sender, target);
+    }
+
+    /** Joins the party that invited the player, or starts the battle they were challenged to. */
+    public void accept(Mode mode, Player target) {
+        if (mode == Mode.COOP) {
+            parties.accept(target);
+            return;
+        }
+        battles.take(target).ifPresent(challenger -> flow.launchBattle(new Run(Mode.BATTLE,
+                List.of(new Speedrunner(challenger), new Speedrunner(target)), new RunClock(0))));
+    }
+
+    /** Turns down the request waiting for the player in a mode. */
+    public void decline(Mode mode, Player target) {
+        invites(mode).ifPresent(invites -> invites.decline(target));
     }
 
     /* ==========================================================
@@ -199,22 +218,14 @@ public class GameManager {
     /** Starts a solo run, or the coop run of the player's party. */
     public void startRun(Player player, Mode mode, SeedCategory.SeedType seedType, boolean op) {
         if (mode == Mode.COOP) {
-            coopManager.start(player, seedType, op);
+            parties.start(player, seedType, op);
             return;
         }
         if (isInRun(player)) {
             Chat.error(player, "You are already in a speedrun!");
             return;
         }
-        launch(new Run(Mode.SOLO, List.of(new Speedrunner(player)), new RunClock(0)), seedType, op);
-    }
-
-    /** Creates the leader's worlds for a new solo or coop run and counts it in. */
-    public void launch(Run run, SeedCategory.SeedType seedType, boolean op) {
-        flow.create(run);
-        worldManager.createWorldsForPlayers(List.of(run.getLeader().getPlayer()), seedType, op,
-                message -> run.getOnlinePlayers().forEach(player -> player.sendMessage(message)),
-                sets -> flow.begin(run, sets));
+        flow.launch(new Run(Mode.SOLO, List.of(new Speedrunner(player)), new RunClock(0)), seedType, op);
     }
 
     /**
@@ -291,7 +302,7 @@ public class GameManager {
         } else {
             registerRun(run);
         }
-        if (run.getMode() == Mode.COOP) coopManager.restoreParty(runners.get(0).getUuid(), saved.getMembers().keySet());
+        if (run.getMode() == Mode.COOP) parties.restore(runners.get(0).getUuid(), saved.getMembers().keySet());
 
         Bukkit.getLogger().info("[SRP] Restored the " + (saved.isStopped() ? "stopped " : "paused ")
                 + run.getMode().id()
@@ -498,7 +509,7 @@ public class GameManager {
     // A battle ends when either runner leaves; the opponent wins
     private void leave(Run run, Player player) {
         switch (run.getMode()) {
-            case COOP: coopManager.handleLeave(run, player); break;
+            case COOP: parties.leaveRun(run, player); break;
             case BATTLE: flow.forfeit(run, player, "Your opponent has left the game!"); break;
             default: flow.abort(run, "");
         }
@@ -518,7 +529,7 @@ public class GameManager {
             return;
         }
         run.ifPresent(r -> leave(r, player));
-        coopManager.handleQuit(player);
+        parties.quit(player);
     }
 
     /**
@@ -643,12 +654,12 @@ public class GameManager {
      * @return the party's member UUIDs, if any
      */
     public Optional<List<UUID>> partyOf(Player player) {
-        return coopManager.partyOf(player);
+        return parties.partyOf(player);
     }
 
     /** Restores a party saved with a practice set, unless its players joined other parties. */
     public void restoreParty(UUID leader, Collection<UUID> members) {
-        coopManager.restoreParty(leader, members);
+        parties.restore(leader, members);
     }
 
     /**
@@ -658,7 +669,7 @@ public class GameManager {
      * @return the game mode
      */
     public Mode lobbyMode(Player player) {
-        return coopManager.partyOf(player).isPresent() ? Mode.COOP : Mode.SOLO;
+        return parties.partyOf(player).isPresent() ? Mode.COOP : Mode.SOLO;
     }
 
     /**
@@ -695,7 +706,7 @@ public class GameManager {
      */
     public void sendPersonalBest(Player player, Mode gameMode) {
         String key = getActiveRun(player).flatMap(splitManager::groupKeyOf).orElseGet(() -> gameMode == Mode.COOP
-                ? coopManager.partyOf(player).map(SplitManager::groupKey).orElse("")
+                ? parties.partyOf(player).map(SplitManager::groupKey).orElse("")
                 : SplitManager.groupKey(List.of(player.getUniqueId())));
         splitManager.sendSummary(player, key);
     }

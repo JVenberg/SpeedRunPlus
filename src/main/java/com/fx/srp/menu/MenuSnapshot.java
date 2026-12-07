@@ -4,8 +4,6 @@ import com.fx.srp.core.Phase;
 import com.fx.srp.commands.Action;
 import com.fx.srp.core.Mode;
 import com.fx.srp.managers.GameManager;
-import com.fx.srp.managers.gamemodes.CoopManager;
-import com.fx.srp.managers.gamemodes.MultiplayerGameModeManager;
 import com.fx.srp.managers.practice.BastionType;
 import com.fx.srp.managers.practice.PracticeFeature;
 import com.fx.srp.managers.practice.PracticeGrounds;
@@ -13,7 +11,9 @@ import com.fx.srp.managers.practice.PracticeKit;
 import com.fx.srp.managers.practice.PracticeManager;
 import com.fx.srp.managers.practice.PracticeSets;
 import com.fx.srp.managers.practice.PracticeTimers;
-import com.fx.srp.model.requests.PendingRequest;
+import com.fx.srp.party.Invite;
+import com.fx.srp.party.Invites;
+import com.fx.srp.party.Parties;
 import com.fx.srp.run.Run;
 import com.fx.srp.run.Waypoints;
 import com.fx.srp.model.seed.SeedCategory.SeedType;
@@ -378,8 +378,8 @@ public class MenuSnapshot {
      * ========================================================== */
     private JsonArray incoming(Player player) {
         JsonArray requests = new JsonArray();
-        multiplayerModes().forEach(mode -> manager(mode).incomingRequest(player.getUniqueId()).ifPresent(request -> {
-            JsonObject json = request(mode, "from", request.getPlayerUUID(), request);
+        multiplayerModes().forEach(mode -> manager(mode).incoming(player.getUniqueId()).ifPresent(request -> {
+            JsonObject json = request(mode, "from", request.getFrom(), request);
             if (mode == Mode.COOP && coop().partyOf(player).isPresent()) {
                 json.addProperty("blocked", "Leave your party first");
             }
@@ -390,12 +390,12 @@ public class MenuSnapshot {
 
     private JsonArray outgoing(UUID sender) {
         JsonArray requests = new JsonArray();
-        multiplayerModes().forEach(mode -> manager(mode).outgoingRequests(sender).forEach((target, request) ->
+        multiplayerModes().forEach(mode -> manager(mode).outgoing(sender).forEach((target, request) ->
                 requests.add(request(mode, "to", target, request))));
         return requests;
     }
 
-    private JsonObject request(Mode mode, String key, UUID other, PendingRequest request) {
+    private JsonObject request(Mode mode, String key, UUID other, Invite request) {
         JsonObject json = new JsonObject();
         json.addProperty(key, name(other));
         json.addProperty("mode", id(mode));
@@ -431,9 +431,9 @@ public class MenuSnapshot {
     private String busyReason(Player viewer, Player other, Mode mode) {
         if (gameManager.isInRun(other)) return "In a run";
         if (mode == Mode.COOP && coop().partyOf(other).isPresent()) return "In another party";
-        Optional<PendingRequest> pending = manager(mode).incomingRequest(other.getUniqueId());
+        Optional<Invite> pending = manager(mode).incoming(other.getUniqueId());
         if (pending.isPresent()) {
-            return pending.get().isByPlayer(viewer.getUniqueId()) ? "Already invited" : "Has another request";
+            return pending.get().isFrom(viewer.getUniqueId()) ? "Already invited" : "Has another request";
         }
         return null;
     }
@@ -482,12 +482,12 @@ public class MenuSnapshot {
         return Stream.of(Mode.COOP, Mode.BATTLE);
     }
 
-    private MultiplayerGameModeManager manager(Mode mode) {
-        return gameManager.parties(mode).orElseThrow();
+    private Invites manager(Mode mode) {
+        return gameManager.invites(mode).orElseThrow();
     }
 
-    private CoopManager coop() {
-        return gameManager.getCoopManager();
+    private Parties coop() {
+        return gameManager.getParties();
     }
 
     private static String id(Mode mode) {

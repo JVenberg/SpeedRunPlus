@@ -1,4 +1,4 @@
-// Coop parties: invites, expiry, shared run and splits, here, leave, pause, finish.
+// Coop parties: invites, refusals, expiry, shared run and splits, here, leave, pause, finish.
 const flows = require('../lib/flows');
 
 const scrubbed = (t, lines) => lines.map(t.scrub);
@@ -18,6 +18,19 @@ module.exports = async t => {
   check.golden('text/coop-invites', {
     Co1: scrubbed(t, lead.since(from.lead)), Co2: scrubbed(t, mate.since(from.mate)), Co3: scrubbed(t, third.since(from.third)),
   });
+
+  const refusals = {
+    memberInvites: (await mate.run('/srp coop request Co3')).map(t.scrub),
+    targetInParty: (await third.run('/srp coop request Co2')).map(t.scrub),
+    alreadyInParty: (await mate.run('/srp coop accept')).map(t.scrub),
+    acceptNothing: (await third.run('/srp coop accept')).map(t.scrub),
+    declineNothing: (await third.run('/srp coop decline')).map(t.scrub),
+  };
+  await lead.run('/srp coop request Co3');
+  refusals.pending = (await lead.run('/srp coop request Co3')).map(t.scrub);
+  await third.run('/srp coop decline');
+  await t.sleep(500);
+  check.golden('text/coop-refusals', refusals);
 
   from = { lead: lead.mark(), third: third.mark() };
   await lead.run('/srp coop request Co3');

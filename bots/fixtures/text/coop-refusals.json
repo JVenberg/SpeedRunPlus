@@ -1,0 +1,20 @@
+{
+  "memberInvites": [
+    "Only Co1 can invite players. Use /srp coop leave to start your own party."
+  ],
+  "targetInParty": [
+    "Co2 is already in a party!"
+  ],
+  "alreadyInParty": [
+    "You are already in a party. Use /srp coop leave first."
+  ],
+  "acceptNothing": [
+    "You have no pending request!"
+  ],
+  "declineNothing": [
+    "You have no pending request!"
+  ],
+  "pending": [
+    "Co3  already has a pending request!"
+  ]
+}

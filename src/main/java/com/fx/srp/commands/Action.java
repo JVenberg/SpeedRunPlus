@@ -52,20 +52,20 @@ public enum Action {
         Player sender = (Player) ctx.getSender();
         Mode gameMode = ctx.get(CommandRegistry.ContextKeys.GAME_MODE.getKey());
         Player target = ctx.get(CommandRegistry.ContextKeys.PLAYER_TARGET.getKey());
-        gameManager.parties(gameMode).ifPresent(parties -> parties.request(sender, target, gameMode));
+        gameManager.request(gameMode, sender, target);
     }, PlayerArgument.of(CommandRegistry.ContextKeys.PLAYER_TARGET.getKey())),
 
     ACCEPT(EnumSet.of(COOP, BATTLE), (gameManager, ctx) -> {
         Mode gameMode = ctx.get(CommandRegistry.ContextKeys.GAME_MODE.getKey());
-        gameManager.parties(gameMode).ifPresent(parties -> parties.accept((Player) ctx.getSender()));
+        gameManager.accept(gameMode, (Player) ctx.getSender());
     }),
 
     DECLINE(EnumSet.of(COOP, BATTLE), (gameManager, ctx) -> {
         Mode gameMode = ctx.get(CommandRegistry.ContextKeys.GAME_MODE.getKey());
-        gameManager.parties(gameMode).ifPresent(parties -> parties.decline((Player) ctx.getSender()));
+        gameManager.decline(gameMode, (Player) ctx.getSender());
     }),
 
-    LEAVE(EnumSet.of(COOP), (gameManager, ctx) -> gameManager.getCoopManager().leave((Player) ctx.getSender())),
+    LEAVE(EnumSet.of(COOP), (gameManager, ctx) -> gameManager.getParties().leave((Player) ctx.getSender())),
 
     PB(EnumSet.of(SOLO, COOP), (gameManager, ctx) -> {
         Mode gameMode = ctx.get(CommandRegistry.ContextKeys.GAME_MODE.getKey());
@@ -74,7 +74,7 @@ public enum Action {
 
     HERE(EnumSet.of(COOP), (gameManager, ctx) -> {
         String note = ctx.<String>getOrDefault(CommandRegistry.ContextKeys.NOTE.getKey(), "");
-        gameManager.getCoopManager().shareLocation((Player) ctx.getSender(), note);
+        gameManager.getParties().shareLocation((Player) ctx.getSender(), note);
     }, StringArgument.<CommandSender>optional(CommandRegistry.ContextKeys.NOTE.getKey(), StringArgument.StringMode.GREEDY)),
 
     VIEW(EnumSet.of(SOLO, COOP), (gameManager, ctx) -> {

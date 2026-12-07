@@ -1,4 +1,4 @@
-// Battles: decline, expiry, accept, in-run rules, surrender as a loss, reset, and a winner.
+// Battles: decline, refusals, expiry, accept, in-run rules, surrender as a loss, reset, and a winner.
 const flows = require('../lib/flows');
 
 const both = (t, a, b, from) => ({ [a.name]: a.since(from[0]).map(t.scrub), [b.name]: b.since(from[1]).map(t.scrub) });
@@ -23,6 +23,18 @@ module.exports = async t => {
   await b.run('/srp battle decline');
   await t.sleep(500);
   check.golden('text/battle-decline', both(t, a, b, from));
+
+  const c = await t.join('Ba3');
+  await a.run('/srp battle request Ba2');
+  check.golden('text/battle-refusals', {
+    pending: (await c.run('/srp battle request Ba2')).map(t.scrub),
+    alreadySent: (await a.run('/srp battle request Ba3')).map(t.scrub),
+    acceptNothing: (await c.run('/srp battle accept')).map(t.scrub),
+    declineNothing: (await c.run('/srp battle decline')).map(t.scrub),
+  });
+  await b.run('/srp battle decline');
+  await c.quit();
+  await t.sleep(500);
 
   from = [a.mark(), b.mark()];
   await a.run('/srp battle request Ba2');

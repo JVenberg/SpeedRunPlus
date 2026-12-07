@@ -1,0 +1,44 @@
+{
+  "/srp admin": [
+    "§cInvalid Command Syntax. Correct command syntax is: §7/srp admin help|hub|podium|practice|seed|stop"
+  ],
+  "/srp admin nonsense": [
+    "§cInvalid Command Syntax. Correct command syntax is: §7/srp admin help|hub|podium|practice|seed|stop"
+  ],
+  "/srp admin seed": [
+    "§cInvalid Command Syntax. Correct command syntax is: §7/srp admin seed <type> <amount>"
+  ],
+  "/srp admin seed nonsense 1": [
+    "§cInvalid Command Argument: §7'nonsense' is not one of the following: mapless, mapless_op, village, village_op, temple, temple_op, shipwreck, shipwreck_op, ruined_portal, unfiltered, random"
+  ],
+  "/srp admin seed village 99": [
+    "§cInvalid Command Argument: §7'99' is not a valid number in the range 1 to 10"
+  ],
+  "/srp admin seed village x": [
+    "§cInvalid Command Argument: §7'x' is not a valid number in the range 1 to 10"
+  ],
+  "/srp admin stop Nobody": [
+    "§cInvalid Command Argument: §7No player found for input 'Nobody'"
+  ],
+  "/srp admin podium": [
+    "§cInvalid Command Syntax. Correct command syntax is: §7/srp admin podium <action>"
+  ],
+  "/srp admin practice": [
+    "§cInvalid Command Syntax. Correct command syntax is: §7/srp admin practice delete|list|unload"
+  ],
+  "/srp admin practice unload": [
+    "§cInvalid Command Syntax. Correct command syntax is: §7/srp admin practice unload <id>"
+  ],
+  "/srp admin podium load extra": [
+    "§cInvalid Command Syntax. Correct command syntax is: §7/srp admin podium"
+  ],
+  "/srp admin seed village 5 extra": [
+    "§cInvalid Command Syntax. Correct command syntax is: §7/srp admin seed <type>"
+  ],
+  "/srp admin stop Admin1 extra": [
+    "§cInvalid Command Syntax. Correct command syntax is: §7/srp admin stop"
+  ],
+  "/srp admin hub": [
+    "§cInvalid Command Syntax. Correct command syntax is: §7/srp admin hub rebuild"
+  ]
+}

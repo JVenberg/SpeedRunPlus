@@ -1,0 +1,41 @@
+{
+  "newbie": {
+    "/srp SO": [],
+    "/srp solo": [],
+    "/srp start VIL": [
+      "village"
+    ],
+    "/srp wp remove x": [],
+    "/srp view f": [
+      "full"
+    ],
+    "/srp coop request N": [
+      "Newbie"
+    ],
+    "/srp practice tp nonsense ": [
+      "no-kit",
+      "solo"
+    ],
+    "/srp practice retry solo ": [],
+    "/srp help ": [],
+    "/srp solo pause ": []
+  },
+  "op": {
+    "/srp admin seed village 1": [
+      "10"
+    ],
+    "/srp admin seed VILLAGE ": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8",
+      "9"
+    ],
+    "/srp admin seed nonsense ": [],
+    "/srp admin stop Admin1 ": []
+  }
+}

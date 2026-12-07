@@ -8,7 +8,7 @@ import com.fx.srp.core.Mode;
 import com.fx.srp.hub.HubLayout.HubSign;
 import com.fx.srp.hub.HubLayout.Pos;
 import com.fx.srp.managers.GameManager;
-import com.fx.srp.managers.gamemodes.MultiplayerGameModeManager;
+import com.fx.srp.party.Invites;
 import com.fx.srp.managers.practice.PracticeFeature;
 import com.fx.srp.managers.practice.PracticeManager;
 import com.fx.srp.managers.practice.PracticeTimers;
@@ -174,8 +174,8 @@ public final class HubListener implements Listener {
 
     private void sendIncoming(Player player, Mode mode) {
         String id = mode.name().toLowerCase(Locale.ROOT);
-        manager(mode).incomingRequest(player.getUniqueId()).ifPresent(request -> {
-            Chat.info(player, name(request.getPlayerUUID()) + " invited you to " + id + ":");
+        manager(mode).incoming(player.getUniqueId()).ifPresent(request -> {
+            Chat.info(player, name(request.getFrom()) + " invited you to " + id + ":");
             sendRow(player, List.of(button("Accept", "/srp " + id + " accept", ChatColor.GREEN),
                     button("Decline", "/srp " + id + " decline", ChatColor.RED)));
         });
@@ -210,8 +210,8 @@ public final class HubListener implements Listener {
         return gameManager.getPracticeManager();
     }
 
-    private MultiplayerGameModeManager manager(Mode mode) {
-        return gameManager.parties(mode).orElseThrow();
+    private Invites manager(Mode mode) {
+        return gameManager.invites(mode).orElseThrow();
     }
 
     private static TextComponent button(String label, String command, ChatColor color) {

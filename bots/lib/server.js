@@ -83,6 +83,8 @@ async function start() {
   docker('run', '-d', '--name', NAME, '-p', `${PORT}:25565`,
     '-e', 'EULA=TRUE', '-e', 'TYPE=PAPER', '-e', 'VERSION=1.16.1', '-e', 'PAPER_BUILD=138', '-e', 'MEMORY=2G',
     '-e', 'ONLINE_MODE=FALSE', '-e', 'LEVEL_TYPE=FLAT', '-e', 'SPAWN_PROTECTION=0',
+    // Bots spawned in unloaded chunks hang mid-air; the vanilla fly kick would end the suite
+    '-e', 'ALLOW_FLIGHT=TRUE',
     // One worldgen thread: 1.16.1 bastion generation races and crashes the server
     '-e', 'JVM_OPTS=-XX:ActiveProcessorCount=2',
     '-e', 'ENABLE_RCON=true', '-e', 'RCON_PASSWORD=bots', '-e', 'MAX_PLAYERS=20', '-e', 'VIEW_DISTANCE=6',

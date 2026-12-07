@@ -1,0 +1,62 @@
+{
+  "/srp coop request": [
+    "§cInvalid Command Syntax. Correct command syntax is: §7/srp coop request <target>"
+  ],
+  "/srp coop request Nobody": [
+    "§cInvalid Command Argument: §7No player found for input 'Nobody'"
+  ],
+  "/srp view nonsense": [
+    "§cInvalid Command Argument: §7'nonsense' is not one of the following: full, compact, coords, timer, off"
+  ],
+  "/srp solo nonsense": [
+    "§cInvalid Command Syntax. Correct command syntax is: §7/srp solo pause|pb|reset|resume|start|stop|surrender|view|waypoint|wp"
+  ],
+  "/srp solo pause extra": [
+    "§cInvalid Command Syntax. Correct command syntax is: §7/srp solo pause"
+  ],
+  "/srp pb extra": [
+    "§cInvalid Command Syntax. Correct command syntax is: §7/srp solo pb"
+  ],
+  "/srp help extra": [
+    "§cInvalid Command Syntax. Correct command syntax is: §7/srp help"
+  ],
+  "/srp triangulation": [
+    "§cInvalid Command Syntax. Correct command syntax is: §7/srp triangulation reset"
+  ],
+  "/srp triangulation nonsense": [
+    "§cInvalid Command Syntax. Correct command syntax is: §7/srp triangulation reset"
+  ],
+  "/srp practice nonsense": [
+    "§cInvalid Command Syntax. Correct command syntax is: §7/srp practice bring|info|kit|leave|pb|rebuild|reset|retry|solo|tp"
+  ],
+  "/srp practice tp": [
+    "§cInvalid Command Syntax. Correct command syntax is: §7/srp practice tp <feature> [option1] [option2] [option3]"
+  ],
+  "/srp practice kit": [
+    "§cInvalid Command Syntax. Correct command syntax is: §7/srp practice kit <kit>"
+  ],
+  "/srp practice retry nonsense": [
+    "§cRetry only takes solo."
+  ],
+  "/srp SOLO pb": [
+    "§eNo runs recorded for this group yet."
+  ],
+  "/srp admin seed village 5": [
+    "§cI'm sorry, but you do not have permission to perform this command. Please contact the server administrators if you believe that this is in error."
+  ],
+  "/srp practice reset yes extra": [
+    "§cInvalid Command Syntax. Correct command syntax is: §7/srp practice reset"
+  ],
+  "/srp practice retry solo extra": [
+    "§cInvalid Command Syntax. Correct command syntax is: §7/srp practice retry"
+  ],
+  "/srp start a b c": [
+    "§cInvalid Command Syntax. Correct command syntax is: §7/srp solo start [type]"
+  ],
+  "/srp solo request": [
+    "§cInvalid Command Syntax. Correct command syntax is: §7/srp solo pause|pb|reset|resume|start|stop|surrender|view|waypoint|wp"
+  ],
+  "/srp parkour": [
+    "§cInvalid Command Syntax. Correct command syntax is: §7/srp parkour quit"
+  ]
+}

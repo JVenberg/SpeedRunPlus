@@ -1,5 +1,6 @@
 package com.fx.srp.commands;
 
+import com.fx.srp.core.Mode;
 import com.fx.srp.util.Chat;
 import cloud.commandframework.arguments.CommandArgument;
 import cloud.commandframework.arguments.standard.EnumArgument;
@@ -27,78 +28,98 @@ import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static com.fx.srp.core.Mode.BATTLE;
+import static com.fx.srp.core.Mode.COOP;
+import static com.fx.srp.core.Mode.SOLO;
+
 @Getter
 public enum Action {
 
-    START(Action::start, seedArgument(CommandRegistry.ContextKeys.SEED_TYPE, true),
+    START(EnumSet.of(SOLO, COOP), Action::start, seedArgument(CommandRegistry.ContextKeys.SEED_TYPE, true),
             seedArgument(CommandRegistry.ContextKeys.SEED_VARIANT, false)),
 
-    RESET((gameManager, ctx) -> {
+    RESET(EnumSet.of(SOLO, BATTLE), (gameManager, ctx) -> {
         Player sender = (Player) ctx.getSender();
-        GameMode gameMode = ctx.get(CommandRegistry.ContextKeys.GAME_MODE.getKey());
-        gameMode.getManager().reset(sender);
+        Mode gameMode = ctx.get(CommandRegistry.ContextKeys.GAME_MODE.getKey());
+        gameManager.manager(gameMode).reset(sender);
     }),
 
-    STOP((gameManager, ctx) -> gameManager.stopRun((Player) ctx.getSender())),
+    STOP(EnumSet.of(SOLO, COOP, BATTLE), (gameManager, ctx) -> gameManager.stopRun((Player) ctx.getSender())),
 
-    SURRENDER((gameManager, ctx) -> gameManager.surrender((Player) ctx.getSender())),
+    SURRENDER(EnumSet.of(SOLO, COOP, BATTLE), (gameManager, ctx) -> gameManager.surrender((Player) ctx.getSender())),
 
-    REQUEST((gameManager, ctx) -> {
+    REQUEST(EnumSet.of(COOP, BATTLE), (gameManager, ctx) -> {
         Player sender = (Player) ctx.getSender();
-        GameMode gameMode = ctx.get(CommandRegistry.ContextKeys.GAME_MODE.getKey());
+        Mode gameMode = ctx.get(CommandRegistry.ContextKeys.GAME_MODE.getKey());
         Player target = ctx.get(CommandRegistry.ContextKeys.PLAYER_TARGET.getKey());
-        gameMode.getManager().asMultiplayerManager().ifPresent(gameModeManager ->
+        gameManager.manager(gameMode).asMultiplayerManager().ifPresent(gameModeManager ->
                 gameModeManager.request(sender, target, gameMode)
         );
     }, PlayerArgument.of(CommandRegistry.ContextKeys.PLAYER_TARGET.getKey())),
 
-    ACCEPT((gameManager, ctx) -> {
-        GameMode gameMode = ctx.get(CommandRegistry.ContextKeys.GAME_MODE.getKey());
-        gameMode.getManager().asMultiplayerManager().ifPresent(gameModeManager ->
+    ACCEPT(EnumSet.of(COOP, BATTLE), (gameManager, ctx) -> {
+        Mode gameMode = ctx.get(CommandRegistry.ContextKeys.GAME_MODE.getKey());
+        gameManager.manager(gameMode).asMultiplayerManager().ifPresent(gameModeManager ->
                 gameModeManager.accept((Player) ctx.getSender())
         );
     }),
 
-    DECLINE((gameManager, ctx) -> {
-        GameMode gameMode = ctx.get(CommandRegistry.ContextKeys.GAME_MODE.getKey());
-        gameMode.getManager().asMultiplayerManager().ifPresent(gameModeManager ->
+    DECLINE(EnumSet.of(COOP, BATTLE), (gameManager, ctx) -> {
+        Mode gameMode = ctx.get(CommandRegistry.ContextKeys.GAME_MODE.getKey());
+        gameManager.manager(gameMode).asMultiplayerManager().ifPresent(gameModeManager ->
                 gameModeManager.decline((Player) ctx.getSender())
         );
     }),
 
-    LEAVE((gameManager, ctx) -> {
-        GameMode gameMode = ctx.get(CommandRegistry.ContextKeys.GAME_MODE.getKey());
-        if (gameMode.getManager() instanceof CoopManager) {
-            ((CoopManager) gameMode.getManager()).leave((Player) ctx.getSender());
+    LEAVE(EnumSet.of(COOP), (gameManager, ctx) -> {
+        Mode gameMode = ctx.get(CommandRegistry.ContextKeys.GAME_MODE.getKey());
+        if (gameManager.manager(gameMode) instanceof CoopManager) {
+            ((CoopManager) gameManager.manager(gameMode)).leave((Player) ctx.getSender());
         }
     }),
 
-    PB((gameManager, ctx) -> {
-        GameMode gameMode = ctx.get(CommandRegistry.ContextKeys.GAME_MODE.getKey());
+    PB(EnumSet.of(SOLO, COOP), (gameManager, ctx) -> {
+        Mode gameMode = ctx.get(CommandRegistry.ContextKeys.GAME_MODE.getKey());
         gameManager.sendPersonalBest((Player) ctx.getSender(), gameMode);
     }),
 
-    HERE((gameManager, ctx) -> {
-        GameMode gameMode = ctx.get(CommandRegistry.ContextKeys.GAME_MODE.getKey());
+    HERE(EnumSet.of(COOP), (gameManager, ctx) -> {
+        Mode gameMode = ctx.get(CommandRegistry.ContextKeys.GAME_MODE.getKey());
         String note = ctx.<String>getOrDefault(CommandRegistry.ContextKeys.NOTE.getKey(), "");
-        if (gameMode.getManager() instanceof CoopManager) {
-            ((CoopManager) gameMode.getManager()).shareLocation((Player) ctx.getSender(), note);
+        if (gameManager.manager(gameMode) instanceof CoopManager) {
+            ((CoopManager) gameManager.manager(gameMode)).shareLocation((Player) ctx.getSender(), note);
         }
     }, StringArgument.<CommandSender>optional(CommandRegistry.ContextKeys.NOTE.getKey(), StringArgument.StringMode.GREEDY)),
 
-    VIEW((gameManager, ctx) -> {
-        GameMode gameMode = ctx.get(CommandRegistry.ContextKeys.GAME_MODE.getKey());
+    VIEW(EnumSet.of(SOLO, COOP), (gameManager, ctx) -> {
+        Mode gameMode = ctx.get(CommandRegistry.ContextKeys.GAME_MODE.getKey());
         SidebarView view = ctx.<SidebarView>getOrDefault(CommandRegistry.ContextKeys.VIEW.getKey(), null);
         gameManager.setSidebarView((Player) ctx.getSender(), view, gameMode);
     }, EnumArgument.optional(SidebarView.class, CommandRegistry.ContextKeys.VIEW.getKey())),
 
-    PAUSE((gameManager, ctx) -> gameManager.pauseRun((Player) ctx.getSender(), true)),
+    PAUSE(EnumSet.of(SOLO, COOP), (gameManager, ctx) -> gameManager.pauseRun((Player) ctx.getSender(), true)),
 
-    RESUME((gameManager, ctx) -> gameManager.pauseRun((Player) ctx.getSender(), false)),
+    RESUME(EnumSet.of(SOLO, COOP), (gameManager, ctx) -> gameManager.pauseRun((Player) ctx.getSender(), false)),
 
-    WAYPOINT(Action::waypoint, waypointArgument()),
+    WAYPOINT(EnumSet.of(SOLO, COOP), Action::waypoint, waypointArgument()),
 
-    WP(Action::waypoint, waypointArgument());
+    WP(EnumSet.of(SOLO, COOP), Action::waypoint, waypointArgument());
+
+    // Actions that start or join a run, so they are refused during one
+    private static final Set<Action> BEFORE_RUN = Collections.unmodifiableSet(EnumSet.of(START, REQUEST, ACCEPT, DECLINE));
+
+    public boolean supports(Mode mode) {
+        return modes.contains(mode);
+    }
+
+    public boolean isAllowedDuringRun(Mode mode) {
+        return supports(mode) && !BEFORE_RUN.contains(this);
+    }
+
+    public static Set<Action> of(Mode mode) {
+        return Arrays.stream(values()).filter(action -> action.supports(mode))
+                .collect(Collectors.toCollection(() -> EnumSet.noneOf(Action.class)));
+    }
 
     /** Actions that also work without a mode word, as {@code /srp <action>}. */
     public static final Set<Action> SHORTCUTS = Collections.unmodifiableSet(EnumSet.of(PAUSE, RESUME, WAYPOINT, WP,
@@ -114,7 +135,7 @@ public enum Action {
 
     private static void start(GameManager gameManager, CommandContext<CommandSender> ctx) {
         Player sender = (Player) ctx.getSender();
-        GameMode gameMode = ctx.get(CommandRegistry.ContextKeys.GAME_MODE.getKey());
+        Mode gameMode = ctx.get(CommandRegistry.ContextKeys.GAME_MODE.getKey());
         List<String> words = Stream.of(CommandRegistry.ContextKeys.SEED_TYPE, CommandRegistry.ContextKeys.SEED_VARIANT)
                 .map(key -> ctx.<String>getOrDefault(key.getKey(), null))
                 .filter(Objects::nonNull)
@@ -127,7 +148,7 @@ public enum Action {
             return;
         }
         if (gameManager.refusesNewRun(sender, gameMode)) return;
-        gameMode.getManager().start(sender, seedType.orElse(null), op);
+        gameManager.manager(gameMode).start(sender, seedType.orElse(null), op);
     }
 
     private static CommandArgument<CommandSender, String> seedArgument(CommandRegistry.ContextKeys key, boolean typeFirst) {
@@ -151,16 +172,20 @@ public enum Action {
                 .build();
     }
 
+    private final Set<Mode> modes;
     private final BiConsumer<GameManager, CommandContext<CommandSender>> executor;
     private final List<CommandArgument<CommandSender, ?>> arguments;
 
     /**
      * Creates an action for the SRP Commands.
      *
+     * @param modes the game modes that offer this action
      * @param executor the executor for the command
      */
     @SafeVarargs
-    Action(BiConsumer<GameManager, CommandContext<CommandSender>> executor, CommandArgument<CommandSender, ?>... args) {
+    Action(Set<Mode> modes, BiConsumer<GameManager, CommandContext<CommandSender>> executor,
+           CommandArgument<CommandSender, ?>... args) {
+        this.modes = modes;
         this.executor = executor;
         this.arguments = new ArrayList<>();
         if (args != null) this.arguments.addAll(Arrays.asList(args));

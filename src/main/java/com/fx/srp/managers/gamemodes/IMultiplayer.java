@@ -1,6 +1,6 @@
 package com.fx.srp.managers.gamemodes;
 
-import com.fx.srp.commands.GameMode;
+import com.fx.srp.core.Mode;
 import org.bukkit.entity.Player;
 
 /**
@@ -23,7 +23,7 @@ public interface IMultiplayer {
      * @param target the player receiving the multiplayer request
      * @param gameMode the game mode requested
      */
-    void request(Player sender, Player target, GameMode gameMode);
+    void request(Player sender, Player target, Mode gameMode);
 
     /**
      * Accepts a pending multiplayer speedrun request for the given player.

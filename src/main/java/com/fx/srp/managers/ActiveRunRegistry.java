@@ -1,6 +1,6 @@
 package com.fx.srp.managers;
 
-import com.fx.srp.model.run.Speedrun;
+import com.fx.srp.run.Run;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -18,7 +18,7 @@ import java.util.stream.Collectors;
  * participating in them.
  *
  * <p>This singleton class allows tracking, adding, removing, and querying
- * active runs. Each player is associated with a single {@link Speedrun} at a time.</p>
+ * active runs. Each player is associated with a single {@link Run} at a time.</p>
  *
  * <p>Provides a singleton instance accessible via {@link #getINSTANCE()}.
  */
@@ -27,7 +27,7 @@ public class ActiveRunRegistry {
 
     @Getter private static final ActiveRunRegistry INSTANCE = new ActiveRunRegistry();
 
-    private final Map<UUID, Speedrun> activeRuns = new ConcurrentHashMap<>();
+    private final Map<UUID, Run> activeRuns = new ConcurrentHashMap<>();
 
     /**
      * Checks whether the given player is currently participating in any active run.
@@ -43,9 +43,9 @@ public class ActiveRunRegistry {
      * Registers a player in an active run.
      *
      * @param playerId the UUID of the player
-     * @param run the {@link Speedrun} the player is participating in
+     * @param run the {@link Run} the player is participating in
      */
-    public void addRun(UUID playerId, Speedrun run) {
+    public void addRun(UUID playerId, Run run) {
         activeRuns.put(playerId, run);
     }
 
@@ -62,18 +62,18 @@ public class ActiveRunRegistry {
      * Retrieves the active run associated with a player.
      *
      * @param playerId the UUID of the player
-     * @return the {@link Speedrun} the player is in, or {@code null} if none
+     * @return the {@link Run} the player is in, or {@code null} if none
      */
-    public Speedrun getActiveRun(UUID playerId) {
+    public Run getActiveRun(UUID playerId) {
         return activeRuns.get(playerId);
     }
 
     /**
      * Returns a collection of all currently active runs.
      *
-     * @return a {@link Collection} of {@link Speedrun} objects
+     * @return a {@link Collection} of {@link Run} objects
      */
-    public Collection<Speedrun> getAllRuns() {
+    public Collection<Run> getAllRuns() {
         return activeRuns.values();
     }
 
@@ -91,7 +91,7 @@ public class ActiveRunRegistry {
      *
      * @return a {@link List} of player UUIDs
      */
-    public List<UUID> getAllPlayersInRun(Speedrun run) {
+    public List<UUID> getAllPlayersInRun(Run run) {
         return activeRuns.entrySet().stream()
                 .filter(entry -> entry.getValue() == run)
                 .map(Map.Entry::getKey)

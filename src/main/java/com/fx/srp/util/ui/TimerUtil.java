@@ -1,9 +1,9 @@
 package com.fx.srp.util.ui;
 
+import com.fx.srp.core.RunClock;
 import com.fx.srp.util.time.TimeFormatter;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
-import org.apache.commons.lang.time.StopWatch;
 import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 import org.bukkit.scoreboard.Score;
@@ -37,14 +37,14 @@ public class TimerUtil {
      * Creates a timer for multiple players.
      *
      * @param players   the list of {@code Player}s to add timers for
-     * @param stopwatch the {@link StopWatch} used to track the timer
+     * @param clock the run clock the timer shows
      */
-    public static void createTimer(List<Player> players, StopWatch stopwatch) {
-        players.forEach(player -> createTimer(player, stopwatch));
+    public static void createTimer(List<Player> players, RunClock clock) {
+        players.forEach(player -> createTimer(player, clock));
     }
 
     // Create a time objective on a given player's scoreboard
-    private static void createTimer(Player player, StopWatch stopWatch) {
+    private static void createTimer(Player player, RunClock clock) {
         if (player == null || !player.isOnline()) return;
 
         // Get the player's scoreboard and the timer within it, exit prematurely if it already exists
@@ -61,7 +61,7 @@ public class TimerUtil {
         if (team == null) team = scoreboard.registerNewTeam(TEAM_ID);
         team.addEntry(TEAM_SIDEBAR_ANCHOR); // Anchoring the team to the sidebar
         team.setPrefix("");
-        team.setSuffix(TEAM_TIMER_ANCHOR + new TimeFormatter(stopWatch).withHours().withSuperscriptMs().format());
+        team.setSuffix(clockText(clock));
 
         // Set the (team) timer
         timer.getScore(TEAM_SIDEBAR_ANCHOR).setScore(MAX_LINES);
@@ -73,9 +73,9 @@ public class TimerUtil {
      * If the player is {@code null}, offline, or does not have a team with the timer ID, this method does nothing.
      *
      * @param player    the {@code Player} whose timer should be updated
-     * @param stopWatch the {@link StopWatch} used to track the timer
+     * @param clock the run clock the timer shows
      */
-    public static void updateTimer(Player player, StopWatch stopWatch) {
+    public static void updateTimer(Player player, RunClock clock) {
         if (player == null || !player.isOnline()) return;
 
         // Get the player's scoreboard and their team, exit prematurely if it does not already exist
@@ -83,10 +83,14 @@ public class TimerUtil {
         if (team == null) return;
 
         // Update the timer
-        team.setSuffix(TEAM_TIMER_ANCHOR +  new TimeFormatter(stopWatch).withHours().withSuperscriptMs().format());
+        team.setSuffix(clockText(clock));
     }
 
     /** Shows or hides the player's timer sidebar. */
+    private static String clockText(RunClock clock) {
+        return TEAM_TIMER_ANCHOR + new TimeFormatter(clock.elapsedMs()).withHours().withSuperscriptMs().format();
+    }
+
     public static void setVisible(Player player, boolean visible) {
         if (player == null || !player.isOnline()) return;
         Objective timer = player.getScoreboard().getObjective(TIMER_OBJECTIVE_ID);

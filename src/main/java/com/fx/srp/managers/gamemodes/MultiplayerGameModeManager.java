@@ -3,11 +3,10 @@ package com.fx.srp.managers.gamemodes;
 import com.fx.srp.util.Chat;
 import com.fx.srp.util.Tasks;
 import com.fx.srp.SpeedRunPlus;
-import com.fx.srp.commands.GameMode;
+import com.fx.srp.core.Mode;
 import com.fx.srp.managers.GameManager;
 import com.fx.srp.managers.util.WorldManager;
 import com.fx.srp.model.requests.PendingRequest;
-import com.fx.srp.model.run.Speedrun;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
@@ -30,11 +29,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * Concrete subclasses are responsible for implementing game mode–specific
  * behavior on top of this shared infrastructure.
  * </p>
- *
- * @param <T> the specific type of {@link Speedrun} managed by this game mode
  */
-public abstract class MultiplayerGameModeManager<T extends Speedrun>
-        extends GameModeManager<T> implements IMultiplayer {
+public abstract class MultiplayerGameModeManager extends GameModeManager implements IMultiplayer {
 
     // Track requests
     protected final Map<UUID, PendingRequest> pendingRequests = new ConcurrentHashMap<>();
@@ -67,7 +63,7 @@ public abstract class MultiplayerGameModeManager<T extends Speedrun>
      * @param target the player being requested
      */
     @Override
-    public void request(Player sender, Player target, GameMode gameMode){
+    public void request(Player sender, Player target, Mode gameMode){
         // A player cannot challenge nobody
         if (target == null) {
             Chat.error(sender, "You must specify a player to target with!");

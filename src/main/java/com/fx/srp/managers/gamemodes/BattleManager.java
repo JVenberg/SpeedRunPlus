@@ -1,16 +1,16 @@
 package com.fx.srp.managers.gamemodes;
 
+import com.fx.srp.core.Phase;
 import com.fx.srp.util.Chat;
 import com.fx.srp.SpeedRunPlus;
 import com.fx.srp.managers.GameManager;
 import com.fx.srp.managers.util.WorldManager;
-import com.fx.srp.model.run.Speedrun;
+import com.fx.srp.run.Run;
 import com.fx.srp.model.player.Speedrunner;
-import com.fx.srp.model.run.BattleSpeedrun;
 import com.fx.srp.util.time.TimeFormatter;
-import com.fx.srp.commands.GameMode;
+import com.fx.srp.core.Mode;
 import lombok.NonNull;
-import org.apache.commons.lang.time.StopWatch;
+import com.fx.srp.core.RunClock;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -23,12 +23,12 @@ import java.util.*;
  * <p>Responsibilities include:</p>
  * <ul>
  *     <li>Tracking pending battle requests and enforcing timeouts</li>
- *     <li>Starting and stopping {@link BattleSpeedrun} instances</li>
+ *     <li>Starting and stopping {@link Run} instances</li>
  *     <li>Resetting player worlds and state</li>
  *     <li>Determining winners and results</li>
  * </ul>
  */
-public class BattleManager extends MultiplayerGameModeManager<BattleSpeedrun> {
+public class BattleManager extends MultiplayerGameModeManager {
 
     /**
      * Constructs a new BattleManager.
@@ -45,9 +45,9 @@ public class BattleManager extends MultiplayerGameModeManager<BattleSpeedrun> {
      *                       ACCEPT BATTLE
      * ========================================================== */
     /**
-     * Accepts a pending battle request and starts a {@link BattleSpeedrun}.
+     * Accepts a pending battle request and starts a {@link Run}.
      *
-     * <p>Sets up a shared {@link StopWatch}, captures player states, and more.</p>
+     * <p>Sets up a shared {@link RunClock}, captures player states, and more.</p>
      *
      * @param challengee the player accepting the request
      */
@@ -56,18 +56,10 @@ public class BattleManager extends MultiplayerGameModeManager<BattleSpeedrun> {
         Player challenger = getRequestSender(challengee);
         if (challenger == null) return;
 
-        // Setup stopwatch
-        StopWatch stopWatch = new StopWatch();
-        Speedrunner challengerSpeedrunner = new Speedrunner(challenger, stopWatch);
-        Speedrunner challengeeSpeedrunner = new Speedrunner(challengee, stopWatch);
-
-        BattleSpeedrun battleSpeedrun = new BattleSpeedrun(
-                GameMode.BATTLE,
-                challengerSpeedrunner,
-                challengeeSpeedrunner,
-                stopWatch,
-                null
-        );
+        Speedrunner challengerSpeedrunner = new Speedrunner(challenger);
+        Speedrunner challengeeSpeedrunner = new Speedrunner(challengee);
+        Run battleSpeedrun = new Run(Mode.BATTLE, List.of(challengerSpeedrunner, challengeeSpeedrunner),
+                new RunClock(0));
         gameManager.registerRun(battleSpeedrun);
 
         initializeRun(battleSpeedrun);
@@ -79,11 +71,9 @@ public class BattleManager extends MultiplayerGameModeManager<BattleSpeedrun> {
             WorldManager.WorldSet challengerWorldSet = sets.get(challenger.getUniqueId());
             WorldManager.WorldSet challengeeWorldSet = sets.get(challengee.getUniqueId());
 
-            // Assign them the world sets and set the shared seed
+            // Assign them the world sets
             challengerSpeedrunner.setWorldSet(challengerWorldSet);
             challengeeSpeedrunner.setWorldSet(challengeeWorldSet);
-            battleSpeedrun.setSeed(challengerWorldSet.getOverworld().getSeed());
-            battleSpeedrun.setSeedType(challengerWorldSet.getSeedType());
 
             // Freeze the players
             challengerSpeedrunner.freeze();
@@ -105,7 +95,7 @@ public class BattleManager extends MultiplayerGameModeManager<BattleSpeedrun> {
      *                       RESET BATTLE
      * ========================================================== */
     /**
-     * Resets the worlds and state of a player in a {@link BattleSpeedrun}.
+     * Resets the worlds and state of a player in a {@link Run}.
      *
      * <p>Teleports the player, recreates worlds, and restores state.</p>
      *
@@ -114,32 +104,29 @@ public class BattleManager extends MultiplayerGameModeManager<BattleSpeedrun> {
     @Override
     public void reset(Player player) {
         // If not already in a speedrun
-        Optional<Speedrun> optional = gameManager.getActiveRun(player);
+        Optional<Run> optional = gameManager.getActiveRun(player).filter(run -> run.getMode() == Mode.BATTLE);
         if (optional.isEmpty()) {
             Chat.error(player, "You are not in a speedrun!");
             return;
         }
 
         // Get the run
-        BattleSpeedrun battleSpeedrun = (BattleSpeedrun) optional.get();
+        Run battleSpeedrun = optional.get();
 
         // Get the speedrunner trying to reset
-        Optional<Speedrunner> speedrunner = gameManager.getSpeedrunner(player);
+        Optional<Speedrunner> speedrunner = gameManager.getRunner(player);
         if (speedrunner.isEmpty()) return;
-
-        // Get the seed of the existing world
-        Long seed = battleSpeedrun.getSeed();
 
         Chat.info(player, "Resetting the world...");
 
-        recreateWorldsForReset(speedrunner.get(), seed, () -> {});
+        recreateWorldsForReset(battleSpeedrun, speedrunner.get(), () -> {});
     }
 
     /* ==========================================================
      *                       STOP BATTLE
      * ========================================================== */
     /**
-     * Stops a {@link BattleSpeedrun}, showing results to both players.
+     * Stops a {@link Run}, showing results to both players.
      *
      * <p>Displays titles with winner/loser information and formatted run time.
      * Calls {@link GameModeManager#finishRun} for cleanup.</p>
@@ -149,20 +136,20 @@ public class BattleManager extends MultiplayerGameModeManager<BattleSpeedrun> {
     @Override
     public void stop(@NonNull Player winner) {
         // If not already in a speedrun
-        Optional<Speedrun> optional = gameManager.getActiveRun(winner);
+        Optional<Run> optional = gameManager.getActiveRun(winner).filter(run -> run.getMode() == Mode.BATTLE);
         if (optional.isEmpty()) {
             Chat.error(winner, "You are not in a speedrun!");
             return;
         }
 
         // Get the run
-        BattleSpeedrun battleSpeedrun = (BattleSpeedrun) optional.get();
+        Run battleSpeedrun = optional.get();
 
         // Update the state
-        battleSpeedrun.setState(Speedrun.State.FINISHED);
+        battleSpeedrun.setPhase(Phase.FINISHED);
 
         // Get the final time
-        String formattedTime = new TimeFormatter(battleSpeedrun.getStopWatch())
+        String formattedTime = new TimeFormatter(battleSpeedrun.getClock().elapsedMs())
                 .withHours()
                 .withSuperscriptMs()
                 .format();
@@ -193,15 +180,15 @@ public class BattleManager extends MultiplayerGameModeManager<BattleSpeedrun> {
      *                       ABORT BATTLE
      * ========================================================== */
     @Override
-    public void abort(@NonNull Speedrun run, CommandSender sender, String reason) {
-        BattleSpeedrun battleSpeedrun = (BattleSpeedrun) run;
+    public void abort(@NonNull Run run, CommandSender sender, String reason) {
+        Run battleSpeedrun = run;
 
         // If the sender is a participant, the opponent wins
         List<Player> players = gameManager.getAllPlayersInRun(run);
         if (sender instanceof Player && players.contains((Player) sender)) {
             // Determine winner and loser
-            Player challenger = battleSpeedrun.getChallenger().getPlayer();
-            Player challengee = battleSpeedrun.getChallengee().getPlayer();
+            Player challenger = battleSpeedrun.getLeader().getPlayer();
+            Player challengee = battleSpeedrun.getRunners().get(1).getPlayer();
             Player winner = sender.equals(challenger) ? challengee : challenger;
 
             // End the battleSpeedrun
@@ -216,9 +203,9 @@ public class BattleManager extends MultiplayerGameModeManager<BattleSpeedrun> {
     /* ==========================================================
      *                       HELPERS
      * ========================================================== */
-    private Player getOpponent(BattleSpeedrun battleSpeedrun, Player player) {
-        Player challenger = battleSpeedrun.getChallenger().getPlayer();
-        if (challenger.equals(player)) return battleSpeedrun.getChallengee().getPlayer();
+    private Player getOpponent(Run battleSpeedrun, Player player) {
+        Player challenger = battleSpeedrun.getLeader().getPlayer();
+        if (challenger.equals(player)) return battleSpeedrun.getRunners().get(1).getPlayer();
         return challenger;
     }
 }

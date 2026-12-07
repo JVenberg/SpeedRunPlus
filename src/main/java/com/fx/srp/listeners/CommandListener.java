@@ -2,9 +2,9 @@ package com.fx.srp.listeners;
 
 import com.fx.srp.util.Chat;
 import com.fx.srp.commands.Action;
-import com.fx.srp.commands.GameMode;
+import com.fx.srp.core.Mode;
 import com.fx.srp.managers.GameManager;
-import com.fx.srp.model.run.Speedrun;
+import com.fx.srp.run.Run;
 import lombok.AllArgsConstructor;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -53,7 +53,7 @@ public class CommandListener implements Listener {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onCommand(PlayerCommandPreprocessEvent event) {
         Player player = event.getPlayer();
-        Optional<Speedrun> run = gameManager.getActiveRun(player);
+        Optional<Run> run = gameManager.getActiveRun(player);
         if (run.isEmpty() && gameManager.getPracticeManager().isInGrounds(player)) expandPractice(event);
         if (expandShortcut(event, player, run.orElse(null))) return;
 
@@ -85,7 +85,7 @@ public class CommandListener implements Listener {
      *
      * @return {@code true} if the command was handled here and needs no further checks
      */
-    private boolean expandShortcut(PlayerCommandPreprocessEvent event, Player player, Speedrun run) {
+    private boolean expandShortcut(PlayerCommandPreprocessEvent event, Player player, Run run) {
         String[] parts = event.getMessage().substring(1).split(" ", 3);
         if (parts.length < 2 || !"srp".equalsIgnoreCase(parts[0])) return false;
         Optional<Action> action = Arrays.stream(Action.values())
@@ -96,7 +96,7 @@ public class CommandListener implements Listener {
             block(event, player, "You're already in a run.");
             return true;
         }
-        Optional<GameMode> stoppedMode = run == null ? gameManager.stoppedRunMode(player) : Optional.empty();
+        Optional<Mode> stoppedMode = run == null ? gameManager.stoppedRunMode(player) : Optional.empty();
         boolean anywhere = action.get() == Action.VIEW || action.get() == Action.PB || action.get() == Action.START
                 || (stoppedMode.isPresent() && STOPPED_RUN_ACTIONS.contains(action.get()));
         if (run == null && !anywhere) {
@@ -105,7 +105,7 @@ public class CommandListener implements Listener {
                     : "You're not in a run.");
             return true;
         }
-        GameMode mode = gameManager.shortcutMode(player);
+        Mode mode = gameManager.shortcutMode(player);
         String rest = parts.length > 2 ? " " + parts[2] : "";
         event.setMessage("/srp " + mode.name().toLowerCase(Locale.ROOT) + " " + parts[1] + rest);
         return false;
@@ -127,14 +127,14 @@ public class CommandListener implements Listener {
         if (parts.length == 1) return true;
         if (parts.length != 2) return false;
         return "help".equalsIgnoreCase(parts[1])
-                || Arrays.stream(GameMode.values()).anyMatch(mode -> mode.name().equalsIgnoreCase(parts[1]));
+                || Arrays.stream(Mode.values()).anyMatch(mode -> mode.name().equalsIgnoreCase(parts[1]));
     }
 
     private boolean isValid(String gameModePart, String actionPart) {
         try {
-            GameMode gameMode = GameMode.valueOf(gameModePart.toUpperCase(Locale.ROOT));
+            Mode gameMode = Mode.valueOf(gameModePart.toUpperCase(Locale.ROOT));
             Action action = Action.valueOf(actionPart.toUpperCase(Locale.ROOT));
-            return gameMode.isAllowedDuringRun(action);
+            return action.isAllowedDuringRun(gameMode);
         }
         catch (IllegalArgumentException e) {
             return false;

@@ -11,9 +11,6 @@
     <suppress files="com/fx/srp/commands/CommandRegistry\.java" id="MultiLineComment"/>
     <suppress files="com/fx/srp/commands/CommandRegistry\.java" id="NarratingComment"/>
     <suppress files="com/fx/srp/commands/CommandRegistry\.java" id="StackedLineComments"/>
-    <suppress files="com/fx/srp/commands/GameMode\.java" checks="^com\.puppycrawl\..*\.(LineLength)Check$"/>
-    <suppress files="com/fx/srp/commands/GameMode\.java" id="LongComment"/>
-    <suppress files="com/fx/srp/commands/GameMode\.java" id="MultiLineComment"/>
     <suppress files="com/fx/srp/hub/HubLayout\.java" checks="^com\.puppycrawl\..*\.(CyclomaticComplexity|FileLength|LineLength|ParameterNumber)Check$"/>
     <suppress files="com/fx/srp/hub/HubLayout\.java" id="LongComment"/>
     <suppress files="com/fx/srp/hub/HubLayout\.java" id="MultiLineComment"/>
@@ -41,7 +38,7 @@
     <suppress files="com/fx/srp/managers/GameManager\.java" id="MultiLineComment"/>
     <suppress files="com/fx/srp/managers/gamemodes/BattleManager\.java" checks="^com\.puppycrawl\..*\.(AvoidStarImport|LambdaBodyLength)Check$"/>
     <suppress files="com/fx/srp/managers/gamemodes/BattleManager\.java" id="MultiLineComment"/>
-    <suppress files="com/fx/srp/managers/gamemodes/CoopManager\.java" checks="^com\.puppycrawl\..*\.(FileLength|LambdaBodyLength|LineLength|MethodLength)Check$"/>
+    <suppress files="com/fx/srp/managers/gamemodes/CoopManager\.java" checks="^com\.puppycrawl\..*\.(FileLength|LambdaBodyLength|LineLength)Check$"/>
     <suppress files="com/fx/srp/managers/gamemodes/CoopManager\.java" id="LongComment"/>
     <suppress files="com/fx/srp/managers/gamemodes/CoopManager\.java" id="MultiLineComment"/>
     <suppress files="com/fx/srp/managers/gamemodes/CoopManager\.java" id="NarratingComment"/>
@@ -127,16 +124,6 @@
     <suppress files="com/fx/srp/model/player/Speedrunner\.java" id="MultiLineComment"/>
     <suppress files="com/fx/srp/model/requests/PendingRequest\.java" id="MultiLineComment"/>
     <suppress files="com/fx/srp/model/requests/PendingRequest\.java" id="NarratingComment"/>
-    <suppress files="com/fx/srp/model/run/BattleSpeedrun\.java" checks="^com\.puppycrawl\..*\.(ParameterNumber)Check$"/>
-    <suppress files="com/fx/srp/model/run/BattleSpeedrun\.java" id="MultiLineComment"/>
-    <suppress files="com/fx/srp/model/run/CoopSpeedrun\.java" checks="^com\.puppycrawl\..*\.(ParameterNumber|UnusedImports)Check$"/>
-    <suppress files="com/fx/srp/model/run/CoopSpeedrun\.java" id="LongComment"/>
-    <suppress files="com/fx/srp/model/run/CoopSpeedrun\.java" id="MultiLineComment"/>
-    <suppress files="com/fx/srp/model/run/ISpeedrun\.java" id="MultiLineComment"/>
-    <suppress files="com/fx/srp/model/run/SoloSpeedrun\.java" id="MultiLineComment"/>
-    <suppress files="com/fx/srp/model/run/SoloSpeedrun\.java" id="NarratingComment"/>
-    <suppress files="com/fx/srp/model/run/Speedrun\.java" id="MultiLineComment"/>
-    <suppress files="com/fx/srp/model/run/Speedrun\.java" id="NarratingComment"/>
     <suppress files="com/fx/srp/model/seed/SeedCategory\.java" id="MultiLineComment"/>
     <suppress files="com/fx/srp/model/seed/SeedTypeDisplay\.java" id="MultiLineComment"/>
     <suppress files="com/fx/srp/model/seed/SelectedSeed\.java" id="MultiLineComment"/>
@@ -144,12 +131,6 @@
     <suppress files="com/fx/srp/model/splits/SplitTracker\.java" id="LongComment"/>
     <suppress files="com/fx/srp/model/splits/SplitTracker\.java" id="MultiLineComment"/>
     <suppress files="com/fx/srp/model/splits/SplitTracker\.java" id="NarratingComment"/>
-    <suppress files="com/fx/srp/util/time/ResumedStopWatch\.java" id="LongComment"/>
-    <suppress files="com/fx/srp/util/time/ResumedStopWatch\.java" id="MultiLineComment"/>
-    <suppress files="com/fx/srp/util/time/TimeFormatter\.java" id="LintSuppression"/>
-    <suppress files="com/fx/srp/util/time/TimeFormatter\.java" id="MultiLineComment"/>
-    <suppress files="com/fx/srp/util/time/TimeUtil\.java" id="LongComment"/>
-    <suppress files="com/fx/srp/util/time/TimeUtil\.java" id="MultiLineComment"/>
     <suppress files="com/fx/srp/util/triangulation/AssistedProbabilisticTriangulation\.java" checks="^com\.puppycrawl\..*\.(MethodLength)Check$"/>
     <suppress files="com/fx/srp/util/triangulation/AssistedProbabilisticTriangulation\.java" id="CommentedOutCode"/>
     <suppress files="com/fx/srp/util/triangulation/AssistedProbabilisticTriangulation\.java" id="LongComment"/>
@@ -171,5 +152,4 @@
     <suppress files="com/fx/srp/util/ui/TimerUtil\.java" checks="^com\.puppycrawl\..*\.(CyclomaticComplexity|LineLength)Check$"/>
     <suppress files="com/fx/srp/util/ui/TimerUtil\.java" id="LongComment"/>
     <suppress files="com/fx/srp/util/ui/TimerUtil\.java" id="MultiLineComment"/>
-    <suppress files="com/fx/srp/util/ui/TimerUtil\.java" id="NarratingComment"/>
 </suppressions>

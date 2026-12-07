@@ -1,133 +1,57 @@
 package com.fx.srp.util.time;
 
-import lombok.NonNull;
-import org.apache.commons.lang.time.StopWatch;
+import java.util.EnumSet;
+import java.util.Set;
 
-import java.util.function.Function;
+/** Formats milliseconds as mm:ss.cc, with optional hours, unit suffixes or superscript hundredths. */
+public final class TimeFormatter {
 
-/**
- * Formats time values from a {@link StopWatch} or a raw millisecond value into
- * a human-readable string.
- * <p>
- * Supports options such as including hours, using suffixes like {@code "min"} or
- * {@code "sec"}, and rendering milliseconds as superscript.
- * </p>
- */
-public class TimeFormatter {
+    private enum Option { HOURS, SUFFIXES, SUPERSCRIPT }
 
-    private final StopWatch stopWatch;
+    private static final String SUPERSCRIPT_DIGITS = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+
     private final long milliseconds;
-    private boolean superscriptMs;
-    private boolean useSuffixes;
-    private boolean includeHours;
+    private final Set<Option> options = EnumSet.noneOf(Option.class);
 
-    private static final String TWO_DECIMALS_FORMAT = "%02d";
-
-    /**
-     * Constructs a {@code TimeFormatter} for a given {@link StopWatch}.
-     *
-     * @param stopWatch the {@code StopWatch} to format; must not be {@code null}
-     */
-    public TimeFormatter(@NonNull StopWatch stopWatch) {
-        this.stopWatch = stopWatch;
-        this.milliseconds = -1;
-    }
-
-    /**
-     * Constructs a {@code TimeFormatter} from a raw millisecond value.
-     *
-     * @param milliseconds the time in milliseconds
-     */
     public TimeFormatter(long milliseconds) {
-        this.stopWatch = null;
         this.milliseconds = milliseconds;
     }
 
-    /**
-     * Formats the milliseconds as superscript if applicable.
-     *
-     * @return this {@code TimeFormatter} instance for chaining
-     */
     public TimeFormatter withSuperscriptMs() {
-        this.superscriptMs = true;
+        options.add(Option.SUPERSCRIPT);
         return this;
     }
 
-    /**
-     * Uses time unit suffixes such as {@code "min"}, {@code "sec"}, {@code "ms"}.
-     *
-     * @return this {@code TimeFormatter} instance for chaining
-     */
+    /** Labels each part with a unit such as {@code min} or {@code sec}. */
     public TimeFormatter withSuffixes() {
-        this.useSuffixes = true;
+        options.add(Option.SUFFIXES);
         return this;
     }
 
-    /**
-     * Includes hours in the formatted output if the value is greater than zero.
-     *
-     * @return this {@code TimeFormatter} instance for chaining
-     */
+    /** Shows hours when there is at least one; otherwise minutes wrap at an hour. */
     public TimeFormatter withHours() {
-        long hours = (stopWatch != null)
-                ? TimeUtil.getHours(stopWatch)
-                : TimeUtil.getHours(milliseconds);
-
-        if (hours > 0) {
-            this.includeHours = true;
-        }
+        options.add(Option.HOURS);
         return this;
     }
 
-    /**
-     * Builds the formatted time string based on the configuration of this formatter.
-     *
-     * @return the formatted time as a {@code String}
-     */
     public String format() {
-        long milliseconds = getValue(TimeUtil::getMilliseconds);
-        long seconds = getValue(TimeUtil::getSeconds);
-        long minutes = getValue(TimeUtil::getMinutes);
-        long hours = getValue(TimeUtil::getHours);
-
-        final String millisecondsFormatted = useSuffixes
-                ? (milliseconds + "ms")
-                : superscriptMs
-                ? formatSuperscriptedMs(milliseconds)
-                : "." + milliseconds;
-
-        return (includeHours && hours > 0 ? formatComponent(hours, useSuffixes ? "h " : ":") : "") +
-                // Minutes
-                formatComponent(minutes, useSuffixes ? "min " : ":") +
-                // Seconds
-                formatComponent(seconds, useSuffixes ? "sec " : "") +
-                // Milliseconds
-                millisecondsFormatted;
+        long seconds = milliseconds / 1000L;
+        long hours = seconds / 3600;
+        boolean suffixes = options.contains(Option.SUFFIXES);
+        String hourPart = options.contains(Option.HOURS) && hours > 0 ? twoDigits(hours) + (suffixes ? "h " : ":") : "";
+        return hourPart + twoDigits(seconds % 3600 / 60) + (suffixes ? "min " : ":")
+                + twoDigits(seconds % 60) + (suffixes ? "sec " : "") + hundredths(milliseconds % 1000L / 10L, suffixes);
     }
 
-    @SuppressWarnings("all")
-    private String formatSuperscriptedMs(long milliseconds) {
-        return String.format(TWO_DECIMALS_FORMAT, milliseconds)
-                .replace("0", "\u2070")
-                .replace("1", "\u00B9")
-                .replace("2", "\u00B2")
-                .replace("3", "\u00B3")
-                .replace("4", "\u2074")
-                .replace("5", "\u2075")
-                .replace("6", "\u2076")
-                .replace("7", "\u2077")
-                .replace("8", "\u2078")
-                .replace("9", "\u2079");
+    private String hundredths(long value, boolean suffixes) {
+        if (suffixes) return value + "ms";
+        if (!options.contains(Option.SUPERSCRIPT)) return "." + value;
+        StringBuilder digits = new StringBuilder();
+        for (char digit : twoDigits(value).toCharArray()) digits.append(SUPERSCRIPT_DIGITS.charAt(digit - '0'));
+        return digits.toString();
     }
 
-    private long getValue(Function<Long, Long> extractor) {
-        long base = (stopWatch != null)
-                ? stopWatch.getTime()
-                : milliseconds;
-        return extractor.apply(base);
-    }
-
-    private String formatComponent(long value, String suffixOrSeparator) {
-        return String.format(TWO_DECIMALS_FORMAT, value) + suffixOrSeparator;
+    private static String twoDigits(long value) {
+        return String.format("%02d", value);
     }
 }

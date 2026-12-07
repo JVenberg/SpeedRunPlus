@@ -3,7 +3,7 @@ package com.fx.srp.hub;
 import com.fx.srp.util.Chat;
 import com.fx.srp.util.YamlStore;
 import com.fx.srp.util.Tasks;
-import com.fx.srp.commands.GameMode;
+import com.fx.srp.core.Mode;
 import com.fx.srp.hub.HubLayout.HubSign;
 import com.fx.srp.hub.HubLayout.Pos;
 import com.fx.srp.managers.GameManager;
@@ -149,19 +149,19 @@ public final class HubListener implements Listener {
 
     private void coopMenu(Player player) {
         player.sendMessage(ChatColor.AQUA + "" + ChatColor.BOLD + "Coop" + ChatColor.GRAY + ": a team against one dragon, in one world.");
-        sendIncoming(player, GameMode.COOP);
+        sendIncoming(player, Mode.COOP);
         Optional<List<UUID>> party = gameManager.partyOf(player);
         party.ifPresentOrElse(members -> sendParty(player, members),
                 () -> Chat.hint(player, "You're not in a party. Invite someone:"));
-        sendInvites(player, GameMode.COOP, party.orElse(List.of()));
+        sendInvites(player, Mode.COOP, party.orElse(List.of()));
     }
 
     private void battleMenu(Player player) {
         Chat.error(player, "" + ChatColor.BOLD + "Battle" + ChatColor.GRAY
                 + ": race one player on the same seed, each in your own world. First to kill the dragon wins.");
-        sendIncoming(player, GameMode.BATTLE);
+        sendIncoming(player, Mode.BATTLE);
         Chat.hint(player, "Challenge someone:");
-        sendInvites(player, GameMode.BATTLE, List.of());
+        sendInvites(player, Mode.BATTLE, List.of());
     }
 
     private void sendParty(Player player, List<UUID> members) {
@@ -174,7 +174,7 @@ public final class HubListener implements Listener {
         Chat.hint(player, "Invite more:");
     }
 
-    private void sendIncoming(Player player, GameMode mode) {
+    private void sendIncoming(Player player, Mode mode) {
         String id = mode.name().toLowerCase(Locale.ROOT);
         manager(mode).incomingRequest(player.getUniqueId()).ifPresent(request -> {
             Chat.info(player, name(request.getPlayerUUID()) + " invited you to " + id + ":");
@@ -183,7 +183,7 @@ public final class HubListener implements Listener {
         });
     }
 
-    private void sendInvites(Player player, GameMode mode, List<UUID> party) {
+    private void sendInvites(Player player, Mode mode, List<UUID> party) {
         String id = mode.name().toLowerCase(Locale.ROOT);
         List<BaseComponent> buttons = Bukkit.getOnlinePlayers().stream()
                 .filter(other -> !other.equals(player) && !party.contains(other.getUniqueId()) && !gameManager.isInRun(other))
@@ -212,8 +212,8 @@ public final class HubListener implements Listener {
         return gameManager.getPracticeManager();
     }
 
-    private static MultiplayerGameModeManager<?> manager(GameMode mode) {
-        return mode.getManager().asMultiplayerManager().orElseThrow();
+    private MultiplayerGameModeManager manager(Mode mode) {
+        return gameManager.manager(mode).asMultiplayerManager().orElseThrow();
     }
 
     private static TextComponent button(String label, String command, ChatColor color) {

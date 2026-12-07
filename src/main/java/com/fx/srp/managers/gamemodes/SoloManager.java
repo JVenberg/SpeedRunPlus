@@ -1,17 +1,17 @@
 package com.fx.srp.managers.gamemodes;
 
+import com.fx.srp.core.Phase;
 import com.fx.srp.util.Chat;
 import com.fx.srp.SpeedRunPlus;
 import com.fx.srp.managers.GameManager;
 import com.fx.srp.managers.util.WorldManager;
-import com.fx.srp.model.run.Speedrun;
+import com.fx.srp.run.Run;
 import com.fx.srp.model.player.Speedrunner;
-import com.fx.srp.model.run.SoloSpeedrun;
 import com.fx.srp.model.seed.SeedCategory;
 import com.fx.srp.util.time.TimeFormatter;
-import com.fx.srp.commands.GameMode;
+import com.fx.srp.core.Mode;
 import lombok.NonNull;
-import org.apache.commons.lang.time.StopWatch;
+import com.fx.srp.core.RunClock;
 import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 
@@ -23,12 +23,12 @@ import java.util.Optional;
  *
  * <p>Responsibilities include:</p>
  * <ul>
- *     <li>Starting, resetting, and stopping {@link SoloSpeedrun} instances</li>
+ *     <li>Starting, resetting, and stopping {@link Run} instances</li>
  *     <li>Managing player state, teleportation, and world creation</li>
  *     <li>Displaying countdowns, titles, and final time to the player</li>
  * </ul>
  */
-public class SoloManager extends GameModeManager<SoloSpeedrun> {
+public class SoloManager extends GameModeManager {
 
     /**
      * Constructs a new SoloManager.
@@ -41,16 +41,11 @@ public class SoloManager extends GameModeManager<SoloSpeedrun> {
         super(plugin, gameManager, worldManager);
     }
 
-    @Override
-    protected boolean tracksSplits() {
-        return true;
-    }
-
     /* ==========================================================
      *                       START SOLO RUN
      * ========================================================== */
     /**
-     * Starts a new {@link SoloSpeedrun} for a player.
+     * Starts a new {@link Run} for a player.
      *
      * <p>Creates the required worlds, captures the player state, and more.</p>
      *
@@ -69,10 +64,9 @@ public class SoloManager extends GameModeManager<SoloSpeedrun> {
             return;
         }
 
-        StopWatch stopWatch = new StopWatch();
-        Speedrunner runner = new Speedrunner(player, stopWatch);
+        Speedrunner runner = new Speedrunner(player);
 
-        SoloSpeedrun soloSpeedrun = new SoloSpeedrun(GameMode.SOLO, runner, stopWatch, null);
+        Run soloSpeedrun = new Run(Mode.SOLO, List.of(runner), new RunClock(0));
         gameManager.registerRun(soloSpeedrun);
 
         initializeRun(soloSpeedrun);
@@ -82,14 +76,12 @@ public class SoloManager extends GameModeManager<SoloSpeedrun> {
             // Get the set of worlds (overworld, nether, end)
             WorldManager.WorldSet worldSet = sets.get(player.getUniqueId());
 
-            // Assign the speedrunner the world set and set the seed
+            // Assign the speedrunner the world set
             runner.setWorldSet(worldSet);
-            if (soloSpeedrun.getState() != Speedrun.State.CREATING_WORLDS) {
+            if (soloSpeedrun.getPhase() != Phase.CREATING) {
                 worldManager.deleteWorldsForPlayers(List.of(runner), () -> {});
                 return;
             }
-            soloSpeedrun.setSeed(worldSet.getOverworld().getSeed());
-            soloSpeedrun.setSeedType(worldSet.getSeedType());
 
             // Freeze the player
             runner.freeze();
@@ -108,7 +100,7 @@ public class SoloManager extends GameModeManager<SoloSpeedrun> {
      *                       RESET SOLO RUN
      * ========================================================== */
     /**
-     * Resets the worlds and state of a player in a {@link SoloSpeedrun}.
+     * Resets the worlds and state of a player in a {@link Run}.
      *
      * <p>Teleports the player, recreates worlds with the previous seed, and more.</p>
      *
@@ -116,38 +108,35 @@ public class SoloManager extends GameModeManager<SoloSpeedrun> {
      */
     public void reset(Player player) {
         // If not already in a speedrun
-        Optional<Speedrun> optional = gameManager.getActiveRun(player);
+        Optional<Run> optional = gameManager.getActiveRun(player).filter(run -> run.getMode() == Mode.SOLO);
         if (optional.isEmpty()) {
             Chat.error(player, "You are not in a speedrun!");
             return;
         }
 
         // Get the run
-        SoloSpeedrun soloSpeedrun = (SoloSpeedrun) optional.get();
-        if (soloSpeedrun.getState() != Speedrun.State.RUNNING) {
-            Chat.error(player, (soloSpeedrun.getState() == Speedrun.State.PAUSED
+        Run soloSpeedrun = optional.get();
+        if (soloSpeedrun.getPhase() != Phase.RUNNING) {
+            Chat.error(player, (soloSpeedrun.getPhase().isPaused()
                     ? "Resume the run before resetting it." : "Wait for the run to start before resetting it."));
             return;
         }
         soloSpeedrun.getWaypoints().clear();
 
         // Update the state
-        soloSpeedrun.setState(Speedrun.State.CREATING_WORLDS);
-
-        // Get the seed of the existing world
-        Long seed = soloSpeedrun.getSeed();
+        soloSpeedrun.setPhase(Phase.CREATING);
 
         Chat.info(player, "Resetting the world...");
-        Speedrunner speedrunner = soloSpeedrun.getSpeedrunners().get(0);
+        Speedrunner speedrunner = soloSpeedrun.getRunners().get(0);
 
-        recreateWorldsForReset(speedrunner, seed, () -> soloSpeedrun.setState(Speedrun.State.RUNNING));
+        recreateWorldsForReset(soloSpeedrun, speedrunner, () -> soloSpeedrun.setPhase(Phase.RUNNING));
     }
 
     /* ==========================================================
      *                       STOP SOLO RUN
      * ========================================================== */
     /**
-     * Stops a {@link SoloSpeedrun} announcing the player's time as a win.
+     * Stops a {@link Run} announcing the player's time as a win.
      *
      * <p>Displays a title with the final run time and calls {@link GameModeManager#finishRun}
      * for cleanup.</p>
@@ -157,20 +146,20 @@ public class SoloManager extends GameModeManager<SoloSpeedrun> {
     @Override
     public void stop(@NonNull Player winner) {
         // If not already in a speedrun
-        Optional<Speedrun> optional = gameManager.getActiveRun(winner);
+        Optional<Run> optional = gameManager.getActiveRun(winner).filter(run -> run.getMode() == Mode.SOLO);
         if (optional.isEmpty()) {
             Chat.error(winner, "You are not in a speedrun!");
             return;
         }
 
         // Get the run
-        SoloSpeedrun soloSpeedrun = (SoloSpeedrun) optional.get();
+        Run soloSpeedrun = optional.get();
 
         // Update the state
-        soloSpeedrun.setState(Speedrun.State.FINISHED);
+        soloSpeedrun.setPhase(Phase.FINISHED);
 
         // Get the final time
-        String formattedTime = new TimeFormatter(soloSpeedrun.getStopWatch())
+        String formattedTime = new TimeFormatter(soloSpeedrun.getClock().elapsedMs())
                 .withHours()
                 .withSuperscriptMs()
                 .format();

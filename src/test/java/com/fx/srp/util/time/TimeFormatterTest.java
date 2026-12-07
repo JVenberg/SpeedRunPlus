@@ -2,7 +2,6 @@ package com.fx.srp.util.time;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import org.apache.commons.lang.time.StopWatch;
 import org.junit.jupiter.api.Test;
 
 class TimeFormatterTest {
@@ -35,16 +34,5 @@ class TimeFormatterTest {
         assertEquals("01:01²³", new TimeFormatter(61_234).withSuperscriptMs().format());
         assertEquals("00:00⁰⁵", new TimeFormatter(50).withSuperscriptMs().format());
         assertEquals("01:02:03⁴⁵", new TimeFormatter(ONE_HOUR_TWO_MIN).withHours().withSuperscriptMs().format());
-    }
-
-    @Test
-    void stopWatchUsesItsElapsedTime() {
-        StopWatch watch = new StopWatch() {
-            @Override
-            public long getTime() {
-                return ONE_HOUR_TWO_MIN;
-            }
-        };
-        assertEquals("01:02:03.45", new TimeFormatter(watch).withHours().format());
     }
 }

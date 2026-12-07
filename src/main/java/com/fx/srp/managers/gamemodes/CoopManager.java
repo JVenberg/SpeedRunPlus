@@ -1,23 +1,24 @@
 package com.fx.srp.managers.gamemodes;
 
+import com.fx.srp.core.Phase;
 import com.fx.srp.SpeedRunPlus;
-import com.fx.srp.commands.GameMode;
+import com.fx.srp.core.Mode;
 import com.fx.srp.managers.GameManager;
 import com.fx.srp.managers.util.WorldManager;
 import com.fx.srp.model.player.Speedrunner;
-import com.fx.srp.model.run.CoopSpeedrun;
-import com.fx.srp.model.run.Speedrun;
+import com.fx.srp.run.Run;
 import com.fx.srp.model.seed.SeedCategory;
 import com.fx.srp.util.time.TimeFormatter;
 import com.fx.srp.util.ui.Bearing;
 import lombok.NonNull;
-import org.apache.commons.lang.time.StopWatch;
+import com.fx.srp.core.RunClock;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Location;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -36,7 +37,7 @@ import java.util.stream.Stream;
  * <p>The leader invites players with {@code request}; each {@code accept} joins the party, and
  * {@code start} begins a run for everyone in it. The party stays together between runs.</p>
  */
-public class CoopManager extends MultiplayerGameModeManager<CoopSpeedrun> {
+public class CoopManager extends MultiplayerGameModeManager {
 
     private static final ChatColor YELLOW = ChatColor.YELLOW;
     private static final ChatColor GRAY = ChatColor.GRAY;
@@ -55,17 +56,12 @@ public class CoopManager extends MultiplayerGameModeManager<CoopSpeedrun> {
         return true;
     }
 
-    @Override
-    protected boolean tracksSplits() {
-        return true;
-    }
-
     /* ==========================================================
      *                       PARTY
      * ========================================================== */
 
     @Override
-    public void request(Player sender, Player target, GameMode gameMode) {
+    public void request(Player sender, Player target, Mode gameMode) {
         Optional<UUID> senderLeader = findLeaderOf(sender.getUniqueId());
         if (senderLeader.isPresent()) {
             sender.sendMessage(YELLOW + "Only " + GRAY + nameOf(senderLeader.get()) + YELLOW
@@ -106,9 +102,9 @@ public class CoopManager extends MultiplayerGameModeManager<CoopSpeedrun> {
 
     /** Leaves the player's party; a leader leaving disbands it. */
     public void leave(Player player) {
-        Optional<Speedrun> current = gameManager.getActiveRun(player).filter(CoopSpeedrun.class::isInstance);
+        Optional<Run> current = gameManager.getActiveRun(player).filter(run -> run.getMode() == Mode.COOP);
         if (current.isPresent()) {
-            handleLeave((CoopSpeedrun) current.get(), player);
+            handleLeave(current.get(), player);
             player.teleport(Bukkit.getWorlds().get(0).getSpawnLocation());
             player.sendMessage(YELLOW + "You left the run.");
             return;
@@ -162,7 +158,7 @@ public class CoopManager extends MultiplayerGameModeManager<CoopSpeedrun> {
      *                       START COOP
      * ========================================================== */
 
-    /** Starts a {@link CoopSpeedrun} for the leader and every online member of their party. */
+    /** Starts a {@link Run} for the leader and every online member of their party. */
     @Override
     public void start(Player leader) {
         start(leader, null, false);
@@ -188,30 +184,25 @@ public class CoopManager extends MultiplayerGameModeManager<CoopSpeedrun> {
             return;
         }
 
-        StopWatch stopWatch = new StopWatch();
-        Speedrunner leaderRunner = new Speedrunner(leader, stopWatch);
-        List<Speedrunner> memberRunners = members.stream()
-                .map(member -> new Speedrunner(member, stopWatch))
-                .collect(Collectors.toList());
-        CoopSpeedrun run = new CoopSpeedrun(GameMode.COOP, leaderRunner, memberRunners, stopWatch, null);
+        Speedrunner leaderRunner = new Speedrunner(leader);
+        List<Speedrunner> party = new ArrayList<>(List.of(leaderRunner));
+        members.forEach(member -> party.add(new Speedrunner(member)));
+        Run run = new Run(Mode.COOP, party, new RunClock(0));
 
         gameManager.registerRun(run);
         initializeRun(run);
 
-        run.getPlayers().forEach(player -> player.sendMessage(YELLOW + "Creating the world..."));
+        run.getOnlinePlayers().forEach(player -> player.sendMessage(YELLOW + "Creating the world..."));
         worldManager.createWorldsForPlayers(List.of(leader), seedType, op, message ->
-                run.getPlayers().forEach(player -> player.sendMessage(message)), sets -> {
+                run.getOnlinePlayers().forEach(player -> player.sendMessage(message)), sets -> {
             WorldManager.WorldSet worldSet = sets.get(leaderUUID);
-            List<Speedrunner> runners = run.getSpeedrunners();
+            List<Speedrunner> runners = run.getRunners();
             runners.forEach(runner -> runner.setWorldSet(worldSet));
 
-            if (run.getState() != Speedrun.State.CREATING_WORLDS) {
+            if (run.getPhase() != Phase.CREATING) {
                 worldManager.deleteWorldsForPlayers(List.of(leaderRunner), () -> {});
                 return;
             }
-
-            run.setSeed(worldSet.getOverworld().getSeed());
-            run.setSeedType(worldSet.getSeedType());
 
             runners.forEach(Speedrunner::freeze);
             runners.forEach(runner -> runner.getPlayer().teleport(worldSet.getSpawn()));
@@ -235,42 +226,42 @@ public class CoopManager extends MultiplayerGameModeManager<CoopSpeedrun> {
      * ========================================================== */
 
     /** Removes a disconnecting player from the run; the run ends only when nobody is left. */
-    public void handleLeave(CoopSpeedrun run, Player leaver) {
-        Optional<Speedrunner> runner = run.getSpeedrunner(leaver);
+    public void handleLeave(Run run, Player leaver) {
+        Optional<Speedrunner> runner = run.getRunner(leaver.getUniqueId());
         if (runner.isEmpty()) return;
 
         // The player's data is saved right after the quit event, so restore it now
         runner.get().unfreeze();
         gameManager.getSplitManager().withoutSplits(leaver, runner.get()::restoreState);
 
-        if (!run.isInProgress() || !run.removeSpeedrunner(runner.get())) {
+        if (!run.isInProgress() || !run.removeRunner(runner.get())) {
             abort(run, null, leaver.getName() + " left the run!");
             return;
         }
         gameManager.removeFromRun(leaver);
         gameManager.saveRuns();
 
-        int left = run.getSpeedrunners().size();
-        run.getPlayers().forEach(player -> player.sendMessage(GRAY + leaver.getName() + YELLOW + " left the run. "
+        int left = run.getRunners().size();
+        run.getOnlinePlayers().forEach(player -> player.sendMessage(GRAY + leaver.getName() + YELLOW + " left the run. "
                 + left + (left == 1 ? " player is" : " players are") + " still in it."));
-        if (run.getPlayers().isEmpty()) pause(run, leaver.getName() + " left the run.");
+        if (run.getOnlinePlayers().isEmpty()) pause(run, leaver.getName() + " left the run.");
     }
 
     @Override
     public void stop(@NonNull Player winner) {
-        Optional<Speedrun> optional = gameManager.getActiveRun(winner);
+        Optional<Run> optional = gameManager.getActiveRun(winner).filter(run -> run.getMode() == Mode.COOP);
         if (optional.isEmpty()) {
             winner.sendMessage(RED + "You are not in a speedrun!");
             return;
         }
-        CoopSpeedrun run = (CoopSpeedrun) optional.get();
-        run.setState(Speedrun.State.FINISHED);
+        Run run = optional.get();
+        run.setPhase(Phase.FINISHED);
 
-        String formattedTime = new TimeFormatter(run.getStopWatch())
+        String formattedTime = new TimeFormatter(run.getClock().elapsedMs())
                 .withHours()
                 .withSuperscriptMs()
                 .format();
-        run.getPlayers().forEach(player -> player.sendTitle(
+        run.getOnlinePlayers().forEach(player -> player.sendTitle(
                 ChatColor.GREEN + "You won! ",
                 ChatColor.GREEN + "With a time of: " + ChatColor.ITALIC + GRAY + formattedTime,
                 10,
@@ -287,8 +278,8 @@ public class CoopManager extends MultiplayerGameModeManager<CoopSpeedrun> {
 
     /** One sidebar line per teammate: direction and distance, or their dimension, then optionally x and z. */
     @Override
-    protected List<String> extraSidebarLines(CoopSpeedrun run, Player viewer, boolean withCoords) {
-        return run.getSpeedrunners().stream()
+    protected List<String> extraSidebarLines(Run run, Player viewer, boolean withCoords) {
+        return run.getRunners().stream()
                 .filter(mate -> !mate.getUuid().equals(viewer.getUniqueId()))
                 .limit(MAX_TEAMMATE_LINES)
                 .map(mate -> mate.isOnline()
@@ -304,8 +295,8 @@ public class CoopManager extends MultiplayerGameModeManager<CoopSpeedrun> {
                 + Bearing.coordinates(location) + (note == null || note.isBlank() ? "" : ChatColor.WHITE + " " + note);
 
         List<Player> recipients = gameManager.getActiveRun(player)
-                .filter(CoopSpeedrun.class::isInstance)
-                .map(run -> ((CoopSpeedrun) run).getPlayers())
+                .filter(run -> run.getMode() == Mode.COOP)
+                .map(Run::getOnlinePlayers)
                 .orElseGet(() -> partyOf(player).map(this::onlinePlayers).orElse(List.of()));
         if (recipients.isEmpty()) {
             player.sendMessage(YELLOW + "You are not in a coop run or party!");

@@ -215,6 +215,11 @@ public class WorldManager {
         );
     }
 
+    /** Creates fresh worlds for the players from the seed and seed type of an existing world set. */
+    public void recreateWorlds(Collection<Player> players, WorldSet like, Consumer<Map<UUID, WorldSet>> callback) {
+        createWorlds(players, like.getOverworld().getSeed(), like.getSeedType(), callback);
+    }
+
     private void createWorlds(
             Collection<Player> players,
             Long seed,

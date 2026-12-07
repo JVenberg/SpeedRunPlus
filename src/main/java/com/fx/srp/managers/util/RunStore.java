@@ -2,10 +2,11 @@ package com.fx.srp.managers.util;
 
 import com.fx.srp.util.YamlStore;
 import com.fx.srp.SpeedRunPlus;
-import com.fx.srp.commands.GameMode;
+import com.fx.srp.core.Mode;
+import com.fx.srp.core.Phase;
 import com.fx.srp.model.player.RunSnapshot;
 import com.fx.srp.model.player.Speedrunner;
-import com.fx.srp.model.run.Speedrun;
+import com.fx.srp.run.Run;
 import com.fx.srp.model.seed.SeedCategory;
 import com.fx.srp.model.splits.Split;
 import com.fx.srp.model.splits.SplitTracker;
@@ -43,7 +44,7 @@ public class RunStore {
     /** A run as it was saved. */
     @Getter
     public static class SavedRun {
-        private GameMode mode;
+        private Mode mode;
         private final Map<UUID, String> members = new LinkedHashMap<>();
         private long elapsed;
         private Long seed;
@@ -90,7 +91,7 @@ public class RunStore {
      * @param runs         the runs to keep
      * @param splitManager where the runs' splits are tracked
      */
-    public void save(Collection<Speedrun> runs, SplitManager splitManager) {
+    public void save(Collection<Run> runs, SplitManager splitManager) {
         if (runs.isEmpty()) {
             store.delete();
             return;
@@ -99,18 +100,18 @@ public class RunStore {
         YamlConfiguration yaml = new YamlConfiguration();
         yaml.set("saved-at", System.currentTimeMillis());
         int index = 0;
-        for (Speedrun run : runs) {
-            WorldManager.WorldSet worlds = run.getSpeedrunners().get(0).getWorldSet();
+        for (Run run : runs) {
+            WorldManager.WorldSet worlds = run.getRunners().get(0).getWorldSet();
             if (worlds == null) continue;
             String path = RUNS + "." + index++;
-            yaml.set(path + ".mode", run.getGameMode().name());
-            yaml.set(path + ".elapsed", run.getStopWatch().getTime());
-            if (run.getSeed() != null) yaml.set(path + ".seed", run.getSeed());
-            if (run.getSeedType() != null) yaml.set(path + ".seed-type", run.getSeedType().name());
+            yaml.set(path + ".mode", run.getMode().name());
+            yaml.set(path + ".elapsed", run.getClock().elapsedMs());
+            run.getSeed().ifPresent(seed -> yaml.set(path + ".seed", seed));
+            run.getSeedType().ifPresent(seedType -> yaml.set(path + ".seed-type", seedType.name()));
             yaml.set(path + ".worlds", List.of(worlds.getOverworld().getName(), worlds.getNether().getName(),
                     worlds.getEnd().getName()));
-            if (run.isStopped()) yaml.set(path + ".stopped", true);
-            for (Speedrunner runner : run.getSpeedrunners()) {
+            if (run.getPhase() == Phase.STOPPED) yaml.set(path + ".stopped", true);
+            for (Speedrunner runner : run.getRunners()) {
                 yaml.set(path + ".members." + runner.getUuid(), runner.getName());
                 if (runner.getSnapshot() != null) {
                     runner.getSnapshot().write(yaml.createSection(path + ".snapshots." + runner.getUuid()));
@@ -168,7 +169,7 @@ public class RunStore {
             if (entry == null) continue;
             try {
                 SavedRun run = new SavedRun();
-                run.mode = GameMode.valueOf(entry.getString("mode"));
+                run.mode = Mode.valueOf(entry.getString("mode"));
                 run.elapsed = entry.getLong("elapsed");
                 run.seed = entry.contains("seed") ? entry.getLong("seed") : null;
                 run.seedType = entry.contains("seed-type") ? parseSeedType(entry.getString("seed-type")) : null;

@@ -10,6 +10,7 @@ import cloud.commandframework.arguments.standard.StringArgument;
 import cloud.commandframework.bukkit.BukkitCommandManager;
 import cloud.commandframework.bukkit.parsers.PlayerArgument;
 import cloud.commandframework.context.CommandContext;
+import com.fx.srp.core.Mode;
 import com.fx.srp.managers.GameManager;
 import com.fx.srp.managers.practice.PracticeGrounds;
 import com.fx.srp.managers.practice.PracticeManager;
@@ -31,7 +32,7 @@ import java.util.stream.Collectors;
  * Central registry responsible for registering all {@code /srp} commands.
  * <p>
  * This class dynamically builds and registers commands based on available
- * {@link GameMode}s and their associated {@link Action}s. Each action defines
+ * {@link Mode}s and their associated {@link Action}s. Each action defines
  * its own arguments and execution logic, allowing new commands to be added
  * by extending the corresponding enums without modifying this registry.
  * </p>
@@ -69,7 +70,7 @@ public class CommandRegistry {
     /**
      * Registers all plugin commands with the provided {@link BukkitCommandManager}.
      * <p>
-     * For each {@link GameMode}, all associated {@link Action}s are registered
+     * For each {@link Mode}, all associated {@link Action}s are registered
      * under the root {@code /srp} command using the following structure:
      * </p>
      *
@@ -88,10 +89,10 @@ public class CommandRegistry {
         String usagePermission = PERMISSION_PREFIX + "use";
 
         // Register game mode commands
-        Arrays.stream(GameMode.values()).forEach(gameMode -> {
+        Arrays.stream(Mode.values()).forEach(gameMode -> {
             final String gameModeName = gameMode.name().toLowerCase();
 
-            gameMode.getActions().forEach(action -> {
+            Action.of(gameMode).forEach(action -> {
                 final String actionName = action.name().toLowerCase();
 
                 // Start builder: /srp <gamemode> <action>
@@ -161,7 +162,7 @@ public class CommandRegistry {
                         .permission(usagePermission)
                         .handler(ctx -> gameManager.sendHelpMessage(ctx.getSender()))
         );
-        Arrays.stream(GameMode.values()).forEach(gameMode -> commandManager.command(
+        Arrays.stream(Mode.values()).forEach(gameMode -> commandManager.command(
                 commandManager.commandBuilder(BASE_COMMAND)
                         .literal(gameMode.name().toLowerCase())
                         .permission(usagePermission)

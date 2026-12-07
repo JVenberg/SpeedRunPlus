@@ -1,10 +1,11 @@
 package com.fx.srp.managers.util;
 
+import com.fx.srp.core.Phase;
 import com.fx.srp.util.Chat;
 import com.fx.srp.util.YamlStore;
 import com.fx.srp.SpeedRunPlus;
 import com.fx.srp.model.player.Speedrunner;
-import com.fx.srp.model.run.Speedrun;
+import com.fx.srp.run.Run;
 import com.fx.srp.model.splits.Split;
 import com.fx.srp.model.splits.SplitTracker;
 import org.bukkit.ChatColor;
@@ -47,7 +48,7 @@ public class SplitManager {
     private final YamlConfiguration data;
 
     // Only touched on the main thread
-    private final Map<Speedrun, SplitTracker> trackers = new IdentityHashMap<>();
+    private final Map<Run, SplitTracker> trackers = new IdentityHashMap<>();
     private final Set<UUID> muted = new HashSet<>();
 
     public SplitManager(SpeedRunPlus plugin) {
@@ -60,7 +61,7 @@ public class SplitManager {
      * ========================================================== */
 
     /** Starts tracking a run that just began; counts an attempt for its group. */
-    public void startTracking(Speedrun run) {
+    public void startTracking(Run run) {
         List<Player> players = playersOf(run);
         String key = groupKey(players.stream().map(Player::getUniqueId).collect(Collectors.toList()));
         String path = path(key);
@@ -72,7 +73,7 @@ public class SplitManager {
         trackers.put(run, new SplitTracker(key, readTimes(path + ".pb"), readTimes(path + ".best")));
     }
 
-    public Optional<SplitTracker> trackerOf(Speedrun run) {
+    public Optional<SplitTracker> trackerOf(Run run) {
         return Optional.ofNullable(trackers.get(run));
     }
 
@@ -83,14 +84,14 @@ public class SplitManager {
      * @param key     the group key the run was tracked under
      * @param fill    puts back the splits already reached
      */
-    public void restoreTracking(Speedrun run, String key, Consumer<SplitTracker> fill) {
+    public void restoreTracking(Run run, String key, Consumer<SplitTracker> fill) {
         String path = path(key);
         SplitTracker tracker = new SplitTracker(key, readTimes(path + ".pb"), readTimes(path + ".best"));
         fill.accept(tracker);
         trackers.put(run, tracker);
     }
 
-    public void stopTracking(Speedrun run) {
+    public void stopTracking(Run run) {
         trackers.remove(run);
     }
 
@@ -104,8 +105,8 @@ public class SplitManager {
         }
     }
 
-    public void handleAdvancement(Speedrun run, Player player, Advancement advancement) {
-        if (run.getState() != Speedrun.State.RUNNING || muted.contains(player.getUniqueId())) return;
+    public void handleAdvancement(Run run, Player player, Advancement advancement) {
+        if (run.getPhase() != Phase.RUNNING || muted.contains(player.getUniqueId())) return;
         SplitTracker tracker = trackers.get(run);
         if (tracker == null) return;
 
@@ -117,7 +118,7 @@ public class SplitManager {
     }
 
     /** Records the final split and saves a new PB when the time beats the old one. */
-    public void finish(Speedrun run, Player finisher) {
+    public void finish(Run run, Player finisher) {
         SplitTracker tracker = trackers.get(run);
         if (tracker == null || tracker.isReached(Split.FINISH)) return;
 
@@ -145,8 +146,8 @@ public class SplitManager {
         save();
     }
 
-    private void split(Speedrun run, SplitTracker tracker, Split split, Player player) {
-        long time = run.getStopWatch().getTime();
+    private void split(Run run, SplitTracker tracker, Split split, Player player) {
+        long time = run.getClock().elapsedMs();
         boolean gold = tracker.record(split, time);
         writeTimes(path(tracker.getGroupKey()) + ".best", tracker.getBestSegments());
         save();
@@ -176,7 +177,7 @@ public class SplitManager {
      * Sidebar lines: reached splits in the order they happened, then the rest with PB times.
      * Compact keeps only the last reached split and the next one.
      */
-    public List<String> sidebarLines(Speedrun run, boolean compact) {
+    public List<String> sidebarLines(Run run, boolean compact) {
         SplitTracker tracker = trackers.get(run);
         if (tracker == null) return List.of();
 
@@ -205,7 +206,7 @@ public class SplitManager {
     }
 
     /** Group key of a tracked run, so {@code /srp <mode> pb} shows the group that is playing. */
-    public Optional<String> groupKeyOf(Speedrun run) {
+    public Optional<String> groupKeyOf(Run run) {
         return Optional.ofNullable(trackers.get(run)).map(SplitTracker::getGroupKey);
     }
 
@@ -268,8 +269,8 @@ public class SplitManager {
         return GROUPS + "." + key;
     }
 
-    private static List<Player> playersOf(Speedrun run) {
-        return run.getSpeedrunners().stream()
+    private static List<Player> playersOf(Run run) {
+        return run.getRunners().stream()
                 .filter(Speedrunner::isOnline)
                 .map(Speedrunner::getPlayer)
                 .collect(Collectors.toList());

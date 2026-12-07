@@ -6,7 +6,6 @@ import com.fx.srp.managers.util.WorldManager;
 import com.fx.srp.model.EyeThrow;
 import lombok.Getter;
 import lombok.Setter;
-import org.apache.commons.lang.time.StopWatch;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.entity.Player;
@@ -18,7 +17,7 @@ import java.util.*;
 
 /**
  * Represents a player participating in a speedrun, tracking their state,
- * stopwatch, worlds, and providing utilities to freeze, restore, or reset the player.
+ * worlds, and providing utilities to freeze, restore, or reset the player.
  */
 @Getter
 public class Speedrunner {
@@ -39,27 +38,21 @@ public class Speedrunner {
     // Worlds
     @Getter @Setter private WorldManager.WorldSet worldSet;
 
-    // Stopwatch
-    private final StopWatch stopWatch;
-
     /**
-     * Constructs a Speedrunner for the given player and stopwatch.
+     * Constructs a Speedrunner for the given player.
      *
      * @param player    The player being wrapped.
-     * @param stopWatch The stopwatch to track the player's run time.
      */
-    public Speedrunner(Player player, StopWatch stopWatch) {
+    public Speedrunner(Player player) {
         this.uuid = player.getUniqueId();
         this.name = player.getName();
         this.player = player;
-        this.stopWatch = stopWatch;
     }
 
     /** A runner restored from disk, whose player is offline until they rejoin. */
-    public Speedrunner(UUID uuid, String name, StopWatch stopWatch) {
+    public Speedrunner(UUID uuid, String name) {
         this.uuid = uuid;
         this.name = name;
-        this.stopWatch = stopWatch;
     }
 
     /**

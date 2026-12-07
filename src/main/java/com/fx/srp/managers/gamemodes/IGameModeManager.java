@@ -1,6 +1,6 @@
 package com.fx.srp.managers.gamemodes;
 
-import com.fx.srp.model.run.Speedrun;
+import com.fx.srp.run.Run;
 import com.fx.srp.model.seed.SeedCategory;
 import lombok.NonNull;
 import org.bukkit.command.CommandSender;
@@ -66,38 +66,38 @@ public interface IGameModeManager {
      * @param sender an optional {@code CommandSender} responsible for aborting the run
      * @param reason an optional reason for why the run was aborted
      */
-    void abort(@NonNull Speedrun run, CommandSender sender, String reason);
+    void abort(@NonNull Run run, CommandSender sender, String reason);
 
     /** Stops the clock and freezes everyone in the run, or stops a resume countdown. */
-    void pause(Speedrun run, Player by);
+    void pause(Run run, Player by);
 
     /** Counts down, then unfreezes everyone and restarts the clock. */
-    void resume(Speedrun run, Player by);
+    void resume(Run run, Player by);
 
     /** Pauses a running run for a reason other than a player asking, such as someone leaving. */
-    void pause(Speedrun run, String reason);
+    void pause(Run run, String reason);
 
     /** Pauses a run without telling anyone, so it can be stopped for later. */
-    void hold(Speedrun run);
+    void hold(Run run);
 
     /** Keeps a disconnecting player's place in the run, pausing it if it was running. */
-    void holdPlace(Speedrun run, Player leaver);
+    void holdPlace(Run run, Player leaver);
 
     /** Puts a player who logged back in into the run they left. */
-    void rejoin(Speedrun run, Player player);
+    void rejoin(Run run, Player player);
 
     /** Pauses a run quietly so it can be saved while the server stops. */
-    void suspendForShutdown(Speedrun run);
+    void suspendForShutdown(Run run);
 
     /** Takes over a run restored from disk, leaving it paused. */
-    void adoptRestored(Speedrun run);
+    void adoptRestored(Run run);
 
     /**
      * Exposes this manager as a MultiplayerGameModeManager if supported.
      */
-    default Optional<MultiplayerGameModeManager<?>> asMultiplayerManager() {
+    default Optional<MultiplayerGameModeManager> asMultiplayerManager() {
         if (this instanceof MultiplayerGameModeManager) {
-            return Optional.of((MultiplayerGameModeManager<?>) this);
+            return Optional.of((MultiplayerGameModeManager) this);
         }
         return Optional.empty();
     }

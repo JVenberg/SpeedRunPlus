@@ -1,5 +1,6 @@
 package com.fx.srp.listeners;
 
+import com.fx.srp.core.Phase;
 import com.destroystokyo.paper.event.entity.EntityAddToWorldEvent;
 import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent;
 import com.fx.srp.config.Settings;
@@ -7,7 +8,7 @@ import com.fx.srp.managers.GameManager;
 import com.fx.srp.managers.util.WorldFreezer;
 import com.fx.srp.model.EyeThrow;
 import com.fx.srp.model.player.Speedrunner;
-import com.fx.srp.model.run.Speedrun;
+import com.fx.srp.run.Run;
 import lombok.AllArgsConstructor;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -66,7 +67,7 @@ public class WorldEventListener implements Listener {
         Block sourceBlock = event.getFrom().getBlock();
 
         // Ensure the event was in the speedrun end world
-        Optional<Speedrunner> runner = gameManager.getSpeedrunner(player);
+        Optional<Speedrunner> runner = gameManager.getRunner(player);
         if (runner.isEmpty() || !runner.get().getWorldSet().getEnd().getName().equals(world.getName())) return;
 
         // Ensure the event was fired from the end portal
@@ -76,13 +77,13 @@ public class WorldEventListener implements Listener {
         event.setCancelled(true);
 
         // Determine which run this player participates in
-        Optional<Speedrun> run = gameManager.getActiveRun(player);
+        Optional<Run> run = gameManager.getActiveRun(player);
         if (run.isEmpty()) return; // Not in a speedrun
 
-        Speedrun speedrun = run.get();
+        Run speedrun = run.get();
 
         // Only process if the run is actually running
-        if (speedrun.getState() != Speedrun.State.RUNNING) return;
+        if (speedrun.getPhase() != Phase.RUNNING) return;
 
         gameManager.completeRun(speedrun, player);
     }
@@ -117,19 +118,19 @@ public class WorldEventListener implements Listener {
         if (player == null) return;
 
         // Determine which run this player participates in
-        Optional<Speedrun> run = gameManager.getActiveRun(player);
+        Optional<Run> run = gameManager.getActiveRun(player);
         if (run.isEmpty()) {
             gameManager.getPracticeManager().handleEyeThrow(player, eye);
             return;
         }
 
-        Speedrun speedrun = run.get();
+        Run speedrun = run.get();
 
         // Only process if the run is actually running
-        if (speedrun.getState() != Speedrun.State.RUNNING) return;
+        if (speedrun.getPhase() != Phase.RUNNING) return;
 
         // Ensure the speedrunner is present
-        Optional<Speedrunner> runner = gameManager.getSpeedrunner(player);
+        Optional<Speedrunner> runner = gameManager.getRunner(player);
         if (runner.isEmpty()) return;
 
         Speedrunner speedrunner = runner.get();

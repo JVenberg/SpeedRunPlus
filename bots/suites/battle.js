@@ -41,6 +41,7 @@ module.exports = async t => {
     inRun[command] = (await a.run(command)).map(t.scrub);
   }
   check.golden('text/battle-in-run', inRun);
+  check.eq((await a.run('/srp solo reset')).map(t.scrub), ['You are not in a speedrun!'], 'another mode\'s command is refused in a battle');
 
   from = [a.mark(), b.mark()];
   await b.run('/srp surrender');

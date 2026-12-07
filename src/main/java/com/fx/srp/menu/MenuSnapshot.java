@@ -1,7 +1,8 @@
 package com.fx.srp.menu;
 
+import com.fx.srp.core.Phase;
 import com.fx.srp.commands.Action;
-import com.fx.srp.commands.GameMode;
+import com.fx.srp.core.Mode;
 import com.fx.srp.managers.GameManager;
 import com.fx.srp.managers.gamemodes.CoopManager;
 import com.fx.srp.managers.gamemodes.MultiplayerGameModeManager;
@@ -13,8 +14,7 @@ import com.fx.srp.managers.practice.PracticeManager;
 import com.fx.srp.managers.practice.PracticeSets;
 import com.fx.srp.managers.practice.PracticeTimers;
 import com.fx.srp.model.requests.PendingRequest;
-import com.fx.srp.model.run.CoopSpeedrun;
-import com.fx.srp.model.run.Speedrun;
+import com.fx.srp.run.Run;
 import com.fx.srp.model.seed.SeedCategory.SeedType;
 import com.fx.srp.util.time.TimeFormatter;
 import com.fx.srp.util.ui.Bearing;
@@ -88,8 +88,8 @@ public class MenuSnapshot {
      */
     public JsonObject build(Player player) {
         UUID uuid = player.getUniqueId();
-        Optional<Speedrun> active = gameManager.getActiveRun(player);
-        Optional<Speedrun> stopped = active.isPresent() ? Optional.empty() : gameManager.getStoppedRun(uuid);
+        Optional<Run> active = gameManager.getActiveRun(player);
+        Optional<Run> stopped = active.isPresent() ? Optional.empty() : gameManager.getStoppedRun(uuid);
         boolean practicing = active.isEmpty() && practice.isInGrounds(player);
         String where = active.map(MenuSnapshot::where)
                 .orElse(practicing ? "practice" : stopped.isPresent() ? "stopped" : "lobby");
@@ -134,32 +134,21 @@ public class MenuSnapshot {
     /* ==========================================================
      *                       WHERE AND WHAT
      * ========================================================== */
-    private static String where(Speedrun run) {
-        switch (run.getState()) {
-            case COUNTDOWN:
-                return "countdown";
-            case RUNNING:
-                return "running";
-            case PAUSED:
-                return run.getResumeTask() != null ? "resuming" : "paused";
-            case FINISHED:
-            case CLEANING:
-                return "finished";
-            default:
-                return "creating";
-        }
+    // Stopped runs are not active, so they never reach here
+    private static String where(Run run) {
+        return run.getPhase() == Phase.STOPPED ? Phase.CREATING.id() : run.getPhase().id();
     }
 
-    private static void runActions(Speedrun run, Set<String> actions) {
+    private static void runActions(Run run, Set<String> actions) {
         if (!run.isInProgress()) return;
-        GameMode mode = run.getGameMode();
-        boolean paused = run.getState() == Speedrun.State.PAUSED;
-        boolean resuming = run.getResumeTask() != null;
+        Mode mode = run.getMode();
+        boolean paused = run.getPhase().isPaused();
+        boolean resuming = run.getPhase() == Phase.RESUMING;
         offer(actions, mode, Action.PAUSE, !paused || resuming);
         offer(actions, mode, Action.RESUME, paused && !resuming);
-        offer(actions, mode, Action.STOP, mode != GameMode.BATTLE);
+        offer(actions, mode, Action.STOP, mode != Mode.BATTLE);
         offer(actions, mode, Action.SURRENDER, true);
-        offer(actions, mode, Action.RESET, mode == GameMode.BATTLE || !paused);
+        offer(actions, mode, Action.RESET, mode == Mode.BATTLE || !paused);
         offer(actions, mode, Action.HERE, true);
         offer(actions, mode, Action.WP, true);
         offer(actions, mode, Action.VIEW, true);
@@ -167,23 +156,23 @@ public class MenuSnapshot {
         offer(actions, mode, Action.LEAVE, true);
     }
 
-    private static void offer(Set<String> actions, GameMode mode, Action action, boolean applies) {
-        if (applies && mode.isAllowedDuringRun(action)) actions.add(action.name().toLowerCase(Locale.ROOT));
+    private static void offer(Set<String> actions, Mode mode, Action action, boolean applies) {
+        if (applies && action.isAllowedDuringRun(mode)) actions.add(action.name().toLowerCase(Locale.ROOT));
     }
 
-    private static void stoppedActions(Speedrun run, Set<String> actions) {
+    private static void stoppedActions(Run run, Set<String> actions) {
         actions.add("resume");
         actions.add("surrender");
-        if (run.getGameMode().getActions().contains(Action.PB)) actions.add("pb");
+        if (Action.PB.supports(run.getMode())) actions.add("pb");
     }
 
     private void lobbyActions(Player player, Set<String> actions, Map<String, String> blocked) {
-        Set<GameMode> modes = allowedModes(player);
-        if (modes.contains(GameMode.SOLO)) {
+        Set<Mode> modes = allowedModes(player);
+        if (modes.contains(Mode.SOLO)) {
             actions.add("start.solo");
             actions.add("pb.solo");
         }
-        if (modes.contains(GameMode.COOP)) {
+        if (modes.contains(Mode.COOP)) {
             Optional<List<UUID>> party = coop().partyOf(player);
             boolean leads = party.map(members -> members.get(0).equals(player.getUniqueId())).orElse(true);
             if (leads) actions.add("request.coop");
@@ -196,7 +185,7 @@ public class MenuSnapshot {
                 else blocked.put("start.coop", reason);
             });
         }
-        if (modes.contains(GameMode.BATTLE)) actions.add("request.battle");
+        if (modes.contains(Mode.BATTLE)) actions.add("request.battle");
     }
 
     private String coopStartBlocker(List<UUID> party, boolean leads) {
@@ -208,10 +197,10 @@ public class MenuSnapshot {
         return anyoneFree ? null : "Nobody in your party is free to start";
     }
 
-    private static Set<GameMode> allowedModes(Player player) {
-        Set<GameMode> modes = EnumSet.noneOf(GameMode.class);
+    private static Set<Mode> allowedModes(Player player) {
+        Set<Mode> modes = EnumSet.noneOf(Mode.class);
         if (!player.hasPermission("srp.use")) return modes;
-        Arrays.stream(GameMode.values()).filter(mode -> player.hasPermission("srp." + id(mode))).forEach(modes::add);
+        Arrays.stream(Mode.values()).filter(mode -> player.hasPermission("srp." + id(mode))).forEach(modes::add);
         return modes;
     }
 
@@ -340,18 +329,18 @@ public class MenuSnapshot {
     /* ==========================================================
      *                       RUN AND PARTY
      * ========================================================== */
-    private JsonObject run(Speedrun run, String where) {
+    private JsonObject run(Run run, String where) {
         JsonObject json = new JsonObject();
-        json.addProperty("mode", id(run.getGameMode()));
-        if (run instanceof CoopSpeedrun) json.addProperty("leader", ((CoopSpeedrun) run).getLeader().getName());
+        json.addProperty("mode", id(run.getMode()));
+        if (run.getMode() == Mode.COOP) json.addProperty("leader", run.getLeader().getName());
         JsonArray members = new JsonArray();
-        run.getSpeedrunners().forEach(runner -> members.add(member(runner.getName(), runner.getUuid())));
+        run.getRunners().forEach(runner -> members.add(member(runner.getName(), runner.getUuid())));
         json.add("members", members);
-        if (run.getSeedType() != null) json.addProperty("seedType", seedName(run.getSeedType()));
+        run.getSeedType().ifPresent(seedType -> json.addProperty("seedType", seedName(seedType)));
         if (Set.of("paused", "resuming", "stopped").contains(where)) {
-            json.addProperty("time", new TimeFormatter(run.getStopWatch()).withHours().format());
+            json.addProperty("time", new TimeFormatter(run.getClock().elapsedMs()).withHours().format());
         }
-        if (run.isInProgress() && !run.isStopped()) {
+        if (run.isInProgress() && run.getPhase() != Phase.STOPPED) {
             JsonArray waypoints = new JsonArray();
             run.getWaypoints().forEach((name, location) -> {
                 JsonObject waypoint = new JsonObject();
@@ -390,7 +379,7 @@ public class MenuSnapshot {
         JsonArray requests = new JsonArray();
         multiplayerModes().forEach(mode -> manager(mode).incomingRequest(player.getUniqueId()).ifPresent(request -> {
             JsonObject json = request(mode, "from", request.getPlayerUUID(), request);
-            if (mode == GameMode.COOP && coop().partyOf(player).isPresent()) {
+            if (mode == Mode.COOP && coop().partyOf(player).isPresent()) {
                 json.addProperty("blocked", "Leave your party first");
             }
             requests.add(json);
@@ -405,7 +394,7 @@ public class MenuSnapshot {
         return requests;
     }
 
-    private JsonObject request(GameMode mode, String key, UUID other, PendingRequest request) {
+    private JsonObject request(Mode mode, String key, UUID other, PendingRequest request) {
         JsonObject json = new JsonObject();
         json.addProperty(key, name(other));
         json.addProperty("mode", id(mode));
@@ -424,7 +413,7 @@ public class MenuSnapshot {
         multiplayerModes().filter(mode -> actions.contains("request." + id(mode))).forEach(mode -> {
             JsonArray entries = new JsonArray();
             others.stream()
-                    .filter(other -> mode != GameMode.COOP || !party.contains(other.getUniqueId()))
+                    .filter(other -> mode != Mode.COOP || !party.contains(other.getUniqueId()))
                     .limit(MAX_INVITE_ENTRIES)
                     .forEach(other -> {
                         JsonObject entry = new JsonObject();
@@ -438,9 +427,9 @@ public class MenuSnapshot {
         return json;
     }
 
-    private String busyReason(Player viewer, Player other, GameMode mode) {
+    private String busyReason(Player viewer, Player other, Mode mode) {
         if (gameManager.isInRun(other)) return "In a run";
-        if (mode == GameMode.COOP && coop().partyOf(other).isPresent()) return "In another party";
+        if (mode == Mode.COOP && coop().partyOf(other).isPresent()) return "In another party";
         Optional<PendingRequest> pending = manager(mode).incomingRequest(other.getUniqueId());
         if (pending.isPresent()) {
             return pending.get().isByPlayer(viewer.getUniqueId()) ? "Already invited" : "Has another request";
@@ -488,20 +477,20 @@ public class MenuSnapshot {
     /* ==========================================================
      *                       HELPERS
      * ========================================================== */
-    private static Stream<GameMode> multiplayerModes() {
-        return Stream.of(GameMode.COOP, GameMode.BATTLE);
+    private static Stream<Mode> multiplayerModes() {
+        return Stream.of(Mode.COOP, Mode.BATTLE);
     }
 
-    private static MultiplayerGameModeManager<?> manager(GameMode mode) {
-        return mode.getManager().asMultiplayerManager().orElseThrow();
+    private MultiplayerGameModeManager manager(Mode mode) {
+        return gameManager.manager(mode).asMultiplayerManager().orElseThrow();
     }
 
-    private static CoopManager coop() {
-        return (CoopManager) GameMode.COOP.getManager();
+    private CoopManager coop() {
+        return (CoopManager) gameManager.manager(Mode.COOP);
     }
 
-    private static String id(GameMode mode) {
-        return mode.name().toLowerCase(Locale.ROOT);
+    private static String id(Mode mode) {
+        return mode.id();
     }
 
     private static String capitalize(String text) {

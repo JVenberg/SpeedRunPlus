@@ -4,10 +4,12 @@ import com.fx.srp.util.Buttons;
 import com.fx.srp.util.Chat;
 import com.fx.srp.util.Tasks;
 import com.fx.srp.SpeedRunPlus;
-import com.fx.srp.managers.GameManager;
 import com.fx.srp.managers.util.LobbyKit;
 import com.fx.srp.managers.util.TriangulationManager;
 import com.fx.srp.model.EyeThrow;
+import com.fx.srp.party.Parties;
+import com.fx.srp.party.PartyListener;
+import com.fx.srp.run.Runs;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -54,7 +56,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 /** Practice teleports, kits, timers and rebuilds in each party's own worlds, kept by {@link PracticeSets}. */
-public class PracticeManager {
+public class PracticeManager implements PartyListener {
 
     private static final double PORTAL_CREDIT_RANGE = 12;
     private static final long MORNING = 1000;
@@ -62,7 +64,8 @@ public class PracticeManager {
     public static final String NO_KIT = "no-kit";
     public static final String SOLO = "solo";
 
-    private final GameManager gameManager;
+    private final Parties parties;
+    private final Runs runs;
     @Getter private final PracticeSets sets;
     private final FeatureLocator locator;
     @Getter private final PracticeTimers timers;
@@ -149,9 +152,10 @@ public class PracticeManager {
         }
     }
 
-    public PracticeManager(SpeedRunPlus plugin, GameManager gameManager) {
+    public PracticeManager(SpeedRunPlus plugin, Parties parties, Runs runs) {
         this.triangulation = new TriangulationManager(plugin.getSettings());
-        this.gameManager = gameManager;
+        this.parties = parties;
+        this.runs = runs;
         this.locator = new FeatureLocator(plugin);
         this.timers = new PracticeTimers(plugin);
         this.legacyMarker = new NamespacedKey(plugin, "practice-generation");
@@ -174,7 +178,7 @@ public class PracticeManager {
     /** Cleans up practice worlds from before the restart and restores practicing parties. */
     public void start() {
         sets.startup();
-        sets.takeSavedParties().forEach(gameManager::restoreParty);
+        sets.takeSavedParties().forEach(parties::restore);
     }
 
     /** Remembers where everyone inside stands, so they come back there after the restart. */
@@ -187,7 +191,7 @@ public class PracticeManager {
             if (isInGrounds(player)) rememberReturn(player);
             timers.forget(player.getUniqueId());
         });
-        sets.shutdown(owner -> Optional.ofNullable(Bukkit.getPlayer(owner)).flatMap(gameManager::partyOf).orElse(List.of()));
+        sets.shutdown(owner -> Optional.ofNullable(Bukkit.getPlayer(owner)).flatMap(parties::partyOf).orElse(List.of()));
     }
 
     // Drops searches, retry starts and eye throws pointing into a set that is going away
@@ -205,7 +209,7 @@ public class PracticeManager {
     }
 
     private UUID ownerOf(Player player) {
-        return gameManager.partyOf(player).map(party -> party.get(0)).orElse(player.getUniqueId());
+        return parties.partyOf(player).map(party -> party.get(0)).orElse(player.getUniqueId());
     }
 
     /* ==========================================================
@@ -238,7 +242,7 @@ public class PracticeManager {
             Chat.error(player, "You're not in your practice worlds.");
             return;
         }
-        player.teleport(GameManager.lobbySpawn());
+        player.teleport(LobbyKit.spawn());
         Chat.info(player, "Back in the lobby.");
     }
 
@@ -307,7 +311,7 @@ public class PracticeManager {
             Chat.error(player, "Go to your practice worlds first: /srp practice");
             return;
         }
-        List<UUID> party = gameManager.partyOf(player).orElse(List.of());
+        List<UUID> party = parties.partyOf(player).orElse(List.of());
         if (party.size() <= 1) {
             Chat.error(player, "You're not in a coop party. Invite friends with /srp coop request <name>.");
             return;
@@ -441,7 +445,7 @@ public class PracticeManager {
         Set<UUID> comingBack = new LinkedHashSet<>();
         old.players().forEach(player -> {
             comingBack.add(player.getUniqueId());
-            moveAlive(player, GameManager.lobbySpawn());
+            moveAlive(player, LobbyKit.spawn());
         });
         comingBack.add(requester);
         PracticeGrounds fresh = sets.rebuild(old, seed);
@@ -518,7 +522,7 @@ public class PracticeManager {
             return;
         }
         set.get().players().forEach(player -> {
-            moveAlive(player, GameManager.lobbySpawn());
+            moveAlive(player, LobbyKit.spawn());
             Chat.info(player, "An admin unloaded your practice worlds. They load again when you go back in.");
         });
         sets.unload(set.get(), false);
@@ -532,7 +536,7 @@ public class PracticeManager {
             return;
         }
         set.get().players().forEach(player -> {
-            moveAlive(player, GameManager.lobbySpawn());
+            moveAlive(player, LobbyKit.spawn());
             Chat.info(player, "An admin deleted your practice worlds.");
         });
         sets.delete(set.get(), "deleted by " + sender.getName());
@@ -540,7 +544,7 @@ public class PracticeManager {
     }
 
     /* ==========================================================
-     *                      Hooks from GameManager
+     *                      Hooks from runs
      * ========================================================== */
 
     /** Moves players who are about to join a run out of their practice worlds first. */
@@ -555,7 +559,7 @@ public class PracticeManager {
             }
             if (!isInGrounds(player)) return;
             sets.byWorld(player.getWorld()).ifPresent(left::add);
-            player.teleport(GameManager.lobbySpawn());
+            player.teleport(LobbyKit.spawn());
             Chat.info(player, "You left your practice worlds for your run.");
         });
         left.forEach(sets::releasedForRun);
@@ -570,7 +574,7 @@ public class PracticeManager {
         if (!marked && (world == null || !PracticeGrounds.isPracticeName(world.getName()))) return;
         Optional<PracticeGrounds> set = sets.byWorld(world).filter(PracticeGrounds::isReady);
         if (set.isPresent() && sets.resolves(player, set.get()) && !data.has(legacyMarker, PersistentDataType.INTEGER)) return;
-        event.setSpawnLocation(GameManager.lobbySpawn());
+        event.setSpawnLocation(LobbyKit.spawn());
     }
 
     /**
@@ -612,12 +616,12 @@ public class PracticeManager {
         Runnable giveUp = () -> {
             if (!returning.remove(uuid) || !player.isOnline()) return;
             leftPractice(player);
-            if (isInLobby(player) && !gameManager.isInRun(player)) LobbyKit.apply(player);
+            if (isInLobby(player) && !runs.isActive(player)) LobbyKit.apply(player);
         };
         returning.add(uuid);
         boolean accepted = sets.ensureReady(player, null, ready -> {
             if (!returning.contains(uuid)) return;
-            if (!player.isOnline() || !isInLobby(player) || gameManager.isInRun(player)) {
+            if (!player.isOnline() || !isInLobby(player) || runs.isActive(player)) {
                 returning.remove(uuid);
                 return;
             }
@@ -687,6 +691,7 @@ public class PracticeManager {
      * ========================================================== */
 
     /** Moves a new party member into the party's worlds, or hands the party theirs. */
+    @Override
     public void onPartyJoined(UUID leader, Player joiner) {
         Optional<PracticeGrounds> own = sets.forOwner(joiner.getUniqueId());
         boolean practicing = own.isPresent() && own.get().contains(joiner.getWorld());
@@ -705,13 +710,14 @@ public class PracticeManager {
                     + ChatColor.GRAY + "Your own are kept for when you practice alone.");
             return;
         }
-        moveAlive(joiner, GameManager.lobbySpawn());
+        moveAlive(joiner, LobbyKit.spawn());
         TextComponent text = new TextComponent(ChatColor.YELLOW + "You joined a party, so you left your own practice worlds; they're kept for later. ");
         text.addExtra(Buttons.of(ChatColor.GREEN + "[Practice with your party]", "/srp practice", "Go to your party's practice worlds"));
         joiner.spigot().sendMessage(text);
     }
 
     /** Sends a player who left a party out of its worlds. */
+    @Override
     public void onPartyLeft(UUID leader, Player member, boolean quitting) {
         lastStarts.remove(member.getUniqueId());
         if (quitting) return;
@@ -719,6 +725,7 @@ public class PracticeManager {
     }
 
     /** Sends a disbanded party's members out of its worlds, which stay with the leader. */
+    @Override
     public void onPartyDisbanded(UUID leader, Collection<UUID> members) {
         members.forEach(uuid -> {
             lastStarts.remove(uuid);
@@ -727,7 +734,7 @@ public class PracticeManager {
         });
         if (!sets.getSettings().isDeleteOnDisband()) return;
         sets.forOwner(leader).ifPresent(set -> {
-            set.players().forEach(player -> moveAlive(player, GameManager.lobbySpawn()));
+            set.players().forEach(player -> moveAlive(player, LobbyKit.spawn()));
             sets.delete(set, "its party was disbanded");
         });
     }
@@ -735,7 +742,7 @@ public class PracticeManager {
     private void sendOutAlone(Player member, UUID leader, String why) {
         Optional<PracticeGrounds> set = sets.byWorld(member.getWorld());
         if (set.isEmpty() || !set.get().getOwner().equals(leader) || sets.resolves(member, set.get())) return;
-        moveAlive(member, GameManager.lobbySpawn());
+        moveAlive(member, LobbyKit.spawn());
         TextComponent text = new TextComponent(ChatColor.YELLOW + why + ", so you left its practice worlds. ");
         text.addExtra(Buttons.of(ChatColor.GREEN + "[Practice alone]", "/srp practice", "Go to your own practice worlds"));
         member.spigot().sendMessage(text);
@@ -870,11 +877,11 @@ public class PracticeManager {
     }
 
     private boolean canEnter(Player player) {
-        return player.isOnline() && !player.isDead() && !gameManager.isInRun(player) && isInLobby(player);
+        return player.isOnline() && !player.isDead() && !runs.isActive(player) && isInLobby(player);
     }
 
     private boolean refuses(Player player) {
-        if (gameManager.isInRun(player)) {
+        if (runs.isActive(player)) {
             Chat.error(player, "You're in a run. Stop or finish it before practicing.");
             return true;
         }
@@ -926,7 +933,7 @@ public class PracticeManager {
         eyeThrows.remove(uuid);
         timers.cancel(player, null);
         leftPractice(player);
-        if (isInLobby(player) && !gameManager.isInRun(player)) LobbyKit.apply(player);
+        if (isInLobby(player) && !runs.isActive(player)) LobbyKit.apply(player);
     }
 
     // Moving between sets keeps the inventory but ends what belonged to the old one
@@ -1079,19 +1086,19 @@ public class PracticeManager {
 
     // Online party members, the player not included
     private List<Player> partyMembers(Player player) {
-        return gameManager.partyOf(player).orElse(List.of()).stream()
+        return parties.partyOf(player).orElse(List.of()).stream()
                 .filter(uuid -> !uuid.equals(player.getUniqueId()))
                 .map(Bukkit::getPlayer).filter(member -> member != null).collect(Collectors.toList());
     }
 
     // Free to move within the set: not in a run, in the lobby or set
     private boolean eligible(Player player, PracticeGrounds set) {
-        return player.isOnline() && !player.isDead() && !gameManager.isInRun(player) && sets.resolves(player, set)
+        return player.isOnline() && !player.isDead() && !runs.isActive(player) && sets.resolves(player, set)
                 && (set.contains(player.getWorld()) || isInLobby(player));
     }
 
     private boolean eligible(Player player) {
-        return player.isOnline() && !player.isDead() && !gameManager.isInRun(player)
+        return player.isOnline() && !player.isDead() && !runs.isActive(player)
                 && (sets.forPlayer(player).filter(set -> set.contains(player.getWorld())).isPresent() || isInLobby(player));
     }
 
@@ -1194,12 +1201,7 @@ public class PracticeManager {
     public void handleEyeThrow(Player player, EnderSignal eye) {
         if (!isInGrounds(player) || !PracticeGrounds.isGroundsWorld(eye.getWorld())
                 || eye.getWorld().getEnvironment() != World.Environment.NORMAL) return;
-        List<EyeThrow> throwsSoFar = eyeThrows.computeIfAbsent(player.getUniqueId(), uuid -> new ArrayList<>());
-        throwsSoFar.add(new EyeThrow(eye.getUniqueId(), player, eye.getLocation(), eye.getTargetLocation(),
-                System.currentTimeMillis(), null, null, eye.getDropItem()));
-        if (throwsSoFar.size() == 1) triangulation.sendFirstEyeMessage(player);
-        if (throwsSoFar.size() > 2) triangulation.sendRecalculationMessage(player);
-        triangulation.tryTriangulation(player, throwsSoFar);
+        triangulation.addThrow(player, eyeThrows.computeIfAbsent(player.getUniqueId(), uuid -> new ArrayList<>()), eye);
     }
 
     /** Feeds where the thrower stood when their eye broke or dropped to the triangulation. */

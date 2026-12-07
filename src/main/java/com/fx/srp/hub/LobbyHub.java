@@ -1,5 +1,6 @@
 package com.fx.srp.hub;
 
+import com.fx.srp.Game;
 import com.fx.srp.util.Chat;
 import com.fx.srp.util.YamlStore;
 import com.fx.srp.util.Tasks;
@@ -8,7 +9,6 @@ import com.fx.srp.hub.HubLayout.HubSign;
 import com.fx.srp.hub.HubLayout.Label;
 import com.fx.srp.hub.HubLayout.Mount;
 import com.fx.srp.hub.HubLayout.Pos;
-import com.fx.srp.managers.GameManager;
 import com.fx.srp.managers.practice.PracticeFeature;
 import com.fx.srp.managers.practice.PracticeTimers;
 import com.onarandombox.MultiverseCore.api.MVWorldManager;
@@ -61,7 +61,7 @@ public final class LobbyHub {
     private static final long REFRESH_TICKS = 20L * 60;
 
     private final JavaPlugin plugin;
-    private final GameManager gameManager;
+    private final Game game;
     private final MVWorldManager worlds;
     private final HubLayout layout = HubLayout.create();
     private final Map<Pos, HubSign> stations = new HashMap<>();
@@ -76,9 +76,9 @@ public final class LobbyHub {
     private Optional<Build> build = Optional.empty();
     private Optional<BukkitTask> refresher = Optional.empty();
 
-    public LobbyHub(JavaPlugin plugin, GameManager gameManager, MVWorldManager worlds) {
+    public LobbyHub(JavaPlugin plugin, Game game, MVWorldManager worlds) {
         this.plugin = plugin;
-        this.gameManager = gameManager;
+        this.game = game;
         this.worlds = worlds;
         this.stationKey = new NamespacedKey(plugin, "hub_station");
         this.labelKey = new NamespacedKey(plugin, "hub_label");
@@ -87,7 +87,7 @@ public final class LobbyHub {
         for (HubSign sign : HubSign.values()) {
             if (sign.action != HubLayout.Action.NONE) sign.mounts.forEach(mount -> stations.put(mount.pos, sign));
         }
-        this.listener = new HubListener(plugin, gameManager, this, layout);
+        this.listener = new HubListener(plugin, game, this, layout);
     }
 
     public HubListener getListener() {
@@ -98,7 +98,7 @@ public final class LobbyHub {
     public void start() {
         if (!plugin.getConfig().getBoolean("hub.enabled", true)) return;
         origin = savedOrigin();
-        gameManager.getPracticeManager().getTimers().onRecord(this::refreshRecords);
+        game.practice().getTimers().onRecord(this::refreshRecords);
         Tasks.later(() -> {
             if (origin.isPresent() && saved.getInt("version") == VERSION) activate();
             else rebuild(Bukkit.getConsoleSender());
@@ -411,7 +411,7 @@ public final class LobbyHub {
 
     private void refreshRecords() {
         if (origin.isEmpty() || build.isPresent()) return;
-        Map<UUID, Map<String, Long>> all = gameManager.getPracticeManager().getTimers().allRecords();
+        Map<UUID, Map<String, Long>> all = game.practice().getTimers().allRecords();
         List<HubSign> drills = HubSign.drills();
         for (int i = 0; i < drills.size(); i++) {
             List<String> lines = recordLines(drills.get(i).drill.orElseThrow(), all);

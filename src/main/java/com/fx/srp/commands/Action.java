@@ -1,9 +1,13 @@
 package com.fx.srp.commands;
 
+import com.fx.srp.Game;
 import com.fx.srp.core.Mode;
-import com.fx.srp.managers.GameManager;
+import com.fx.srp.managers.util.SplitManager;
 import com.fx.srp.model.seed.SeedCategory.SeedType;
 import com.fx.srp.model.seed.SeedPick;
+import com.fx.srp.run.Run;
+import com.fx.srp.run.RunFlow;
+import com.fx.srp.run.Shelf;
 import com.fx.srp.run.Sidebar;
 import com.fx.srp.util.Chat;
 import com.fx.srp.util.ui.SidebarView;
@@ -31,20 +35,20 @@ import static com.fx.srp.core.Mode.SOLO;
 public enum Action {
 
     START(EnumSet.of(SOLO, COOP), Action::start, Args.TYPE, Args.VARIANT),
-    RESET(EnumSet.of(SOLO, BATTLE), (game, player, mode, values) -> game.getFlow().reset(player, mode)),
-    STOP(EnumSet.allOf(Mode.class), (game, player, mode, values) -> game.stopRun(player)),
-    SURRENDER(EnumSet.allOf(Mode.class), (game, player, mode, values) -> game.surrender(player)),
+    RESET(EnumSet.of(SOLO, BATTLE), (game, player, mode, values) -> game.flow().reset(player, mode)),
+    STOP(EnumSet.allOf(Mode.class), (game, player, mode, values) -> game.shelf().stop(player)),
+    SURRENDER(EnumSet.allOf(Mode.class), (game, player, mode, values) -> game.shelf().surrender(player)),
     REQUEST(EnumSet.of(COOP, BATTLE), (game, player, mode, values) ->
-            game.request(mode, player, values.get(Args.TARGET)), Args.TARGET),
-    ACCEPT(EnumSet.of(COOP, BATTLE), (game, player, mode, values) -> game.accept(mode, player)),
-    DECLINE(EnumSet.of(COOP, BATTLE), (game, player, mode, values) -> game.decline(mode, player)),
-    LEAVE(EnumSet.of(COOP), (game, player, mode, values) -> game.getParties().leave(player)),
-    PB(EnumSet.of(SOLO, COOP), (game, player, mode, values) -> game.sendPersonalBest(player, mode)),
+            game.parties().request(mode, player, values.get(Args.TARGET)), Args.TARGET),
+    ACCEPT(EnumSet.of(COOP, BATTLE), (game, player, mode, values) -> game.parties().accept(mode, player)),
+    DECLINE(EnumSet.of(COOP, BATTLE), (game, player, mode, values) -> game.parties().decline(mode, player)),
+    LEAVE(EnumSet.of(COOP), (game, player, mode, values) -> game.parties().leave(player)),
+    PB(EnumSet.of(SOLO, COOP), (game, player, mode, values) -> personalBest(game, player, mode)),
     HERE(EnumSet.of(COOP), (game, player, mode, values) ->
-            game.getParties().shareLocation(player, values.find(Args.NOTE).orElse("")), Args.NOTE),
+            game.parties().shareLocation(player, values.find(Args.NOTE).orElse("")), Args.NOTE),
     VIEW(EnumSet.of(SOLO, COOP), (game, player, mode, values) -> view(game, player, values), Args.VIEW),
-    PAUSE(EnumSet.of(SOLO, COOP), (game, player, mode, values) -> game.pauseRun(player, true)),
-    RESUME(EnumSet.of(SOLO, COOP), (game, player, mode, values) -> game.pauseRun(player, false)),
+    PAUSE(EnumSet.of(SOLO, COOP), (game, player, mode, values) -> pause(game, player, true)),
+    RESUME(EnumSet.of(SOLO, COOP), (game, player, mode, values) -> pause(game, player, false)),
     WAYPOINT(EnumSet.of(SOLO, COOP), (game, player, mode, values) -> waypoint(game, player, values), Args.WAYPOINT),
     WP(EnumSet.of(SOLO, COOP), (game, player, mode, values) -> waypoint(game, player, values), Args.WAYPOINT);
 
@@ -72,7 +76,7 @@ public enum Action {
     /** What an action does for a player in a mode. */
     @FunctionalInterface
     interface Executor {
-        void run(GameManager game, Player player, Mode mode, Values values);
+        void run(Game game, Player player, Mode mode, Values values);
     }
 
     /** The lowercase name typed in commands and sent to the menu. */
@@ -99,21 +103,21 @@ public enum Action {
     }
 
     /** A route running this action in the mode {@code modeOf} picks for each player. */
-    Route route(String words, Predicate<CommandSender> permission, GameManager game, Function<Player, Mode> modeOf) {
+    Route route(String words, Predicate<CommandSender> permission, Game game, Function<Player, Mode> modeOf) {
         return new Route(words, permission, Route.players((player, values) ->
                 executor.run(game, player, modeOf.apply(player), values)), args);
     }
 
-    private static void view(GameManager game, Player player, Values values) {
-        Sidebar sidebar = game.getSidebar();
+    private static void view(Game game, Player player, Values values) {
+        Sidebar sidebar = game.sidebar();
         sidebar.show(player, values.find(Args.VIEW).orElseGet(() -> sidebar.viewOf(player).next()));
     }
 
-    private static void waypoint(GameManager game, Player player, Values values) {
-        game.getWaypoints().handle(player, values.find(Args.WAYPOINT).orElse(""));
+    private static void waypoint(Game game, Player player, Values values) {
+        game.waypoints().handle(player, values.find(Args.WAYPOINT).orElse(""));
     }
 
-    private static void start(GameManager game, Player player, Mode mode, Values values) {
+    private static void start(Game game, Player player, Mode mode, Values values) {
         List<String> words = Stream.of(Args.TYPE, Args.VARIANT).map(values::find).flatMap(Optional::stream)
                 .collect(Collectors.toCollection(ArrayList::new));
         boolean op = words.removeIf("op"::equalsIgnoreCase);
@@ -123,8 +127,32 @@ public enum Action {
             Chat.error(player, "Unknown seed type: " + String.join(" ", words) + ". " + SEED_TYPES_HINT);
             return;
         }
-        if (game.refusesNewRun(player, mode)) return;
-        game.startRun(player, mode, type.map(found -> SeedPick.of(found, op)).orElseGet(() -> SeedPick.weighted(op)));
+        if (game.shelf().refusesNewRun(player, mode)) return;
+        SeedPick pick = type.map(found -> SeedPick.of(found, op)).orElseGet(() -> SeedPick.weighted(op));
+        if (mode == COOP) game.parties().start(player, pick);
+        else game.flow().startSolo(player, pick);
+    }
+
+    private static void personalBest(Game game, Player player, Mode mode) {
+        SplitManager splits = game.splits();
+        String key = game.runs().active(player).flatMap(splits::groupKeyOf).orElseGet(() -> mode == COOP
+                ? game.parties().partyOf(player).map(SplitManager::groupKey).orElse("")
+                : SplitManager.groupKey(List.of(player.getUniqueId())));
+        splits.sendSummary(player, key);
+    }
+
+    private static void pause(Game game, Player player, boolean pausing) {
+        Optional<Run> found = game.runs().active(player);
+        if (found.isEmpty()) {
+            boolean stopped = game.runs().isStopped(player.getUniqueId());
+            if (stopped && !pausing) game.shelf().resume(player);
+            else Chat.error(player, stopped ? Shelf.IS_STOPPED : RunFlow.NOT_IN_RUN);
+            return;
+        }
+        Run run = found.get();
+        if (!PAUSE.supports(run.getMode())) Chat.error(player, "This kind of run cannot be paused.");
+        else if (pausing) game.pause().pause(run, player);
+        else game.pause().resume(run, player);
     }
 
     // Enum constants cannot name the enum's own static fields, so the arguments live here

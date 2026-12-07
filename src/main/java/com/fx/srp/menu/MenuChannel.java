@@ -1,8 +1,8 @@
 package com.fx.srp.menu;
 
-import com.fx.srp.util.Tasks;
+import com.fx.srp.Game;
 import com.fx.srp.SpeedRunPlus;
-import com.fx.srp.managers.GameManager;
+import com.fx.srp.util.Tasks;
 import com.google.gson.JsonObject;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -39,9 +39,9 @@ public class MenuChannel implements PluginMessageListener, Listener {
     private final MenuSnapshot snapshot;
     private final Map<UUID, String> lastSent = new HashMap<>();
 
-    public MenuChannel(SpeedRunPlus plugin, GameManager gameManager) {
+    public MenuChannel(SpeedRunPlus plugin, Game game) {
         this.plugin = plugin;
-        this.snapshot = new MenuSnapshot(gameManager);
+        this.snapshot = new MenuSnapshot(game);
     }
 
     /** Registers the channels, the listener and the push task. */

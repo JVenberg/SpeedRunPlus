@@ -4,6 +4,7 @@ import com.fx.srp.config.Text;
 import com.fx.srp.util.Tasks;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.advancement.AdvancementProgress;
 import org.bukkit.attribute.Attribute;
@@ -20,6 +21,11 @@ import org.bukkit.inventory.meta.BookMeta;
 public final class LobbyKit {
 
     private LobbyKit() {
+    }
+
+    /** Where players arrive in the lobby: the middle of the main world's spawn block. */
+    public static Location spawn() {
+        return Bukkit.getWorlds().get(0).getSpawnLocation().add(0.5, 0, 0.5);
     }
 
     /**

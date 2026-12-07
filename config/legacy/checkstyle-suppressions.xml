@@ -12,17 +12,7 @@
     <suppress files="com/fx/srp/hub/LobbyHub\.java" checks="^com\.puppycrawl\..*\.(BooleanExpressionComplexity|ClassFanOutComplexity|CyclomaticComplexity|FileLength|LineLength)Check$"/>
     <suppress files="com/fx/srp/hub/LobbyHub\.java" id="LongComment"/>
     <suppress files="com/fx/srp/hub/LobbyHub\.java" id="MultiLineComment"/>
-    <suppress files="com/fx/srp/listeners/PlayerEventListener\.java" id="LintSuppression"/>
-    <suppress files="com/fx/srp/listeners/PlayerEventListener\.java" id="MultiLineComment"/>
     <suppress files="com/fx/srp/listeners/PracticeListener\.java" id="LintSuppression"/>
-    <suppress files="com/fx/srp/listeners/WorldEventListener\.java" checks="^com\.puppycrawl\..*\.(ClassFanOutComplexity|LineLength)Check$"/>
-    <suppress files="com/fx/srp/listeners/WorldEventListener\.java" id="LintSuppression"/>
-    <suppress files="com/fx/srp/listeners/WorldEventListener\.java" id="LongComment"/>
-    <suppress files="com/fx/srp/listeners/WorldEventListener\.java" id="MultiLineComment"/>
-    <suppress files="com/fx/srp/managers/GameManager\.java" checks="^com\.puppycrawl\..*\.(ClassFanOutComplexity|FileLength|LineLength)Check$"/>
-    <suppress files="com/fx/srp/managers/GameManager\.java" id="CommentedOutCode"/>
-    <suppress files="com/fx/srp/managers/GameManager\.java" id="LongComment"/>
-    <suppress files="com/fx/srp/managers/GameManager\.java" id="MultiLineComment"/>
     <suppress files="com/fx/srp/managers/practice/FeatureLocator\.java" checks="^com\.puppycrawl\..*\.(ClassFanOutComplexity|CyclomaticComplexity|FileLength|LineLength|MethodLength|ParameterNumber)Check$"/>
     <suppress files="com/fx/srp/managers/practice/FeatureLocator\.java" id="LongComment"/>
     <suppress files="com/fx/srp/managers/practice/FeatureLocator\.java" id="MultiLineComment"/>

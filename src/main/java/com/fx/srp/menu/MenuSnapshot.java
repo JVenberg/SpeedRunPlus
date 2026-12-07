@@ -1,9 +1,9 @@
 package com.fx.srp.menu;
 
+import com.fx.srp.Game;
 import com.fx.srp.core.Phase;
 import com.fx.srp.commands.Action;
 import com.fx.srp.core.Mode;
-import com.fx.srp.managers.GameManager;
 import com.fx.srp.managers.practice.BastionType;
 import com.fx.srp.managers.practice.PracticeFeature;
 import com.fx.srp.managers.practice.PracticeGrounds;
@@ -73,12 +73,12 @@ public class MenuSnapshot {
             SeedType.UNFILTERED, "A plain random seed"
     );
 
-    private final GameManager gameManager;
+    private final Game game;
     private final PracticeManager practice;
 
-    public MenuSnapshot(GameManager gameManager) {
-        this.gameManager = gameManager;
-        this.practice = gameManager.getPracticeManager();
+    public MenuSnapshot(Game game) {
+        this.game = game;
+        this.practice = game.practice();
     }
 
     /**
@@ -89,8 +89,8 @@ public class MenuSnapshot {
      */
     public JsonObject build(Player player) {
         UUID uuid = player.getUniqueId();
-        Optional<Run> active = gameManager.getActiveRun(player);
-        Optional<Run> stopped = active.isPresent() ? Optional.empty() : gameManager.getStoppedRun(uuid);
+        Optional<Run> active = game.runs().active(player);
+        Optional<Run> stopped = active.isPresent() ? Optional.empty() : game.runs().stopped(uuid);
         boolean practicing = active.isEmpty() && practice.isInGrounds(player);
         String where = active.map(MenuSnapshot::where)
                 .orElse(practicing ? "practice" : stopped.isPresent() ? "stopped" : "lobby");
@@ -127,7 +127,7 @@ public class MenuSnapshot {
         if (practicing || (active.isEmpty() && mayPractice(player))) json.add("practice", practice(player, practicing));
         if (actions.contains("view")) {
             json.add("views", views());
-            json.addProperty("view", gameManager.getSidebar().viewOf(player).name().toLowerCase(Locale.ROOT));
+            json.addProperty("view", game.sidebar().viewOf(player).name().toLowerCase(Locale.ROOT));
         }
         return json;
     }
@@ -191,10 +191,10 @@ public class MenuSnapshot {
 
     private String coopStartBlocker(List<UUID> party, boolean leads) {
         if (!leads) return "Only " + name(party.get(0)) + " can start the run";
-        Optional<UUID> holder = party.stream().filter(member -> gameManager.getStoppedRun(member).isPresent()).findFirst();
+        Optional<UUID> holder = party.stream().filter(member -> game.runs().stopped(member).isPresent()).findFirst();
         if (holder.isPresent()) return name(holder.get()) + " has a stopped run to resume or surrender first";
         boolean anyoneFree = party.stream().skip(1).map(Bukkit::getPlayer)
-                .anyMatch(member -> member != null && !gameManager.isInRun(member));
+                .anyMatch(member -> member != null && !game.runs().isActive(member));
         return anyoneFree ? null : "Nobody in your party is free to start";
     }
 
@@ -225,7 +225,7 @@ public class MenuSnapshot {
         actions.add("practice.kit");
         if (practice.canRetry(player)) actions.add("practice.retry");
         else blocked.put("practice.retry", "Nothing to retry yet: teleport somewhere first");
-        List<UUID> party = gameManager.partyOf(player).orElse(List.of());
+        List<UUID> party = game.parties().partyOf(player).orElse(List.of());
         if (party.size() > 1) {
             boolean anyoneOnline = party.stream().filter(member -> !member.equals(player.getUniqueId()))
                     .anyMatch(member -> Bukkit.getPlayer(member) != null);
@@ -298,7 +298,7 @@ public class MenuSnapshot {
     }
 
     private boolean partyOnline(Player viewer) {
-        return gameManager.partyOf(viewer).orElse(List.of()).stream()
+        return game.parties().partyOf(viewer).orElse(List.of()).stream()
                 .anyMatch(member -> !member.equals(viewer.getUniqueId()) && Bukkit.getPlayer(member) != null);
     }
 
@@ -429,7 +429,7 @@ public class MenuSnapshot {
     }
 
     private String busyReason(Player viewer, Player other, Mode mode) {
-        if (gameManager.isInRun(other)) return "In a run";
+        if (game.runs().isActive(other)) return "In a run";
         if (mode == Mode.COOP && coop().partyOf(other).isPresent()) return "In another party";
         Optional<Invite> pending = manager(mode).incoming(other.getUniqueId());
         if (pending.isPresent()) {
@@ -443,7 +443,7 @@ public class MenuSnapshot {
      * ========================================================== */
     private JsonArray seeds() {
         JsonArray seeds = new JsonArray();
-        seeds.add(seed("", "Default", gameManager.getSeedManager().isFiltered(), gameManager.getSeedManager().isFiltered()
+        seeds.add(seed("", "Default", game.seeds().isFiltered(), game.seeds().isFiltered()
                 ? "One of the filtered types, picked by the server's weights" : "A plain random seed"));
         SEED_TYPES.forEach(type -> seeds.add(seed(type.name().toLowerCase(Locale.ROOT), seedName(type),
                 type == SeedType.RANDOM || type.op().isPresent(), SEED_HINTS.get(type))));
@@ -483,11 +483,11 @@ public class MenuSnapshot {
     }
 
     private Invites manager(Mode mode) {
-        return gameManager.invites(mode).orElseThrow();
+        return game.parties().invites(mode).orElseThrow();
     }
 
     private Parties coop() {
-        return gameManager.getParties();
+        return game.parties();
     }
 
     private static String id(Mode mode) {

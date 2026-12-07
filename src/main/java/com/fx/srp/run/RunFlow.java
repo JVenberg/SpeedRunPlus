@@ -3,7 +3,7 @@ package com.fx.srp.run;
 import com.fx.srp.config.Settings;
 import com.fx.srp.core.Mode;
 import com.fx.srp.core.Phase;
-import com.fx.srp.managers.GameManager;
+import com.fx.srp.core.RunClock;
 import com.fx.srp.managers.util.WorldManager;
 import com.fx.srp.model.player.Speedrunner;
 import com.fx.srp.model.seed.SeedPick;
@@ -30,21 +30,29 @@ public final class RunFlow {
     private static final String GO = ChatColor.GREEN + "GO!";
     private static final long WIN_DELAY_TICKS = 200L;
 
-    private final GameManager game;
+    private final Runs runs;
     private final WorldManager worlds;
     private final Settings settings;
     private final Sidebar sidebar;
 
-    public RunFlow(GameManager game, WorldManager worlds, Settings settings, Sidebar sidebar) {
-        this.game = game;
+    public RunFlow(Runs runs, WorldManager worlds, Settings settings, Sidebar sidebar) {
+        this.runs = runs;
         this.worlds = worlds;
         this.settings = settings;
         this.sidebar = sidebar;
     }
 
-    /** Registers a new run whose worlds are about to be created. */
-    public void create(Run run) {
-        game.registerRun(run);
+    /** Starts a solo run for a player who is not in one. */
+    public void startSolo(Player player, SeedPick pick) {
+        if (runs.isActive(player)) {
+            Chat.error(player, "You are already in a speedrun!");
+            return;
+        }
+        launch(new Run(Mode.SOLO, List.of(new Speedrunner(player)), new RunClock(0)), pick);
+    }
+
+    private void create(Run run) {
+        runs.add(run);
         run.getOnlinePlayers().forEach(player -> Chat.info(player, "Creating the world..."));
     }
 
@@ -108,7 +116,7 @@ public final class RunFlow {
         sendSeed(run);
         scheduleTick(run);
         run.setPhase(Phase.RUNNING);
-        if (run.getMode().tracksSplits()) game.getSplitManager().startTracking(run);
+        sidebar.track(run);
         scheduleTimeout(run);
     }
 
@@ -147,7 +155,7 @@ public final class RunFlow {
     /** Gives the player fresh worlds on the same seed; a solo run must be running. */
     public void reset(Player player, Mode mode) {
         UUID uuid = player.getUniqueId();
-        Optional<Run> found = game.getActiveRun(player).filter(run -> run.getMode() == mode);
+        Optional<Run> found = runs.active(player).filter(run -> run.getMode() == mode);
         Optional<Speedrunner> runner = found.flatMap(run -> run.getRunner(uuid));
         if (found.isEmpty() || runner.isEmpty()) {
             Chat.error(player, NOT_IN_RUN);
@@ -215,6 +223,18 @@ public final class RunFlow {
         end(run, "", reason);
     }
 
+    /** Aborts the run and frees its runners at once. */
+    public void abortNow(Run run, String reason) {
+        abort(run, reason);
+        runs.remove(run);
+    }
+
+    /** Forfeits the run and frees its runners at once. */
+    public void forfeitNow(Run run, Player by, String reason) {
+        forfeit(run, by, reason);
+        runs.remove(run);
+    }
+
     /** Ends the run because a player gave up or left; a battle's opponent wins. */
     public void forfeit(Run run, Player by, String reason) {
         UUID uuid = by.getUniqueId();
@@ -233,8 +253,7 @@ public final class RunFlow {
 
     private void finish(Run run, long delayTicks) {
         run.setPhase(Phase.FINISHED);
-        sidebar.render(run);
-        game.getSplitManager().stopTracking(run);
+        sidebar.close(run);
         Tasks.later(() -> cleanUp(run), delayTicks);
     }
 
@@ -248,6 +267,7 @@ public final class RunFlow {
             runner.restoreState();
             runner.unfreeze();
         }));
-        game.unregisterRun(run);
+        runs.remove(run);
+        runs.save();
     }
 }

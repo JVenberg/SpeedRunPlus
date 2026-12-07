@@ -2,11 +2,12 @@ package com.fx.srp.party;
 
 import com.fx.srp.core.Mode;
 import com.fx.srp.core.RunClock;
-import com.fx.srp.managers.GameManager;
-import com.fx.srp.managers.practice.PracticeManager;
 import com.fx.srp.model.player.Speedrunner;
 import com.fx.srp.model.seed.SeedPick;
 import com.fx.srp.run.Run;
+import com.fx.srp.run.RunFlow;
+import com.fx.srp.run.RunPause;
+import com.fx.srp.run.Runs;
 import com.fx.srp.util.ui.Bearing;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
@@ -23,31 +24,69 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-/** Coop parties: a leader invites players, and each run starts for everyone who accepted. */
+/** Coop parties, which a leader invites players to, and battle challenges. */
 public final class Parties {
 
     private static final ChatColor YELLOW = ChatColor.YELLOW;
     private static final ChatColor GRAY = ChatColor.GRAY;
 
-    private final GameManager game;
+    private final Runs runs;
+    private final RunFlow flow;
+    private final RunPause pause;
     private final Invites invites;
+    private final Invites battles;
+    private final List<PartyListener> listeners = new CopyOnWriteArrayList<>();
     // Party leader to the members who accepted, in join order
     private final Map<UUID, Set<UUID>> byLeader = new ConcurrentHashMap<>();
 
-    public Parties(GameManager game, long inviteTimeoutMs) {
-        this.game = game;
-        this.invites = new Invites(Mode.COOP, inviteTimeoutMs, true, game::isInRun);
+    public Parties(Runs runs, RunFlow flow, RunPause pause, long inviteTimeoutMs) {
+        this.runs = runs;
+        this.flow = flow;
+        this.pause = pause;
+        this.invites = new Invites(Mode.COOP, inviteTimeoutMs, true, runs::isActive);
+        this.battles = new Invites(Mode.BATTLE, inviteTimeoutMs, false, runs::isActive);
     }
 
-    public Invites getInvites() {
-        return invites;
+    public void listen(PartyListener listener) {
+        listeners.add(listener);
     }
 
-    /** Invites a player; only a leader or someone without a party can. */
-    public void request(Player sender, Player target) {
+    /** The requests waiting in a mode; solo has none. */
+    public Optional<Invites> invites(Mode mode) {
+        switch (mode) {
+            case COOP: return Optional.of(invites);
+            case BATTLE: return Optional.of(battles);
+            default: return Optional.empty();
+        }
+    }
+
+    /** Invites a player to a coop party, or challenges them to a battle. */
+    public void request(Mode mode, Player sender, Player target) {
+        if (mode == Mode.COOP) invite(sender, target);
+        else battles.send(sender, target);
+    }
+
+    /** Joins the party that invited the player, or starts the battle they were challenged to. */
+    public void accept(Mode mode, Player target) {
+        if (mode == Mode.COOP) {
+            join(target);
+            return;
+        }
+        battles.take(target).ifPresent(challenger -> flow.launchBattle(new Run(Mode.BATTLE,
+                List.of(new Speedrunner(challenger), new Speedrunner(target)), new RunClock(0))));
+    }
+
+    /** Turns down the request waiting for the player in a mode. */
+    public void decline(Mode mode, Player target) {
+        invites(mode).ifPresent(found -> found.decline(target));
+    }
+
+    // Only a leader or someone without a party can invite
+    private void invite(Player sender, Player target) {
         Optional<UUID> senderLeader = leaderOf(sender.getUniqueId());
         if (senderLeader.isPresent()) {
             sender.sendMessage(YELLOW + "Only " + GRAY + nameOf(senderLeader.get()) + YELLOW
@@ -59,8 +98,7 @@ public final class Parties {
         }
     }
 
-    /** Joins the party of whoever invited the player. */
-    public void accept(Player target) {
+    private void join(Player target) {
         if (isInParty(target.getUniqueId())) {
             target.sendMessage(YELLOW + "You are already in a party. Use " + GRAY + "/srp coop leave" + YELLOW
                     + " first.");
@@ -81,14 +119,14 @@ public final class Parties {
         leader.sendMessage(YELLOW + "Use " + GRAY + "/srp coop start" + YELLOW
                 + " when everyone is in, or invite more with " + GRAY + "/srp coop request <player>" + YELLOW + ".");
         target.sendMessage(YELLOW + "Waiting for " + GRAY + leader.getName() + YELLOW + " to start the run.");
-        practice().onPartyJoined(leader.getUniqueId(), target);
+        listeners.forEach(listener -> listener.onPartyJoined(leader.getUniqueId(), target));
     }
 
     /** Leaves the player's coop run or party; a leader leaving disbands the party. */
     public void leave(Player player) {
-        Optional<Run> current = game.getActiveRun(player).filter(run -> run.getMode() == Mode.COOP);
+        Optional<Run> current = runs.active(player).filter(run -> run.getMode() == Mode.COOP);
         if (current.isPresent()) {
-            leaveRun(current.get(), player);
+            pause.leave(current.get(), player);
             player.teleport(Bukkit.getWorlds().get(0).getSpawnLocation());
             player.sendMessage(YELLOW + "You left the run.");
             return;
@@ -96,7 +134,8 @@ public final class Parties {
         UUID uuid = player.getUniqueId();
         if (byLeader.containsKey(uuid)) {
             tell(uuid, GRAY + player.getName() + YELLOW + " disbanded the party.");
-            practice().onPartyDisbanded(uuid, disband(uuid));
+            Set<UUID> members = disband(uuid);
+            listeners.forEach(listener -> listener.onPartyDisbanded(uuid, members));
             return;
         }
         Optional<UUID> leader = leaderOf(uuid);
@@ -107,7 +146,7 @@ public final class Parties {
         player.sendMessage(YELLOW + "You left the party.");
         removeMember(leader.get(), uuid);
         tell(leader.get(), GRAY + player.getName() + YELLOW + " left the party.");
-        practice().onPartyLeft(leader.get(), player, false);
+        listeners.forEach(listener -> listener.onPartyLeft(leader.get(), player, false));
     }
 
     /** Brings back a restored run's party so the group can start their next run together. */
@@ -126,13 +165,13 @@ public final class Parties {
             Set<UUID> members = disband(uuid);
             onlinePlayers(members).forEach(member -> member.sendMessage(GRAY + player.getName() + YELLOW
                     + " left the game, so the party was disbanded."));
-            practice().onPartyDisbanded(uuid, members);
+            listeners.forEach(listener -> listener.onPartyDisbanded(uuid, members));
             return;
         }
         leaderOf(uuid).ifPresent(leader -> {
             removeMember(leader, uuid);
             tell(leader, GRAY + player.getName() + YELLOW + " left the game and the party.");
-            practice().onPartyLeft(leader, player, true);
+            listeners.forEach(listener -> listener.onPartyLeft(leader, player, true));
         });
     }
 
@@ -143,12 +182,12 @@ public final class Parties {
             leader.sendMessage(YELLOW + "Only " + GRAY + nameOf(otherLeader.get()) + YELLOW + " can start the run.");
             return;
         }
-        if (game.isInRun(leader)) {
+        if (runs.isActive(leader)) {
             leader.sendMessage(ChatColor.RED + "You are already in a speedrun!");
             return;
         }
         List<Player> members = onlinePlayers(byLeader.getOrDefault(leader.getUniqueId(), Set.of())).stream()
-                .filter(member -> !game.isInRun(member))
+                .filter(member -> !runs.isActive(member))
                 .collect(Collectors.toList());
         if (members.isEmpty()) {
             leader.sendMessage(YELLOW + "Invite players first with " + GRAY + "/srp coop request <player>" + YELLOW
@@ -157,36 +196,14 @@ public final class Parties {
         }
         List<Speedrunner> party = new ArrayList<>(List.of(new Speedrunner(leader)));
         members.forEach(member -> party.add(new Speedrunner(member)));
-        game.getFlow().launch(new Run(Mode.COOP, party, new RunClock(0)), pick);
-    }
-
-    /** Takes a player out of a coop run; it ends when nobody is left. */
-    public void leaveRun(Run run, Player leaver) {
-        Optional<Speedrunner> runner = run.getRunner(leaver.getUniqueId());
-        if (runner.isEmpty()) return;
-
-        // Bukkit saves player data right after the quit event, so restore it here
-        runner.get().unfreeze();
-        game.getSplitManager().withoutSplits(leaver, runner.get()::restoreState);
-
-        if (!run.isInProgress() || !run.removeRunner(runner.get())) {
-            game.getFlow().abort(run, leaver.getName() + " left the run!");
-            return;
-        }
-        game.removeFromRun(leaver);
-        game.saveRuns();
-
-        int left = run.getRunners().size();
-        run.getOnlinePlayers().forEach(player -> player.sendMessage(GRAY + leaver.getName() + YELLOW
-                + " left the run. " + left + (left == 1 ? " player is" : " players are") + " still in it."));
-        if (run.getOnlinePlayers().isEmpty()) game.getPause().pause(run, leaver.getName() + " left the run.");
+        flow.launch(new Run(Mode.COOP, party, new RunClock(0)), pick);
     }
 
     /** Sends the player's coordinates and an optional note to their team. */
     public void shareLocation(Player player, String note) {
         String message = ChatColor.AQUA + "[Ping] " + ChatColor.WHITE + player.getName() + " " + GRAY
                 + Bearing.coordinates(player.getLocation()) + (note.isBlank() ? "" : ChatColor.WHITE + " " + note);
-        List<Player> recipients = game.getActiveRun(player)
+        List<Player> recipients = runs.active(player)
                 .filter(run -> run.getMode() == Mode.COOP)
                 .map(Run::getOnlinePlayers)
                 .orElseGet(() -> partyOf(player).map(this::onlinePlayers).orElse(List.of()));
@@ -248,10 +265,6 @@ public final class Parties {
                 .filter(Objects::nonNull)
                 .filter(Player::isOnline)
                 .collect(Collectors.toList());
-    }
-
-    private PracticeManager practice() {
-        return game.getPracticeManager();
     }
 
     private static String nameOf(UUID uuid) {

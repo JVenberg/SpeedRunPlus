@@ -1,7 +1,8 @@
 package com.fx.srp.run;
 
 import com.fx.srp.core.Phase;
-import com.fx.srp.managers.GameManager;
+import com.fx.srp.managers.util.AfkManager;
+import com.fx.srp.managers.util.SplitManager;
 import com.fx.srp.managers.util.WorldManager;
 import com.fx.srp.model.player.Speedrunner;
 import com.fx.srp.util.Buttons;
@@ -16,19 +17,24 @@ import org.bukkit.entity.Player;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
-/** Pauses and resumes solo and coop runs, and keeps a disconnected runner's place. */
+/** Pauses and resumes runs, and handles runners who leave, idle or come back. */
 public final class RunPause {
 
     private static final int RESUME_SECONDS = 3;
     private static final String PAUSED = ChatColor.YELLOW + "PAUSED";
 
-    private final GameManager game;
+    private final Runs runs;
     private final RunFlow flow;
+    private final SplitManager splits;
+    private final AfkManager afk;
 
-    public RunPause(GameManager game, RunFlow flow) {
-        this.game = game;
+    public RunPause(Runs runs, RunFlow flow, SplitManager splits, AfkManager afk) {
+        this.runs = runs;
         this.flow = flow;
+        this.splits = splits;
+        this.afk = afk;
     }
 
     /** Pauses the run at a player's request, or stops a resume countdown. */
@@ -86,6 +92,23 @@ public final class RunPause {
                 leaver.getName() + ChatColor.YELLOW + " left the game. Their spot in the run is saved."));
     }
 
+    /** A leaver quits coop runs; battles go to their opponent and solo runs end. */
+    public void leave(Run run, Player player) {
+        switch (run.getMode()) {
+            case COOP: leaveCoop(run, player); break;
+            case BATTLE: flow.forfeit(run, player, "Your opponent has left the game!"); break;
+            default: flow.abort(run, "");
+        }
+    }
+
+    /** Checks runners for idleness until no run is active; idle runs pause and battles end. */
+    public void watchIdle() {
+        afk.startAfkChecker(this::unpausedRunners, player -> runs.active(player).ifPresent(run -> {
+            if (run.holdsPlace()) pause(run, player.getName() + " has been idle, so the run is paused.");
+            else flow.abortNow(run, "AFK");
+        }));
+    }
+
     /** Puts a player who logged back in into the run they left. */
     public void rejoin(Run run, Player player) {
         Optional<Speedrunner> found = run.getRunner(player.getUniqueId());
@@ -98,7 +121,7 @@ public final class RunPause {
         TimerUtil.createTimer(List.of(player), run.getClock());
         WorldManager.WorldSet worlds = runner.getWorldSet();
         if (worlds != null && !worlds.contains(player.getWorld().getName())) player.teleport(worlds.getSpawn());
-        game.refreshActivity(player);
+        afk.updateActivity(player);
 
         String count = " (" + run.getOnlineRunners().size() + "/" + run.getRunners().size() + " online)";
         TextComponent message = new TextComponent(ChatColor.GRAY + player.getName() + ChatColor.YELLOW
@@ -114,7 +137,7 @@ public final class RunPause {
     }
 
     /** Pauses a run quietly so it can be saved while the server stops. */
-    public void suspendForShutdown(Run run) {
+    public static void suspendForShutdown(Run run) {
         run.getClock().pause();
         if (run.getPhase() != Phase.STOPPED) run.setPhase(Phase.PAUSED);
         run.cancelAll();
@@ -159,7 +182,7 @@ public final class RunPause {
         run.getOnlineRunners().forEach(runner -> {
             Player player = runner.getPlayer();
             runner.unfreeze();
-            game.refreshActivity(player);
+            afk.updateActivity(player);
             TimerUtil.setPaused(player, false);
             player.sendTitle(ChatColor.GREEN + "GO!", "", 0, 30, 10);
         });
@@ -167,6 +190,32 @@ public final class RunPause {
         run.getClock().start();
         run.setPhase(Phase.RUNNING);
         flow.scheduleTimeout(run);
+    }
+
+    // The coop run goes on without the leaver, and ends when nobody is left in it
+    private void leaveCoop(Run run, Player leaver) {
+        Optional<Speedrunner> runner = run.getRunner(leaver.getUniqueId());
+        if (runner.isEmpty()) return;
+        runner.get().unfreeze();
+        // Bukkit saves player data right after the quit event, so restore it here
+        splits.withoutSplits(leaver, runner.get()::restoreState);
+        if (!run.isInProgress() || !run.removeRunner(runner.get())) {
+            flow.abort(run, leaver.getName() + " left the run!");
+            return;
+        }
+        runs.removePlayer(leaver.getUniqueId());
+        runs.save();
+        int left = run.getRunners().size();
+        String message = ChatColor.GRAY + leaver.getName() + ChatColor.YELLOW + " left the run. " + left
+                + (left == 1 ? " player is" : " players are") + " still in it.";
+        run.getOnlinePlayers().forEach(player -> player.sendMessage(message));
+        if (run.getOnlinePlayers().isEmpty()) pause(run, leaver.getName() + " left the run.");
+    }
+
+    private List<Player> unpausedRunners() {
+        return runs.activePlayers().stream().map(Bukkit::getPlayer).filter(Objects::nonNull)
+                .filter(player -> runs.active(player).map(run -> !run.getPhase().isPaused()).orElse(true))
+                .collect(Collectors.toList());
     }
 
     private static TextComponent resumeButton(Run run) {

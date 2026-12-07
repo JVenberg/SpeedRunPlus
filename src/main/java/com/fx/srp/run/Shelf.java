@@ -2,10 +2,10 @@ package com.fx.srp.run;
 
 import com.fx.srp.core.Mode;
 import com.fx.srp.core.Phase;
-import com.fx.srp.managers.GameManager;
 import com.fx.srp.managers.util.LobbyKit;
 import com.fx.srp.model.player.RunSnapshot;
 import com.fx.srp.model.player.Speedrunner;
+import com.fx.srp.party.Parties;
 import com.fx.srp.util.Buttons;
 import com.fx.srp.util.Chat;
 import net.md_5.bungee.api.chat.TextComponent;
@@ -23,14 +23,16 @@ public final class Shelf {
     private static final String RESUME_OR_SURRENDER = "/srp resume to go back to it, or /srp surrender to end it.";
     public static final String IS_STOPPED = "Your run is stopped. " + RESUME_OR_SURRENDER;
 
-    private final GameManager game;
     private final Runs runs;
+    private final RunFlow flow;
     private final RunPause pause;
+    private final Parties parties;
 
-    public Shelf(GameManager game, Runs runs, RunPause pause) {
-        this.game = game;
+    public Shelf(Runs runs, RunFlow flow, RunPause pause, Parties parties) {
         this.runs = runs;
+        this.flow = flow;
         this.pause = pause;
+        this.parties = parties;
     }
 
     /** Stops the player's run for later; a battle ends instead. */
@@ -44,7 +46,7 @@ public final class Shelf {
         }
         Run run = found.get();
         if (!run.getMode().keepsPlace()) {
-            game.forfeit(run, player, "");
+            flow.forfeitNow(run, player, "");
         } else if (run.isInProgress()) {
             shelve(run, player);
         } else {
@@ -57,7 +59,7 @@ public final class Shelf {
         UUID uuid = player.getUniqueId();
         Optional<Run> active = runs.active(uuid);
         if (active.isPresent()) {
-            game.forfeit(active.get(), player, "surrendered");
+            flow.forfeitNow(active.get(), player, "surrendered");
             return;
         }
         Optional<Run> stopped = runs.stopped(uuid);
@@ -66,7 +68,7 @@ public final class Shelf {
             return;
         }
         release(stopped.get());
-        game.forfeit(stopped.get(), player, "surrendered");
+        flow.forfeitNow(stopped.get(), player, "surrendered");
     }
 
     /** Brings back the player's stopped run, paused, with everyone in it who is online. */
@@ -79,12 +81,12 @@ public final class Shelf {
         Run run = stopped.get();
         runs.forgetStopped(run);
         run.setPhase(Phase.PAUSED);
-        game.registerRun(run);
+        runs.add(run);
         run.getRunners().forEach(runner -> Optional.ofNullable(Bukkit.getPlayer(runner.getUuid()))
                 .ifPresent(online -> pause.rejoin(run, online)));
         run.getOnlinePlayers().forEach(online -> Chat.hint(online, player.getName() + ChatColor.YELLOW
                 + " brought the run back. It's paused: /srp resume when everyone is ready."));
-        game.saveRuns();
+        runs.save();
     }
 
     /** Takes a stopped run off the shelf so it can be aborted. */
@@ -103,7 +105,7 @@ public final class Shelf {
     /** Refuses a new run while the player or their coop party has a stopped run. */
     public boolean refusesNewRun(Player player, Mode mode) {
         UUID uuid = player.getUniqueId();
-        List<UUID> group = mode == Mode.COOP ? game.partyOf(player).orElse(List.of(uuid)) : List.of(uuid);
+        List<UUID> group = mode == Mode.COOP ? parties.partyOf(player).orElse(List.of(uuid)) : List.of(uuid);
         Optional<UUID> holder = group.stream().filter(runs::isStopped).findFirst();
         if (holder.isEmpty()) return false;
         if (holder.get().equals(uuid)) {
@@ -133,7 +135,7 @@ public final class Shelf {
         TextComponent message = stoppedMessage(ChatColor.GRAY + by.getName() + ChatColor.YELLOW
                 + " stopped the run. It's saved: ");
         run.getRunners().forEach(runner -> park(runner, message));
-        game.runsChanged();
+        runs.save();
     }
 
     private static void park(Speedrunner runner, TextComponent message) {
@@ -146,7 +148,7 @@ public final class Shelf {
         runner.setSnapshot(RunSnapshot.capture(player, player.getLocation()));
         runner.detach();
         player.leaveVehicle();
-        player.teleport(GameManager.lobbySpawn());
+        player.teleport(LobbyKit.spawn());
         player.resetTitle();
         LobbyKit.apply(player);
         player.spigot().sendMessage(message);

@@ -63,6 +63,11 @@ public final class Run {
         return phase.inProgress();
     }
 
+    /** Whether a runner who disconnects keeps their place, and the run survives restarts. */
+    public boolean holdsPlace() {
+        return mode.keepsPlace() && isInProgress();
+    }
+
     /** Named waypoints shared by everyone in the run, in the order they were set. */
     public Map<String, Location> getWaypoints() {
         return waypoints;

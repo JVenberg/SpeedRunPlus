@@ -1,8 +1,10 @@
 package com.fx.srp.commands;
 
 import com.fx.srp.core.Mode;
-import com.fx.srp.managers.GameManager;
+import com.fx.srp.managers.practice.PracticeManager;
+import com.fx.srp.party.Parties;
 import com.fx.srp.run.Run;
+import com.fx.srp.run.Runs;
 import com.fx.srp.run.Shelf;
 import com.fx.srp.util.Chat;
 import org.bukkit.entity.Player;
@@ -27,10 +29,21 @@ public final class Rules implements Listener {
     private static final Set<Action> STOPPED_RUN_ACTIONS =
             Collections.unmodifiableSet(EnumSet.of(Action.RESUME, Action.SURRENDER, Action.STOP));
 
-    private final GameManager game;
+    private final Runs runs;
+    private final Parties parties;
+    private final PracticeManager practice;
 
-    public Rules(GameManager game) {
-        this.game = game;
+    public Rules(Runs runs, Parties parties, PracticeManager practice) {
+        this.runs = runs;
+        this.parties = parties;
+        this.practice = practice;
+    }
+
+    /** Mode-less actions use the player's run or stopped run, else their lobby mode. */
+    public static Mode shortcutMode(Runs runs, Parties parties, Player player) {
+        return runs.active(player).map(Run::getMode)
+                .or(() -> runs.stopped(player.getUniqueId()).map(Run::getMode))
+                .orElseGet(() -> parties.partyOf(player).isPresent() ? Mode.COOP : Mode.SOLO);
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -39,13 +52,13 @@ public final class Rules implements Listener {
     }
 
     private Verdict judge(Player player, String typed) {
-        Optional<Run> run = game.getActiveRun(player);
-        boolean practicing = run.isEmpty() && game.getPracticeManager().isInGrounds(player);
+        Optional<Run> run = runs.active(player);
+        boolean practicing = run.isEmpty() && practice.isInGrounds(player);
         String message = practicing ? practiceAlias(typed) : typed;
         Optional<Action> shortcut = shortcut(message);
         Optional<String> refusal = shortcut.flatMap(action -> refusal(player, run.isPresent(), action));
         if (refusal.isPresent()) return new Block(refusal.get());
-        String expanded = shortcut.isPresent() ? withMode(message, game.shortcutMode(player)) : message;
+        String expanded = shortcut.isPresent() ? withMode(message, shortcutMode(runs, parties, player)) : message;
         if (Route.ADMIN.test(player) || run.isEmpty()) return new Allow(expanded);
         return duringRun(run.get(), expanded);
     }
@@ -66,7 +79,7 @@ public final class Rules implements Listener {
 
     private Optional<String> refusal(Player player, boolean inRun, Action shortcut) {
         if (inRun) return shortcut == Action.START ? Optional.of("You're already in a run.") : Optional.empty();
-        Optional<Mode> stopped = game.stoppedRunMode(player);
+        Optional<Mode> stopped = runs.stopped(player.getUniqueId()).map(Run::getMode);
         if (ANYWHERE.contains(shortcut) || (stopped.isPresent() && STOPPED_RUN_ACTIONS.contains(shortcut))) {
             return Optional.empty();
         }

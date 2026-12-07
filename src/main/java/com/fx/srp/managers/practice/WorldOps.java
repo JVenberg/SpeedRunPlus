@@ -1,7 +1,7 @@
 package com.fx.srp.managers.practice;
 
 import com.fx.srp.util.Tasks;
-import com.fx.srp.managers.GameManager;
+import com.fx.srp.managers.util.LobbyKit;
 import com.onarandombox.MultiverseCore.api.MVWorldManager;
 import com.onarandombox.MultiverseCore.api.MultiverseWorld;
 import org.bukkit.Bukkit;
@@ -214,7 +214,7 @@ public class WorldOps implements Listener {
         if (world != null) {
             for (Player player : world.getPlayers()) {
                 if (player.isDead()) player.spigot().respawn();
-                player.teleport(GameManager.lobbySpawn());
+                player.teleport(LobbyKit.spawn());
             }
             if (mvWorldManager.getMVWorld(name) != null) mvWorldManager.unloadWorld(name, false);
             if (!Bukkit.unloadWorld(world, save)) throw new IllegalStateException("Could not unload " + name);

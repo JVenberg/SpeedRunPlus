@@ -84,19 +84,6 @@ public class Speedrunner {
     /* ==========================================================
      *                      Player states
      * ========================================================== */
-    /**
-     * Add an eye of ender throw to the player's recorded throws - for assisted triangulation.
-     */
-    public void addEyeThrow(EyeThrow eyeThrow) {
-        eyeThrows.add(eyeThrow);
-    }
-
-    /**
-     * Reset the player's recorded throws.
-     */
-    public void resetEyeThrows() {
-        eyeThrows.clear();
-    }
 
     /**
      * Freezes the player: disables movement.

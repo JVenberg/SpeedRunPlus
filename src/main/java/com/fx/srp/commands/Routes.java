@@ -1,10 +1,13 @@
 package com.fx.srp.commands;
 
+import com.fx.srp.Game;
+import com.fx.srp.config.Text;
 import com.fx.srp.core.Mode;
-import com.fx.srp.managers.GameManager;
+import com.fx.srp.core.Phase;
 import com.fx.srp.managers.practice.PracticeGrounds;
 import com.fx.srp.managers.practice.PracticeManager;
 import com.fx.srp.model.seed.SeedCategory.SeedType;
+import com.fx.srp.run.Run;
 import com.fx.srp.util.Chat;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -31,35 +34,55 @@ public final class Routes {
     private Routes() {
     }
 
-    public static List<Route> all(GameManager game) {
-        List<Route> routes = new ArrayList<>(help(game));
+    public static List<Route> all(Game game) {
+        List<Route> routes = new ArrayList<>(help());
         routes.addAll(actions(game));
-        routes.add(new Route("triangulation reset", USE, (sender, values) -> game.resetTriangulation(sender)));
-        routes.addAll(practice(game.getPracticeManager()));
+        routes.add(new Route("triangulation reset", USE, (sender, values) -> {
+            if (sender instanceof Player) resetEyes(game, (Player) sender);
+        }));
+        routes.addAll(practice(game.practice()));
         routes.addAll(admin(game));
         return routes;
     }
 
     // Bare /srp, /srp help and /srp <mode> only print help
-    private static List<Route> help(GameManager game) {
+    private static List<Route> help() {
         List<Route> routes = new ArrayList<>(List.of(
-                new Route("", USE, (sender, values) -> game.sendHelpMessage(sender)),
-                new Route("help", USE, (sender, values) -> game.sendHelpMessage(sender))));
+                new Route("", USE, help("all", true, true)),
+                new Route("help", USE, help("all", true, true))));
         for (Mode mode : Mode.values()) {
-            routes.add(new Route(mode.id(), USE, (sender, values) -> game.sendHelpMessage(sender, mode)));
+            routes.add(new Route(mode.id(), USE, help(mode.id(), mode == Mode.COOP, mode != Mode.BATTLE)));
         }
         return routes;
     }
 
+    private static Route.Handler help(String section, boolean disconnect, boolean seeds) {
+        return (sender, values) -> {
+            List<String> lines = new ArrayList<>(Text.lines("help.header"));
+            lines.addAll(Text.lines("help." + section));
+            if (disconnect) lines.addAll(Text.lines("help.disconnect"));
+            if (seeds) lines.addAll(Text.lines("help.seeds"));
+            lines.addAll(Text.lines("help.footer"));
+            lines.forEach(sender::sendMessage);
+        };
+    }
+
+    // The reset button in triangulation messages, for a run or the practice grounds
+    private static void resetEyes(Game game, Player player) {
+        game.runs().runner(player).ifPresentOrElse(game.triangulation()::resetTriangulation,
+                () -> game.practice().resetTriangulation(player));
+    }
+
     // Each action under each mode's word, and the shortcuts in the mode the player is in
-    private static List<Route> actions(GameManager game) {
+    private static List<Route> actions(Game game) {
         List<Route> routes = new ArrayList<>();
         for (Mode mode : Mode.values()) {
             Predicate<CommandSender> permission = Route.permission("srp." + mode.id());
             Action.of(mode).forEach(action ->
                     routes.add(action.route(mode.id() + " " + action.id(), permission, game, player -> mode)));
         }
-        Action.SHORTCUTS.forEach(action -> routes.add(action.route(action.id(), USE, game, game::shortcutMode)));
+        Action.SHORTCUTS.forEach(action -> routes.add(action.route(action.id(), USE, game,
+                player -> Rules.shortcutMode(game.runs(), game.parties(), player))));
         return routes;
     }
 
@@ -111,8 +134,8 @@ public final class Routes {
         else seed.ifPresentOrElse(text -> practice.rebuild(player, text), () -> practice.rebuild(player));
     }
 
-    private static List<Route> admin(GameManager game) {
-        PracticeManager practice = game.getPracticeManager();
+    private static List<Route> admin(Game game) {
+        PracticeManager practice = game.practice();
         Arg<Player> target = Arg.optionalPlayer("target");
         Arg<String> id = Arg.word("id", earlier -> practice.getSets().all().stream().map(PracticeGrounds::getId)
                 .collect(Collectors.toList()));
@@ -120,23 +143,34 @@ public final class Routes {
         Arg<SeedType> type = Arg.choice("type", SeedType.class);
         Arg<Integer> amount = Arg.range("amount", 1, 10);
         return List.of(
-                admin("help", (sender, values) -> game.sendAdminHelpMessage(sender)),
-                admin("stop", (sender, values) ->
-                        values.find(target).ifPresentOrElse(game::abortRun, game::abortAllRuns), target),
+                admin("help", (sender, values) -> Text.lines("admin-help").forEach(sender::sendMessage)),
+                admin("stop", (sender, values) -> values.find(target)
+                        .ifPresentOrElse(player -> stop(game, player), () -> stopAll(game)), target),
                 admin("practice list", (sender, values) -> practice.adminList(sender)),
                 admin("practice unload", (sender, values) -> practice.adminUnload(sender, values.get(id)), id),
                 admin("practice delete", (sender, values) -> practice.adminDelete(sender, values.get(id)), id),
                 admin("podium", (sender, values) -> podium(game, values.get(podium)), podium),
                 admin("seed", (sender, values) ->
-                        game.addSeed(values.get(type), values.get(amount), sender), type, amount));
+                        game.seeds().addSeedAsync(values.get(type), values.get(amount), sender), type, amount));
     }
 
     private static Route admin(String words, Route.Handler handler, Arg<?>... args) {
         return new Route("admin " + words, Route.ADMIN, handler, List.of(args));
     }
 
-    private static void podium(GameManager game, String action) {
-        if ("load".equalsIgnoreCase(action)) game.loadPodium();
-        else if ("unload".equalsIgnoreCase(action)) game.unloadPodium();
+    private static void stop(Game game, Player player) {
+        game.runs().active(player).ifPresent(run -> game.flow().forfeitNow(run, player, ""));
+    }
+
+    private static void stopAll(Game game) {
+        for (Run run : game.runs().all()) {
+            if (run.getPhase() == Phase.STOPPED) game.shelf().release(run);
+            game.flow().abortNow(run, "");
+        }
+    }
+
+    private static void podium(Game game, String action) {
+        if ("load".equalsIgnoreCase(action)) game.leaderboard().loadPodium();
+        else if ("unload".equalsIgnoreCase(action)) game.leaderboard().unloadPodium();
     }
 }

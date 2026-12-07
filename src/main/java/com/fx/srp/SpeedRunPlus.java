@@ -5,11 +5,12 @@ import com.fx.srp.commands.Routes;
 import com.fx.srp.commands.Rules;
 import com.fx.srp.commands.SrpCommand;
 import com.fx.srp.config.Settings;
+import com.fx.srp.listeners.ConnectionListener;
+import com.fx.srp.listeners.EyeListener;
 import com.fx.srp.listeners.PlayerEventListener;
 import com.fx.srp.listeners.PracticeListener;
 import com.fx.srp.listeners.WorldEventListener;
 import com.fx.srp.hub.LobbyHub;
-import com.fx.srp.managers.GameManager;
 import com.fx.srp.menu.MenuChannel;
 import com.onarandombox.MultiverseCore.MultiverseCore;
 import com.onarandombox.MultiverseCore.api.MVWorldManager;
@@ -35,12 +36,12 @@ public class SpeedRunPlus extends JavaPlugin {
     private final Logger logger = Bukkit.getLogger();
 
     @Getter private Settings settings;
-    @Getter private GameManager gameManager;
 
     // External plugin APIs
     @Getter private MVWorldManager mvWorldManager;
     @Getter private MultiverseNetherPortals portalManager;
     private LobbyHub hub;
+    private Game game;
 
     /**
      * Loading the plugin when enabled by Bukkit
@@ -53,17 +54,11 @@ public class SpeedRunPlus extends JavaPlugin {
         // Load 3rd party plugin dependencies
         loadDependencies();
 
-        // Initialize the game manager
-        gameManager = new GameManager(this);
-        hub = new LobbyHub(this, gameManager, mvWorldManager);
-
+        game = new Game(this);
+        hub = new LobbyHub(this, game, mvWorldManager);
         registerCommand();
-
-        // Register event listeners
         registerListeners();
-
-        // Feed the client mod's menu
-        new MenuChannel(this, gameManager).register();
+        new MenuChannel(this, game).register();
         hub.start();
 
         // Plugin server console banner
@@ -86,12 +81,12 @@ public class SpeedRunPlus extends JavaPlugin {
     @Override
     public void onDisable() {
         hub.shutdown();
-        gameManager.shutdown();
+        game.shutdown();
         logger.info("[SRP] The plugin has stopped successfully!");
     }
 
     private void registerCommand() {
-        List<Route> routes = new ArrayList<>(Routes.all(gameManager));
+        List<Route> routes = new ArrayList<>(Routes.all(game));
         routes.addAll(hub.routes());
         SrpCommand command = new SrpCommand(routes);
         PluginCommand srp = Objects.requireNonNull(getCommand("srp"));
@@ -120,10 +115,9 @@ public class SpeedRunPlus extends JavaPlugin {
     }
 
     private void registerListeners() {
-        Bukkit.getPluginManager().registerEvents(new PlayerEventListener(gameManager), this);
-        Bukkit.getPluginManager().registerEvents(new WorldEventListener(gameManager, settings), this);
-        Bukkit.getPluginManager().registerEvents(new Rules(gameManager), this);
-        Bukkit.getPluginManager().registerEvents(new PracticeListener(gameManager.getPracticeManager()), this);
-        Bukkit.getPluginManager().registerEvents(hub.getListener(), this);
+        List.of(new PlayerEventListener(game), new ConnectionListener(game), new WorldEventListener(game),
+                new EyeListener(game), new Rules(game.runs(), game.parties(), game.practice()),
+                new PracticeListener(game.practice()), hub.getListener())
+                .forEach(listener -> Bukkit.getPluginManager().registerEvents(listener, this));
     }
 }

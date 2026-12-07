@@ -1,8 +1,11 @@
 package com.fx.srp.listeners;
 
-import com.fx.srp.managers.GameManager;
-import lombok.AllArgsConstructor;
+import com.fx.srp.Game;
+import com.fx.srp.managers.util.LobbyKit;
+import com.fx.srp.model.player.Speedrunner;
+import com.fx.srp.run.Run;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -15,83 +18,65 @@ import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.player.PlayerAdvancementDoneEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
-import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
-import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
-import org.bukkit.event.player.PlayerQuitEvent;
-import org.spigotmc.event.player.PlayerSpawnLocationEvent;
 
-/**
- * Listens for player-related events and delegates handling to {@link GameManager}.
- *
- * <p>This listener captures events relevant to SRP gameplay, including movement,
- * interaction, respawn, and quit events.</p>
- */
-@AllArgsConstructor
-@SuppressWarnings("unused")
-public class PlayerEventListener implements Listener {
+import java.util.Optional;
 
-    private final GameManager gameManager;
+/** Freezes runners in countdowns and pauses, and handles their deaths, respawns and advancements. */
+public final class PlayerEventListener implements Listener {
 
-    /**
-     * Handles {@link PlayerMoveEvent}.
-     *
-     * @param event the movement event triggered by a player
-     */
+    private final Game game;
+
+    public PlayerEventListener(Game game) {
+        this.game = game;
+    }
+
     @EventHandler
     public void onMove(PlayerMoveEvent event) {
-        gameManager.handlePlayerMove(event.getPlayer(), event);
+        game.runs().runner(event.getPlayer()).ifPresent(runner -> {
+            if (runner.isFrozen()) {
+                event.setTo(event.getFrom());
+                event.setCancelled(true);
+            }
+            game.afk().updateActivity(event.getPlayer());
+        });
     }
 
-    /**
-     * Handles {@link PlayerInteractEvent}.
-     *
-     * @param event the interaction event triggered by a player
-     */
     @EventHandler
     public void onInteract(PlayerInteractEvent event) {
-        gameManager.handlePlayerInteract(event.getPlayer(), event);
+        game.runs().runner(event.getPlayer()).ifPresent(runner -> {
+            if (runner.isFrozen()) event.setCancelled(true);
+            game.afk().updateActivity(event.getPlayer());
+        });
     }
 
-    /**
-     * Handles {@link PlayerRespawnEvent}.
-     *
-     * @param event the respawn event triggered for a player
-     */
     @EventHandler(priority = EventPriority.HIGH)
     public void onRespawn(PlayerRespawnEvent event) {
-        gameManager.handlePlayerRespawn(event);
+        Optional<Speedrunner> runner = game.runs().runner(event.getPlayer());
+        if (runner.isPresent()) {
+            event.setRespawnLocation(Run.respawnPoint(runner.get(), event.getRespawnLocation()));
+        } else if (!game.practice().handleRespawn(event)) {
+            event.setRespawnLocation(LobbyKit.spawn());
+        }
     }
 
-    /**
-     * Handles {@link PlayerQuitEvent}.
-     *
-     * @param event the quit event triggered when a player leaves the server
-     */
-    @EventHandler
-    public void onJoin(PlayerJoinEvent event) {
-        gameManager.handlePlayerJoin(event.getPlayer());
-    }
-
-    @EventHandler
-    public void onSpawnLocation(PlayerSpawnLocationEvent event) {
-        gameManager.handleSpawnLocation(event);
-    }
-
-    @EventHandler
-    public void onQuit(PlayerQuitEvent event) {
-        gameManager.handlePlayerQuit(event.getPlayer());
-    }
-
+    // Outside runs, deaths keep everything, so the lobby does not fill with dropped guides
     @EventHandler
     public void onDeath(PlayerDeathEvent event) {
-        gameManager.handlePlayerDeath(event);
+        if (game.runs().isActive(event.getEntity())) return;
+        event.setKeepInventory(true);
+        event.getDrops().clear();
+        event.setKeepLevel(true);
+        event.setDroppedExp(0);
     }
 
     @EventHandler
     public void onAdvancement(PlayerAdvancementDoneEvent event) {
-        gameManager.handleAdvancement(event.getPlayer(), event.getAdvancement());
+        Player player = event.getPlayer();
+        game.runs().active(player).ifPresent(run ->
+                game.splits().handleAdvancement(run, player, event.getAdvancement()));
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -121,11 +106,12 @@ public class PlayerEventListener implements Listener {
 
     @EventHandler(ignoreCancelled = true)
     public void onTarget(EntityTargetLivingEntityEvent event) {
-        if (isFrozen(event.getTarget())) event.setCancelled(true);
+        LivingEntity target = event.getTarget();
+        if (target != null && isFrozen(target)) event.setCancelled(true);
     }
 
     private boolean isFrozen(Entity entity) {
-        return entity instanceof Player && gameManager.isFrozen((Player) entity);
+        return entity instanceof Player
+                && game.runs().runner((Player) entity).map(Speedrunner::isFrozen).orElse(false);
     }
 }
-

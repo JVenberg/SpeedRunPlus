@@ -1,5 +1,6 @@
 package com.fx.srp.hub;
 
+import com.fx.srp.Game;
 import com.fx.srp.util.Buttons;
 import com.fx.srp.util.Chat;
 import com.fx.srp.util.YamlStore;
@@ -7,7 +8,6 @@ import com.fx.srp.util.Tasks;
 import com.fx.srp.core.Mode;
 import com.fx.srp.hub.HubLayout.HubSign;
 import com.fx.srp.hub.HubLayout.Pos;
-import com.fx.srp.managers.GameManager;
 import com.fx.srp.party.Invites;
 import com.fx.srp.managers.practice.PracticeFeature;
 import com.fx.srp.managers.practice.PracticeManager;
@@ -64,7 +64,7 @@ public final class HubListener implements Listener {
     private static final int MAX_INVITES = 12;
     private static final List<String> SEED_TYPES = List.of("village", "temple", "shipwreck", "ruined_portal", "mapless", "random");
 
-    private final GameManager gameManager;
+    private final Game game;
     private final LobbyHub hub;
     private final HubLayout layout;
     private final Map<UUID, Long> lastClick = new HashMap<>();
@@ -88,8 +88,8 @@ public final class HubListener implements Listener {
         }
     }
 
-    HubListener(JavaPlugin plugin, GameManager gameManager, LobbyHub hub, HubLayout layout) {
-        this.gameManager = gameManager;
+    HubListener(JavaPlugin plugin, Game game, LobbyHub hub, HubLayout layout) {
+        this.game = game;
         this.hub = hub;
         this.layout = layout;
         this.parkourFile = new YamlStore(plugin.getDataFolder(), "parkour.yml");
@@ -148,7 +148,7 @@ public final class HubListener implements Listener {
     private void coopMenu(Player player) {
         player.sendMessage(ChatColor.AQUA + "" + ChatColor.BOLD + "Coop" + ChatColor.GRAY + ": a team against one dragon, in one world.");
         sendIncoming(player, Mode.COOP);
-        Optional<List<UUID>> party = gameManager.partyOf(player);
+        Optional<List<UUID>> party = game.parties().partyOf(player);
         party.ifPresentOrElse(members -> sendParty(player, members),
                 () -> Chat.hint(player, "You're not in a party. Invite someone:"));
         sendInvites(player, Mode.COOP, party.orElse(List.of()));
@@ -184,7 +184,7 @@ public final class HubListener implements Listener {
     private void sendInvites(Player player, Mode mode, List<UUID> party) {
         String id = mode.name().toLowerCase(Locale.ROOT);
         List<BaseComponent> buttons = Bukkit.getOnlinePlayers().stream()
-                .filter(other -> !other.equals(player) && !party.contains(other.getUniqueId()) && !gameManager.isInRun(other))
+                .filter(other -> !other.equals(player) && !party.contains(other.getUniqueId()) && !game.runs().isActive(other))
                 .sorted(Comparator.comparing(Player::getName, String.CASE_INSENSITIVE_ORDER))
                 .limit(MAX_INVITES)
                 .map(other -> button(other.getName(), "/srp " + id + " request " + other.getName(), ChatColor.AQUA))
@@ -207,11 +207,11 @@ public final class HubListener implements Listener {
     }
 
     private PracticeManager practice() {
-        return gameManager.getPracticeManager();
+        return game.practice();
     }
 
     private Invites manager(Mode mode) {
-        return gameManager.invites(mode).orElseThrow();
+        return game.parties().invites(mode).orElseThrow();
     }
 
     private static TextComponent button(String label, String command, ChatColor color) {
@@ -334,7 +334,7 @@ public final class HubListener implements Listener {
     }
 
     private void start(Player player) {
-        if (gameManager.isInRun(player) || player.isFlying() || player.getGameMode() == org.bukkit.GameMode.CREATIVE) {
+        if (game.runs().isActive(player) || player.isFlying() || player.getGameMode() == org.bukkit.GameMode.CREATIVE) {
             Chat.error(player, "Parkour needs you on foot, out of creative.");
             return;
         }

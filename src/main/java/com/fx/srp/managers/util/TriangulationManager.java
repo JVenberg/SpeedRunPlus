@@ -12,6 +12,7 @@ import com.fx.srp.util.triangulation.ProbabilisticTriangulation;
 import com.fx.srp.util.triangulation.TriangulationStrategy;
 import net.md_5.bungee.api.chat.TextComponent;
 import org.bukkit.ChatColor;
+import org.bukkit.entity.EnderSignal;
 import org.bukkit.entity.Player;
 import org.bukkit.util.Vector;
 
@@ -74,6 +75,15 @@ public class TriangulationManager {
         sendTriangulationMessage(player, overworld, nether, confidence);
     }
 
+    /** Records an eye the player threw, then sends help or triangulates as the throws allow. */
+    public void addThrow(Player player, List<EyeThrow> eyeThrows, EnderSignal eye) {
+        eyeThrows.add(new EyeThrow(eye.getUniqueId(), player, eye.getLocation(), eye.getTargetLocation(),
+                System.currentTimeMillis(), null, null, eye.getDropItem()));
+        if (eyeThrows.size() == 1) sendFirstEyeMessage(player);
+        if (eyeThrows.size() > 2) Chat.info(player, "Recalculating the stronghold location...");
+        tryTriangulation(player, eyeThrows);
+    }
+
     /**
      * Restart assisted triangulation for a given speedrunner
      */
@@ -88,32 +98,11 @@ public class TriangulationManager {
         Chat.info(player, "Triangulation has reset! Throw an Eye of Ender to start triangulation!");
     }
 
-    /**
-     * Send a help message on the first eye throw
-     */
-    public void sendFirstEyeMessage(Speedrunner speedrunner){
-        sendFirstEyeMessage(speedrunner.getPlayer());
-    }
-
-    public void sendFirstEyeMessage(Player player){
+    private void sendFirstEyeMessage(Player player) {
         if (!settings.assistedTriangulation) return;
-
         TriangulationStrategy triangulationStrategy = getTriangulationStrategy();
         if (triangulationStrategy == null) return;
-
-        // Send the help message
         Chat.info(player, triangulationStrategy.getFirstEyeMessage());
-    }
-
-    /**
-     * Send a help message on subsequent eye throws after the second
-     */
-    public void sendRecalculationMessage(Speedrunner speedrunner){
-        sendRecalculationMessage(speedrunner.getPlayer());
-    }
-
-    public void sendRecalculationMessage(Player player){
-        Chat.info(player, "Recalculating the stronghold location...");
     }
 
     private TriangulationStrategy getTriangulationStrategy() {

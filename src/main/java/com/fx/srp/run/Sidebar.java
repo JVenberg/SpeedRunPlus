@@ -39,6 +39,17 @@ public final class Sidebar {
         Chat.info(player, "Sidebar: " + ChatColor.WHITE + view.describe() + ChatColor.GRAY + ". /srp view to switch.");
     }
 
+    /** Starts recording the splits the run's sidebar shows, if its mode keeps splits. */
+    public void track(Run run) {
+        if (run.getMode().tracksSplits()) splits.startTracking(run);
+    }
+
+    /** Draws the run's last sidebar and stops recording its splits. */
+    public void close(Run run) {
+        render(run);
+        splits.stopTracking(run);
+    }
+
     /** Redraws the sidebar of everyone online in a run that tracks splits. */
     public void render(Run run) {
         if (!run.getMode().tracksSplits()) return;

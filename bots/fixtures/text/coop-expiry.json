@@ -1,0 +1,11 @@
+{
+  "Co1": [
+    "You’ve sent a request to Co3!",
+    "Your request to Co3 has expired!"
+  ],
+  "Co3": [
+    "You’ve been requested to a coop run by Co1!",
+    "Use /srp coop accept, or /srp coop decline!",
+    "The speedrun request has expired."
+  ]
+}

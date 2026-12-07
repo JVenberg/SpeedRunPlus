@@ -1,0 +1,14 @@
+{
+  "/srp admin practice list": [
+    "§6Practice sets: 0 stored, 0/3 slots in use."
+  ],
+  "/srp admin podium load": [],
+  "/srp admin podium unload": [],
+  "/srp admin stop": [],
+  "/srp admin practice unload nope": [
+    "§cNo loaded practice set nope."
+  ],
+  "/srp admin practice delete nope": [
+    "§cNo practice set nope."
+  ]
+}

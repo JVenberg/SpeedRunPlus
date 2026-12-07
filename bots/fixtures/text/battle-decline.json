@@ -1,0 +1,11 @@
+{
+  "Ba1": [
+    "You’ve sent a request to Ba2!",
+    "Ba2 has declined your request!"
+  ],
+  "Ba2": [
+    "You’ve been requested to a battle run by Ba1!",
+    "Use /srp battle accept, or /srp battle decline!",
+    "You’ve decline the request!"
+  ]
+}

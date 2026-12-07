@@ -1,0 +1,46 @@
+{
+  "solo": [
+    "§a§lSolo run§7: you against the dragon. Pick a seed:",
+    "  §a[Default] §a[Village] §a[Temple] §a[Shipwreck] §a[Ruined portal] §a[Mapless] §a[Random] "
+  ],
+  "coop": [
+    "§b§lCoop§7: a team against one dragon, in one world.",
+    "§7You're not in a party. Invite someone:",
+    "  §b[Admin1] "
+  ],
+  "battle": [
+    "§c§lBattle§7: race one player on the same seed, each in your own world. First to kill the dragon wins.",
+    "§7Challenge someone:",
+    "  §b[Admin1] "
+  ],
+  "guide": [],
+  "help": [
+    "§a===== SpeedRunPlus Help =====",
+    "§e/srp start [seed type]§f - Start a run: coop if you're in a party, otherwise solo",
+    "§e/srp pause§f, §e/srp resume§f - Pause the clock and freeze the world",
+    "§e/srp wp <name>§f - Mark your spot (§ewp remove <name>§f, §ewp clear§f, or §ewp§f to list)",
+    "§e/srp view [view]§f - Switch your sidebar; with no view, cycles",
+    "§e/srp here [note]§f - Share your coordinates with your team",
+    "§e/srp stop§f - Save the run for later and send everyone to the lobby; §e/srp resume§f brings you all back, paused",
+    "§e/srp surrender§f - End the run for good",
+    "§e/srp pb§f, §e/srp reset§f, §e/srp leave§f - Use whichever mode you're in",
+    "§e/srp coop request <player>§f, §eaccept§f, §edecline§f - Build a coop party",
+    "§e/srp practice [solo]§f - Go to your party's own practice worlds, built on first use; your party comes along",
+    "§e/srp practice tp <place> [no-kit] [solo]§f - Take your party near a fresh structure, with kits and timers (§etp bastion treasure§f, §etp stronghold hunt§f, §etp stronghold blind§f)",
+    "§e/srp practice retry [solo]§f, §ekit <kit>§f, §ebring§f, §epb§f, §eleave§f - Back to the last start, and the rest",
+    "§e/srp practice rebuild [seed]§f - New practice worlds for your party; §erebuild cancel§f stops a countdown, §einfo§f shows the seed and slots",
+    "§e/srp parkour quit§f - Leave the lobby parkour; right-click any lobby sign to use it",
+    "§e/srp solo§f, §e/srp coop§f, §e/srp battle§f - Show one mode's full commands",
+    "§fDisconnecting mid-run keeps your spot and pauses the run; rejoin to pick up where you left off.",
+    "§fSeed types: village, temple, shipwreck, ruined_portal, mapless, random (any of those), or unfiltered (a plain random seed). With no type, one of the five is picked by weight. Add op for a stricter filter, e.g. start village op: the bastion is within 32 blocks instead of 96, and the fortress within 112 of it instead of 256. Mapless op also brings spawn and a ravine closer and guarantees 2 TNT; shipwreck op brings the ravine closer. ruined_portal has no op version.",
+    "§fSidebar views: full, compact (last and next split), coords (teammates and waypoints), timer, off.",
+    "§a==========================="
+  ],
+  "records": [
+    "§7No practice PBs yet. A /srp practice tp starts a timer."
+  ],
+  "parkour-board": [
+    "§bYour parkour best: §fnone yet"
+  ],
+  "welcome": []
+}

@@ -1,0 +1,59 @@
+{
+  "v": 1,
+  "where": "paused",
+  "modes": [
+    "solo",
+    "coop",
+    "battle"
+  ],
+  "actions": [
+    "resume",
+    "stop",
+    "surrender",
+    "wp",
+    "view",
+    "pb"
+  ],
+  "run": {
+    "mode": "solo",
+    "members": [
+      {
+        "name": "Rs2",
+        "online": true
+      }
+    ],
+    "seedType": "Unfiltered",
+    "time": "<time>",
+    "waypoints": [
+      {
+        "name": "base",
+        "at": "<at>"
+      }
+    ],
+    "maxWaypoints": 6,
+    "maxWaypointName": 16
+  },
+  "views": [
+    {
+      "id": "full",
+      "hint": "all splits, teammates and waypoints"
+    },
+    {
+      "id": "compact",
+      "hint": "last and next split, teammate and waypoint directions"
+    },
+    {
+      "id": "coords",
+      "hint": "teammates and waypoints with coordinates"
+    },
+    {
+      "id": "timer",
+      "hint": "timer only"
+    },
+    {
+      "id": "off",
+      "hint": "hidden"
+    }
+  ],
+  "view": "full"
+}

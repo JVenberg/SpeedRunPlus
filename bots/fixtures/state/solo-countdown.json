@@ -1,0 +1,20 @@
+{
+  "v": 1,
+  "where": "countdown",
+  "modes": [
+    "solo",
+    "coop",
+    "battle"
+  ],
+  "actions": [],
+  "run": {
+    "mode": "solo",
+    "members": [
+      {
+        "name": "Solo1",
+        "online": true
+      }
+    ],
+    "seedType": "Unfiltered"
+  }
+}

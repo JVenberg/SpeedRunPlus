@@ -1,0 +1,23 @@
+{
+  "/srp pause": [
+    "You cannot use this command during a run!"
+  ],
+  "/srp wp x": [
+    "You cannot use this command during a run!"
+  ],
+  "/srp here": [
+    "You cannot use this command during a run!"
+  ],
+  "/srp pb": [
+    "You cannot use this command during a run!"
+  ],
+  "/srp view": [
+    "You cannot use this command during a run!"
+  ],
+  "/srp battle request Ba1": [
+    "You cannot use this command during a run!"
+  ],
+  "/me hi": [
+    "You cannot use this command during a run!"
+  ]
+}

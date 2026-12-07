@@ -1,0 +1,74 @@
+{
+  "v": 1,
+  "where": "running",
+  "modes": [
+    "solo",
+    "coop",
+    "battle"
+  ],
+  "actions": [
+    "pause",
+    "stop",
+    "surrender",
+    "here",
+    "wp",
+    "view",
+    "pb",
+    "leave"
+  ],
+  "run": {
+    "mode": "coop",
+    "leader": "Co1",
+    "members": [
+      {
+        "name": "Co1",
+        "online": true
+      },
+      {
+        "name": "Co2",
+        "online": true
+      }
+    ],
+    "seedType": "Mapless",
+    "waypoints": [],
+    "maxWaypoints": 6,
+    "maxWaypointName": 16
+  },
+  "party": {
+    "leader": "Co1",
+    "youLead": false,
+    "members": [
+      {
+        "name": "Co1",
+        "online": true
+      },
+      {
+        "name": "Co2",
+        "online": true
+      }
+    ]
+  },
+  "views": [
+    {
+      "id": "full",
+      "hint": "all splits, teammates and waypoints"
+    },
+    {
+      "id": "compact",
+      "hint": "last and next split, teammate and waypoint directions"
+    },
+    {
+      "id": "coords",
+      "hint": "teammates and waypoints with coordinates"
+    },
+    {
+      "id": "timer",
+      "hint": "timer only"
+    },
+    {
+      "id": "off",
+      "hint": "hidden"
+    }
+  ],
+  "view": "full"
+}

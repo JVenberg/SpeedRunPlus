@@ -1,0 +1,37 @@
+{
+  "v": 1,
+  "where": "stopped",
+  "modes": [
+    "solo",
+    "coop",
+    "battle"
+  ],
+  "actions": [
+    "resume",
+    "surrender",
+    "pb",
+    "practice"
+  ],
+  "run": {
+    "mode": "solo",
+    "members": [
+      {
+        "name": "Rs1",
+        "online": true
+      }
+    ],
+    "seedType": "Unfiltered",
+    "time": "<time>"
+  },
+  "practice": {
+    "players": [],
+    "noKit": true,
+    "set": {
+      "status": "none"
+    },
+    "slots": {
+      "used": 0,
+      "max": 3
+    }
+  }
+}

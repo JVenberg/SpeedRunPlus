@@ -1,0 +1,14 @@
+{
+  "Pr1": [
+    "Looking for a fortress...",
+    "Fortress, about <n> blocks ahead. Kit for blaze fight: iron sword, fire resistance, pearls, blocks.",
+    "Timer: get 6 blaze rods (split: first blaze rod). It starts when you move.",
+    "Took Pr2 along."
+  ],
+  "Pr2": [
+    "Looking for a fortress...",
+    "Fortress, about <n> blocks ahead. Kit for blaze fight: iron sword, fire resistance, pearls, blocks.",
+    "Timer: get 6 blaze rods (split: first blaze rod). It starts when you move.",
+    "Pr1 took the party along."
+  ]
+}

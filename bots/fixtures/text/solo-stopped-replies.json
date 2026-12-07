@@ -1,0 +1,23 @@
+{
+  "/srp pause": [
+    "Your run is stopped. /srp resume to go back to it, or /srp surrender to end it."
+  ],
+  "/srp start": [
+    "Your run is stopped. Finish it first: [Resume] [Surrender]"
+  ],
+  "/srp wp x": [
+    "Your run is stopped. /srp resume to go back to it, or /srp surrender to end it."
+  ],
+  "/srp pb": [
+    "===== Splits: Solo1 =====",
+    "Attempts 2, completions 1",
+    "PB <t>",
+    " Nether: <t>  best segment <t>",
+    " Bastion: -  best segment -",
+    " Fortress: -  best segment -",
+    " Blaze Rod: -  best segment -",
+    " Stronghold: -  best segment -",
+    " End: -  best segment -",
+    " Finish: <t>  best segment <t>"
+  ]
+}

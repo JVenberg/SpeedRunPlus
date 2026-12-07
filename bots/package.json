@@ -1,0 +1,13 @@
+{
+  "name": "srp-bots",
+  "private": true,
+  "description": "End-to-end bot suites for SpeedRunPlus",
+  "scripts": {
+    "test": "node run.js"
+  },
+  "dependencies": {
+    "mineflayer": "4.39.0",
+    "vec3": "0.1.10",
+    "prismarine-nbt": "2.8.0"
+  }
+}

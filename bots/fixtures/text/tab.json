@@ -1,0 +1,155 @@
+{
+  "/srp ": [
+    "battle",
+    "coop",
+    "help",
+    "here",
+    "leave",
+    "parkour",
+    "pause",
+    "pb",
+    "practice",
+    "reset",
+    "resume",
+    "solo",
+    "start",
+    "stop",
+    "surrender",
+    "triangulation",
+    "view",
+    "waypoint",
+    "wp"
+  ],
+  "/srp s": [
+    "solo",
+    "start",
+    "stop",
+    "surrender"
+  ],
+  "/srp solo ": [
+    "pause",
+    "pb",
+    "reset",
+    "resume",
+    "start",
+    "stop",
+    "surrender",
+    "view",
+    "waypoint",
+    "wp"
+  ],
+  "/srp coop ": [
+    "accept",
+    "decline",
+    "here",
+    "leave",
+    "pause",
+    "pb",
+    "request",
+    "resume",
+    "start",
+    "stop",
+    "surrender",
+    "view",
+    "waypoint",
+    "wp"
+  ],
+  "/srp battle ": [
+    "accept",
+    "decline",
+    "request",
+    "reset",
+    "stop",
+    "surrender"
+  ],
+  "/srp start ": [
+    "mapless",
+    "op",
+    "random",
+    "ruined_portal",
+    "shipwreck",
+    "temple",
+    "unfiltered",
+    "village"
+  ],
+  "/srp start village ": [
+    "op"
+  ],
+  "/srp view ": [
+    "compact",
+    "coords",
+    "full",
+    "off",
+    "timer"
+  ],
+  "/srp wp ": [
+    "clear",
+    "remove"
+  ],
+  "/srp coop request ": [
+    "Newbie"
+  ],
+  "/srp practice ": [
+    "bring",
+    "info",
+    "kit",
+    "leave",
+    "pb",
+    "rebuild",
+    "reset",
+    "retry",
+    "solo",
+    "tp"
+  ],
+  "/srp practice tp ": [
+    "bastion",
+    "end",
+    "fortress",
+    "no-kit",
+    "ruined_portal",
+    "shipwreck",
+    "solo",
+    "stronghold",
+    "temple",
+    "village"
+  ],
+  "/srp practice tp bastion ": [
+    "bridge",
+    "hoglin",
+    "housing",
+    "no-kit",
+    "solo",
+    "treasure"
+  ],
+  "/srp practice tp stronghold ": [
+    "blind",
+    "hunt",
+    "no-kit",
+    "solo"
+  ],
+  "/srp practice kit ": [
+    "bastion",
+    "blind",
+    "end",
+    "fortress",
+    "portal",
+    "stronghold"
+  ],
+  "/srp practice reset ": [
+    "no",
+    "yes"
+  ],
+  "/srp practice retry ": [
+    "solo"
+  ],
+  "/srp practice rebuild ": [
+    "cancel"
+  ],
+  "/srp triangulation ": [
+    "reset"
+  ],
+  "/srp parkour ": [
+    "quit"
+  ],
+  "/srp admin ": []
+}

@@ -1,0 +1,21 @@
+{
+  "Pr1": [
+    "Building your practice worlds. This takes a few seconds; you'll go in when they're ready.",
+    "Practice worlds <id>: natural worlds for you and your party, walled in by the world border.",
+    "Go to: [Ruined portal] [Village] [Shipwreck] [Desert temple] [Bastion] [Fortress] [Stronghold] [Stronghold hunt] [Blind travel] [End island] ",
+    "Bastion type: [Treasure] [Bridge] [Hoglin] [Housing] ",
+    "Teleports bring your party and swap in the matching kit. Add solo to go alone, or no-kit to keep your inventory.",
+    "Kits: [Portal] [Bastion] [Fortress] [Stronghold] [Blind] [End] ",
+    "[Retry] [Bring my party] [PBs] [Rebuild] [Leave]",
+    "Took Pr2 along."
+  ],
+  "Pr2": [
+    "Practice worlds <id>: natural worlds for you and your party, walled in by the world border.",
+    "Go to: [Ruined portal] [Village] [Shipwreck] [Desert temple] [Bastion] [Fortress] [Stronghold] [Stronghold hunt] [Blind travel] [End island] ",
+    "Bastion type: [Treasure] [Bridge] [Hoglin] [Housing] ",
+    "Teleports bring your party and swap in the matching kit. Add solo to go alone, or no-kit to keep your inventory.",
+    "Kits: [Portal] [Bastion] [Fortress] [Stronghold] [Blind] [End] ",
+    "[Retry] [Bring my party] [PBs] [Rebuild] [Leave]",
+    "Pr1 took the party to your practice worlds."
+  ]
+}

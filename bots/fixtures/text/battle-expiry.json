@@ -1,0 +1,11 @@
+{
+  "Ba1": [
+    "You’ve sent a request to Ba2!",
+    "Your request to Ba2 has expired!"
+  ],
+  "Ba2": [
+    "You’ve been requested to a battle run by Ba1!",
+    "Use /srp battle accept, or /srp battle decline!",
+    "The speedrun request has expired."
+  ]
+}

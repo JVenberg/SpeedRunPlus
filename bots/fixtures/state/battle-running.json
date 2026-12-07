@@ -1,0 +1,29 @@
+{
+  "v": 1,
+  "where": "running",
+  "modes": [
+    "solo",
+    "coop",
+    "battle"
+  ],
+  "actions": [
+    "surrender",
+    "reset"
+  ],
+  "run": {
+    "mode": "battle",
+    "members": [
+      {
+        "name": "Ba1",
+        "online": true
+      },
+      {
+        "name": "Ba2",
+        "online": true
+      }
+    ],
+    "waypoints": [],
+    "maxWaypoints": 6,
+    "maxWaypointName": 16
+  }
+}

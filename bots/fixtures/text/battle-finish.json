@@ -1,0 +1,14 @@
+{
+  "Ba1": [],
+  "Ba2": [],
+  "titles": [
+    [
+      "You won! ",
+      "With a time of: <t>"
+    ],
+    [
+      "You lost! ",
+      "Ba1 won with a time of: <t>"
+    ]
+  ]
+}

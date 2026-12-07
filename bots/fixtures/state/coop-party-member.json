@@ -1,0 +1,108 @@
+{
+  "v": 1,
+  "where": "lobby",
+  "modes": [
+    "solo",
+    "coop",
+    "battle"
+  ],
+  "actions": [
+    "start.solo",
+    "pb.solo",
+    "leave",
+    "here",
+    "pb.coop",
+    "request.battle",
+    "practice"
+  ],
+  "blocked": {
+    "start.coop": "Only Co1 can start the run"
+  },
+  "party": {
+    "leader": "Co1",
+    "youLead": false,
+    "members": [
+      {
+        "name": "Co1",
+        "online": true
+      },
+      {
+        "name": "Co2",
+        "online": true
+      }
+    ]
+  },
+  "incoming": [],
+  "outgoing": [],
+  "invite": {
+    "battle": [
+      {
+        "name": "Co1"
+      },
+      {
+        "name": "Co3"
+      }
+    ]
+  },
+  "seeds": [
+    {
+      "id": "",
+      "name": "Default",
+      "op": false,
+      "hint": "A plain random seed"
+    },
+    {
+      "id": "village",
+      "name": "Village",
+      "op": true,
+      "hint": "A village near spawn"
+    },
+    {
+      "id": "temple",
+      "name": "Temple",
+      "op": true,
+      "hint": "A desert temple near spawn"
+    },
+    {
+      "id": "shipwreck",
+      "name": "Shipwreck",
+      "op": true,
+      "hint": "A shipwreck near spawn"
+    },
+    {
+      "id": "ruined_portal",
+      "name": "Ruined portal",
+      "op": false,
+      "hint": "A ruined portal near spawn"
+    },
+    {
+      "id": "mapless",
+      "name": "Mapless",
+      "op": true,
+      "hint": "Buried treasure you can find without a map"
+    },
+    {
+      "id": "random",
+      "name": "Random",
+      "op": true,
+      "hint": "Any of the five filtered types"
+    },
+    {
+      "id": "unfiltered",
+      "name": "Unfiltered",
+      "op": false,
+      "hint": "A plain random seed"
+    }
+  ],
+  "practice": {
+    "players": [],
+    "noKit": true,
+    "set": {
+      "status": "none"
+    },
+    "slots": {
+      "used": 0,
+      "max": 3
+    }
+  }
+}

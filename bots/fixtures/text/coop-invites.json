@@ -1,0 +1,20 @@
+{
+  "Co1": [
+    "You’ve sent a request to Co2!",
+    "Co2 joined the party (2 players).",
+    "Use /srp coop start when everyone is in, or invite more with /srp coop request <player>.",
+    "You’ve sent a request to Co3!",
+    "Co3 has declined your request!"
+  ],
+  "Co2": [
+    "You’ve been requested to a coop run by Co1!",
+    "Use /srp coop accept, or /srp coop decline!",
+    "Co2 joined the party (2 players).",
+    "Waiting for Co1 to start the run."
+  ],
+  "Co3": [
+    "You’ve been requested to a coop run by Co1!",
+    "Use /srp coop accept, or /srp coop decline!",
+    "You’ve decline the request!"
+  ]
+}

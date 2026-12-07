@@ -1,0 +1,10 @@
+{
+  "Co1": [
+    "Co2 paused the run. [Resume]",
+    "Co1 is resuming the run."
+  ],
+  "Co2": [
+    "Co2 paused the run. [Resume]",
+    "Co1 is resuming the run."
+  ]
+}

@@ -1,0 +1,90 @@
+{
+  "/me hi": [
+    "You cannot use this command during a run!"
+  ],
+  "/srp start": [
+    "You're already in a run."
+  ],
+  "/srp coop request Solo1": [
+    "You cannot use this command during a run!"
+  ],
+  "/srp wp base": [
+    "[Waypoint] Solo1 set base at Overworld <x y z>"
+  ],
+  "/srp wp": [
+    "◆ base Overworld <x y z>"
+  ],
+  "/srp wp remove base": [
+    "[Waypoint] Solo1 removed base"
+  ],
+  "/srp wp camp": [
+    "[Waypoint] Solo1 set camp at Overworld <x y z>"
+  ],
+  "/srp wp clear": [
+    "[Waypoint] Solo1 cleared all waypoints"
+  ],
+  "/srp view": [
+    "Sidebar: compact (last and next split, teammate and waypoint directions). /srp view to switch."
+  ],
+  "/srp view compact": [
+    "Sidebar: compact (last and next split, teammate and waypoint directions). /srp view to switch."
+  ],
+  "/srp view full": [
+    "Sidebar: full (all splits, teammates and waypoints). /srp view to switch."
+  ],
+  "/srp pb": [
+    "===== Splits: Solo1 =====",
+    "Attempts 1, completions 0",
+    "PB none yet",
+    " Nether: -  best segment -",
+    " Bastion: -  best segment -",
+    " Fortress: -  best segment -",
+    " Blaze Rod: -  best segment -",
+    " Stronghold: -  best segment -",
+    " End: -  best segment -",
+    " Finish: -  best segment -"
+  ],
+  "/srp solo pb": [
+    "===== Splits: Solo1 =====",
+    "Attempts 1, completions 0",
+    "PB none yet",
+    " Nether: -  best segment -",
+    " Bastion: -  best segment -",
+    " Fortress: -  best segment -",
+    " Blaze Rod: -  best segment -",
+    " Stronghold: -  best segment -",
+    " End: -  best segment -",
+    " Finish: -  best segment -"
+  ],
+  "/srp here": [
+    "You cannot use this command during a run!"
+  ],
+  "/srp leave": [
+    "You cannot use this command during a run!"
+  ],
+  "/srp practice": [
+    "You cannot use this command during a run!"
+  ],
+  "/srp": [
+    "===== SpeedRunPlus Help =====",
+    "/srp start [seed type] - Start a run: coop if you're in a party, otherwise solo",
+    "/srp pause, /srp resume - Pause the clock and freeze the world",
+    "/srp wp <name> - Mark your spot (wp remove <name>, wp clear, or wp to list)",
+    "/srp view [view] - Switch your sidebar; with no view, cycles",
+    "/srp here [note] - Share your coordinates with your team",
+    "/srp stop - Save the run for later and send everyone to the lobby; /srp resume brings you all back, paused",
+    "/srp surrender - End the run for good",
+    "/srp pb, /srp reset, /srp leave - Use whichever mode you're in",
+    "/srp coop request <player>, accept, decline - Build a coop party",
+    "/srp practice [solo] - Go to your party's own practice worlds, built on first use; your party comes along",
+    "/srp practice tp <place> [no-kit] [solo] - Take your party near a fresh structure, with kits and timers (tp bastion treasure, tp stronghold hunt, tp stronghold blind)",
+    "/srp practice retry [solo], kit <kit>, bring, pb, leave - Back to the last start, and the rest",
+    "/srp practice rebuild [seed] - New practice worlds for your party; rebuild cancel stops a countdown, info shows the seed and slots",
+    "/srp parkour quit - Leave the lobby parkour; right-click any lobby sign to use it",
+    "/srp solo, /srp coop, /srp battle - Show one mode's full commands",
+    "Disconnecting mid-run keeps your spot and pauses the run; rejoin to pick up where you left off.",
+    "Seed types: village, temple, shipwreck, ruined_portal, mapless, random (any of those), or unfiltered (a plain random seed). With no type, one of the five is picked by weight. Add op for a stricter filter, e.g. start village op: the bastion is within <n> blocks instead of 96, and the fortress within 112 of it instead of 256. Mapless op also brings spawn and a ravine closer and guarantees 2 TNT; shipwreck op brings the ravine closer. ruined_portal has no op version.",
+    "Sidebar views: full, compact (last and next split), coords (teammates and waypoints), timer, off.",
+    "==========================="
+  ]
+}

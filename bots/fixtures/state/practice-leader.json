@@ -1,0 +1,176 @@
+{
+  "v": 1,
+  "where": "practice",
+  "modes": [
+    "solo",
+    "coop",
+    "battle"
+  ],
+  "actions": [
+    "practice.tp",
+    "practice.kit",
+    "practice.bring",
+    "practice.rebuild",
+    "practice.reset",
+    "practice.pb",
+    "practice.leave"
+  ],
+  "blocked": {
+    "practice.retry": "Nothing to retry yet: teleport somewhere first"
+  },
+  "party": {
+    "leader": "Pr1",
+    "youLead": true,
+    "members": [
+      {
+        "name": "Pr1",
+        "online": true
+      },
+      {
+        "name": "Pr2",
+        "online": true
+      }
+    ]
+  },
+  "practice": {
+    "players": [
+      "Pr1",
+      "Pr2"
+    ],
+    "noKit": true,
+    "set": {
+      "status": "ready",
+      "progress": "<n>",
+      "ahead": "<n>",
+      "id": "<id>",
+      "seed": "<seed>",
+      "owner": "Pr1",
+      "youOwn": true,
+      "border": "<n>"
+    },
+    "slots": {
+      "used": 1,
+      "max": 3
+    },
+    "features": [
+      {
+        "id": "ruined_portal",
+        "name": "Ruined portal",
+        "hint": "Lands you near a fresh ruined portal. Your party comes too",
+        "goal": "light a nether portal"
+      },
+      {
+        "id": "village",
+        "name": "Village",
+        "hint": "Lands you near a fresh village. Your party comes too",
+        "goal": "light a nether portal"
+      },
+      {
+        "id": "shipwreck",
+        "name": "Shipwreck",
+        "hint": "Lands you near a fresh shipwreck. Your party comes too",
+        "goal": "light a nether portal"
+      },
+      {
+        "id": "temple",
+        "name": "Desert temple",
+        "hint": "Lands you near a fresh desert temple. Your party comes too",
+        "goal": "light a nether portal"
+      },
+      {
+        "id": "bastion",
+        "name": "Bastion",
+        "hint": "Lands you near a fresh bastion. Your party comes too",
+        "goal": "get 12 ender pearls (split: into the bastion)"
+      },
+      {
+        "id": "fortress",
+        "name": "Fortress",
+        "hint": "Lands you near a fresh fortress. Your party comes too",
+        "goal": "get 6 blaze rods (split: first blaze rod)"
+      },
+      {
+        "id": "stronghold",
+        "name": "Stronghold",
+        "hint": "Lands you near a fresh stronghold. Your party comes too",
+        "goal": "enter the End"
+      },
+      {
+        "id": "stronghold hunt",
+        "name": "Stronghold hunt",
+        "hint": "Lands you 700 to 1500 blocks from a stronghold, with eyes to find it. Your party comes too",
+        "goal": "find the stronghold, then enter the End (split: found the stronghold)"
+      },
+      {
+        "id": "stronghold blind",
+        "name": "Blind travel",
+        "hint": "Lands you in the nether, far from a stronghold, with eyes and obsidian to get there. Your party comes too",
+        "goal": "find the stronghold, then enter the End (split: found the stronghold)"
+      },
+      {
+        "id": "end",
+        "name": "End island",
+        "hint": "Lands you on the End island, with the dragon back if it was killed. Your party comes too",
+        "goal": "kill the dragon"
+      }
+    ],
+    "bastions": [
+      {
+        "id": "treasure",
+        "name": "Treasure",
+        "hint": "A bastion with the treasure room layout. Your party comes too",
+        "goal": "get 12 ender pearls (split: into the bastion)"
+      },
+      {
+        "id": "bridge",
+        "name": "Bridge",
+        "hint": "A bastion with the bridge layout. Your party comes too",
+        "goal": "get 12 ender pearls (split: into the bastion)"
+      },
+      {
+        "id": "hoglin",
+        "name": "Hoglin",
+        "hint": "A bastion with the hoglin stables layout. Your party comes too",
+        "goal": "get 12 ender pearls (split: into the bastion)"
+      },
+      {
+        "id": "housing",
+        "name": "Housing",
+        "hint": "A bastion with the housing units layout. Your party comes too",
+        "goal": "get 12 ender pearls (split: into the bastion)"
+      }
+    ],
+    "kits": [
+      {
+        "id": "portal",
+        "name": "Portal",
+        "hint": "Portal building: water bucket, flint and steel, blocks, gravel and a door for ravines"
+      },
+      {
+        "id": "bastion",
+        "name": "Bastion",
+        "hint": "Bastion routing: gold helmet, iron tools, blocks"
+      },
+      {
+        "id": "fortress",
+        "name": "Fortress",
+        "hint": "Blaze fight: iron sword, fire resistance, pearls, blocks"
+      },
+      {
+        "id": "stronghold",
+        "name": "Stronghold",
+        "hint": "Stronghold: 12 eyes, pearls, water bucket, tools"
+      },
+      {
+        "id": "blind",
+        "name": "Blind",
+        "hint": "Blind travel: gold helmet, 12 eyes, obsidian, flint and steel, pearls"
+      },
+      {
+        "id": "end",
+        "name": "End",
+        "hint": "Dragon fight: beds, bow, pearls, water bucket"
+      }
+    ]
+  }
+}

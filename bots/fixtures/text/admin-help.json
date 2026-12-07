@@ -1,0 +1,20 @@
+{
+  "/srp admin help": [
+    "§c===== SpeedRunPlus Help =====",
+    "§c/srp admin help§f - Show this help message",
+    "",
+    "§c/srp admin stop§f - Stop all speedruns",
+    "§c/srp admin stop <player>§f - Stop another player's speedrun",
+    "",
+    "§c/srp admin podium <load|unload>§f - Load/Unload the podium",
+    "",
+    "§c/srp admin seed <type> <amount>§f - Add new filtered seeds",
+    "",
+    "§c/srp admin practice list§f - List practice world sets and load slots",
+    "§c/srp admin practice unload <id>§f - Save and unload a set",
+    "§c/srp admin practice delete <id>§f - Delete a set's worlds",
+    "",
+    "§c/srp admin hub rebuild§f - Clear and rebuild the lobby hub around the lobby spawn",
+    "§c==========================="
+  ]
+}

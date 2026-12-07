@@ -1,0 +1,9 @@
+{
+  "Pr1": [
+    "Brought Pr2 into your Bastion (treasure) attempt."
+  ],
+  "Pr2": [
+    "Pr1 brought you into their Bastion (treasure) attempt. Kit for bastion routing: gold helmet, iron tools, blocks.",
+    "Timer: get 12 ender pearls (split: into the bastion). It starts when you move."
+  ]
+}

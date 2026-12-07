@@ -1,0 +1,13 @@
+{
+  "Ba1": [
+    "You’ve sent a request to Ba2!",
+    "Creating the world...",
+    "Seed: <n>"
+  ],
+  "Ba2": [
+    "You’ve been requested to a battle run by Ba1!",
+    "Use /srp battle accept, or /srp battle decline!",
+    "Creating the world...",
+    "Seed: <n>"
+  ]
+}

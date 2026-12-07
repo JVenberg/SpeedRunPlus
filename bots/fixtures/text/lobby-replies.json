@@ -1,0 +1,87 @@
+{
+  "/srp pause": [
+    "§cYou're not in a run."
+  ],
+  "/srp resume": [
+    "§cYou're not in a run."
+  ],
+  "/srp surrender": [
+    "§cYou're not in a run."
+  ],
+  "/srp stop": [
+    "§cYou're not in a run."
+  ],
+  "/srp leave": [
+    "§cYou're not in a run."
+  ],
+  "/srp reset": [
+    "§cYou're not in a run."
+  ],
+  "/srp here x": [
+    "§cYou're not in a run."
+  ],
+  "/srp wp a": [
+    "§cYou're not in a run."
+  ],
+  "/srp view": [
+    "§eSidebar: §fcompact (last and next split, teammate and waypoint directions)§7. /srp view to switch."
+  ],
+  "/srp view timer": [
+    "§eSidebar: §ftimer (timer only)§7. /srp view to switch."
+  ],
+  "/srp view full": [
+    "§eSidebar: §ffull (all splits, teammates and waypoints)§7. /srp view to switch."
+  ],
+  "/srp pb": [
+    "§eNo runs recorded for this group yet."
+  ],
+  "/srp coop pb": [
+    "§eNo runs recorded for this group yet."
+  ],
+  "/srp start nonsense": [
+    "§cUnknown seed type: nonsense. Seed types: village, temple, shipwreck, ruined_portal, mapless, random, unfiltered; add op for a much closer bastion and fortress."
+  ],
+  "/srp start village nonsense": [
+    "§cUnknown seed type: village nonsense. Seed types: village, temple, shipwreck, ruined_portal, mapless, random, unfiltered; add op for a much closer bastion and fortress."
+  ],
+  "/srp coop accept": [
+    "§eYou have no pending request!"
+  ],
+  "/srp coop decline": [
+    "§eYou have no pending request!"
+  ],
+  "/srp battle accept": [
+    "§eYou have no pending request!"
+  ],
+  "/srp coop leave": [
+    "§eYou are not in a party!"
+  ],
+  "/srp coop request Newbie": [
+    "§cYou cannot challenge yourself!"
+  ],
+  "/srp practice leave": [
+    "§cYou're not in your practice worlds."
+  ],
+  "/srp practice retry": [
+    "§eNothing to retry yet. §7Retry takes you back to where your last /srp practice tp put you."
+  ],
+  "/srp practice bring": [
+    "§cGo to your practice worlds first: /srp practice"
+  ],
+  "/srp practice pb": [
+    "§7No practice PBs yet. A /srp practice tp starts a timer."
+  ],
+  "/srp practice info": [
+    "§eYou have no practice worlds yet. §7/srp practice builds them. Slots in use: 0/3."
+  ],
+  "/srp parkour quit": [
+    "§7You're not on the parkour."
+  ],
+  "/srp triangulation reset": [],
+  "/srp admin help": [
+    "§cI'm sorry, but you do not have permission to perform this command. Please contact the server administrators if you believe that this is in error."
+  ],
+  "/srp nonsense": [
+    "§cInvalid Command Syntax. Correct command syntax is: §7/srp admin|battle|coop|help|here|leave|parkour|pause|pb|practice|reset|resume|solo|start|stop|surrender|triangulation|view|waypoint|wp"
+  ]
+}

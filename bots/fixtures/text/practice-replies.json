@@ -1,0 +1,22 @@
+{
+  "kit": [
+    "Kit for portal building: water bucket, flint and steel, blocks, gravel and a door for ravines."
+  ],
+  "pb": [
+    "Practice PBs:",
+    "  fortress <t>"
+  ],
+  "info": [
+    "Practice worlds <id> (yours): ready, seed <n>, border <n> blocks out.",
+    "Slots in use: 2/3. Empty worlds unload after 5 min and are deleted after 72 h unused."
+  ],
+  "unknownKit": [
+    "Unknown kit: nonsense. Try portal, bastion, fortress, stronghold, blind, end."
+  ],
+  "unknownPlace": [
+    "Unknown place: nonsense. Try ruined_portal, village, shipwreck, temple, bastion, fortress, stronghold, end."
+  ],
+  "retryBad": [
+    "Retry only takes solo."
+  ]
+}

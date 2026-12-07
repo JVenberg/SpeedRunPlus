@@ -1,0 +1,72 @@
+{
+  "/srp ": [
+    "admin",
+    "battle",
+    "coop",
+    "help",
+    "here",
+    "leave",
+    "parkour",
+    "pause",
+    "pb",
+    "practice",
+    "reset",
+    "resume",
+    "solo",
+    "start",
+    "stop",
+    "surrender",
+    "triangulation",
+    "view",
+    "waypoint",
+    "wp"
+  ],
+  "/srp admin ": [
+    "help",
+    "hub",
+    "podium",
+    "practice",
+    "seed",
+    "stop"
+  ],
+  "/srp admin practice ": [
+    "delete",
+    "list",
+    "unload"
+  ],
+  "/srp admin podium ": [
+    "load",
+    "unload"
+  ],
+  "/srp admin seed ": [
+    "mapless",
+    "mapless_op",
+    "random",
+    "ruined_portal",
+    "shipwreck",
+    "shipwreck_op",
+    "temple",
+    "temple_op",
+    "unfiltered",
+    "village",
+    "village_op"
+  ],
+  "/srp admin seed village ": [
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "8",
+    "9"
+  ],
+  "/srp admin hub ": [
+    "rebuild"
+  ],
+  "/srp admin stop ": [
+    "Admin1",
+    "Newbie"
+  ]
+}

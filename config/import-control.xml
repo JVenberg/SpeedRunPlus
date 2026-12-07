@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<!DOCTYPE import-control PUBLIC "-//Checkstyle//DTD ImportControl Configuration 1.4//EN" "https://checkstyle.org/dtds/import_control_1_4.dtd">
+
+<!-- The core package is plain Java so it can be unit tested without a server. -->
+<import-control pkg="com.fx.srp" strategyOnMismatch="allowed">
+    <subpackage name="core" strategyOnMismatch="disallowed">
+        <allow pkg="java"/>
+        <allow pkg="com.fx.srp.core"/>
+    </subpackage>
+</import-control>

@@ -1,0 +1,166 @@
+<?xml version="1.0"?>
+<ruleset name="srp-agent-gate"
+         xmlns="http://pmd.sourceforge.net/ruleset/2.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://pmd.sourceforge.net/ruleset/2.0.0 https://pmd.sourceforge.io/ruleset_2_0_0.xsd">
+
+    <description>Small, high-signal gate for agent-written code. Every violation fails the build.</description>
+
+    <!-- Complexity and size -->
+    <rule ref="category/java/design.xml/CognitiveComplexity">
+        <properties>
+            <property name="reportLevel" value="15"/>
+        </properties>
+    </rule>
+    <rule ref="category/java/design.xml/GodClass"/>
+    <rule ref="category/java/design.xml/SimplifyBooleanReturns"/>
+    <rule ref="category/java/design.xml/CollapsibleIfStatements"/>
+
+    <rule name="MaxNestingDepth"
+          language="java"
+          message="Control flow nested more than 3 deep. Use guard clauses or extract the inner block into a method."
+          class="net.sourceforge.pmd.lang.rule.xpath.XPathRule">
+        <description>Statements may be nested at most 3 levels; else-if chains count as one level.</description>
+        <priority>3</priority>
+        <properties>
+            <property name="xpath">
+                <value><![CDATA[
+//(IfStatement[not(parent::IfStatement)] | ForStatement | ForeachStatement | WhileStatement
+   | DoStatement | TryStatement | SwitchStatement)
+  [count(ancestor::*[self::IfStatement[not(parent::IfStatement)] or self::ForStatement
+     or self::ForeachStatement or self::WhileStatement or self::DoStatement
+     or self::TryStatement or self::SwitchStatement]) >= 3]
+]]></value>
+            </property>
+        </properties>
+    </rule>
+
+    <!-- Error handling: no swallowing, no catch-all, no raw throws -->
+    <rule ref="category/java/errorprone.xml/AvoidCatchingGenericException"/>
+    <rule ref="category/java/errorprone.xml/EmptyCatchBlock">
+        <properties>
+            <property name="allowCommentedBlocks" value="false"/>
+            <property name="allowExceptionNameRegex" value="^$"/>
+        </properties>
+    </rule>
+    <rule ref="category/java/design.xml/AvoidThrowingRawExceptionTypes"/>
+    <rule ref="category/java/bestpractices.xml/AvoidPrintStackTrace"/>
+    <rule ref="category/java/bestpractices.xml/PreserveStackTrace"/>
+    <rule ref="category/java/bestpractices.xml/SystemPrintln"/>
+
+    <!-- Dead code and duplication -->
+    <rule ref="category/java/bestpractices.xml/UnusedPrivateField"/>
+    <rule ref="category/java/bestpractices.xml/UnusedPrivateMethod"/>
+    <rule ref="category/java/bestpractices.xml/UnusedLocalVariable"/>
+    <rule ref="category/java/bestpractices.xml/UnusedFormalParameter"/>
+    <rule ref="category/java/errorprone.xml/AvoidDuplicateLiterals">
+        <properties>
+            <property name="maxDuplicateLiterals" value="3"/>
+            <property name="minimumLength" value="3"/>
+            <property name="skipAnnotations" value="true"/>
+        </properties>
+    </rule>
+    <rule ref="category/java/bestpractices.xml/MissingOverride"/>
+
+    <!-- Final by default: immutable fields, no reassignment, closed classes -->
+    <rule ref="category/java/design.xml/ImmutableField"/>
+    <rule ref="category/java/design.xml/MutableStaticState"/>
+    <rule ref="category/java/bestpractices.xml/AvoidReassigningParameters"/>
+    <rule ref="category/java/bestpractices.xml/AvoidReassigningLoopVariables"/>
+
+    <rule name="ConcreteClassMustBeFinal"
+          language="java"
+          message="Make this class final, or abstract if it is designed for extension."
+          class="net.sourceforge.pmd.lang.rule.xpath.XPathRule">
+        <description>Classes are closed by default (Effective Java: design for inheritance or prohibit it).</description>
+        <priority>3</priority>
+        <properties>
+            <property name="xpath">
+                <value><![CDATA[
+//ClassDeclaration[@Interface = false()][not(pmd-java:modifiers() = ('final', 'abstract'))]
+]]></value>
+            </property>
+        </properties>
+    </rule>
+
+    <!-- State: no mutable boolean flags -->
+    <rule name="NoMutableBooleanField"
+          language="java"
+          message="Mutable boolean field used as state. Model the state with an enum, a separate type, or derive it from existing data."
+          class="net.sourceforge.pmd.lang.rule.xpath.XPathRule">
+        <description>Boolean fields must be final constants or configuration; mutable flags hide state machines.</description>
+        <priority>3</priority>
+        <properties>
+            <property name="xpath">
+                <value><![CDATA[
+//FieldDeclaration[not(pmd-java:modifiers() = 'final')]
+  [PrimitiveType[@Kind = 'boolean'] or ClassType[@SimpleName = 'Boolean']]
+| //FieldDeclaration[ClassType[@SimpleName = 'AtomicBoolean']]
+]]></value>
+            </property>
+        </properties>
+    </rule>
+
+    <!-- Null: absence is Optional; null only appears in comparisons against foreign APIs -->
+    <rule name="NullOnlyInComparison"
+          language="java"
+          message="Do not return, pass, or assign null. Return Optional, use an empty value, or wrap foreign results with Optional.ofNullable."
+          class="net.sourceforge.pmd.lang.rule.xpath.XPathRule">
+        <description>The null literal may only appear as an operand of == or !=.</description>
+        <priority>3</priority>
+        <properties>
+            <property name="xpath">
+                <value><![CDATA[
+//NullLiteral[not(parent::InfixExpression[@Operator = ('==', '!=')])]
+]]></value>
+            </property>
+        </properties>
+    </rule>
+
+    <rule name="NoNullableAnnotation"
+          language="java"
+          message="Do not declare nullable API. Return Optional, or make the value always present."
+          class="net.sourceforge.pmd.lang.rule.xpath.XPathRule">
+        <description>With NullAway everything is non-null; @Nullable is the escape hatch we do not use.</description>
+        <priority>3</priority>
+        <properties>
+            <property name="xpath">
+                <value><![CDATA[
+//Annotation[@SimpleName = ('Nullable', 'CheckForNull')]
+]]></value>
+            </property>
+        </properties>
+    </rule>
+
+    <rule name="NoOptionalParameter"
+          language="java"
+          message="Optional is a return type. Overload the method or pass the plain value instead."
+          class="net.sourceforge.pmd.lang.rule.xpath.XPathRule">
+        <description>Optional parameters push absence handling into every callee.</description>
+        <priority>3</priority>
+        <properties>
+            <property name="xpath">
+                <value><![CDATA[
+//FormalParameter/ClassType[@SimpleName = 'Optional']
+]]></value>
+            </property>
+        </properties>
+    </rule>
+
+    <!-- Generics -->
+    <rule name="NoWildcardReturnType"
+          language="java"
+          message="Do not return wildcard types; callers cannot use them. Return a concrete type argument."
+          class="net.sourceforge.pmd.lang.rule.xpath.XPathRule">
+        <description>Wildcards belong in parameters, not return types (Effective Java Item 31).</description>
+        <priority>3</priority>
+        <properties>
+            <property name="xpath">
+                <value><![CDATA[
+//MethodDeclaration/ClassType[.//WildcardType]
+]]></value>
+            </property>
+        </properties>
+    </rule>
+
+</ruleset>

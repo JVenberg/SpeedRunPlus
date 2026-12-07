@@ -38,17 +38,8 @@ scripts/**
 # Personal configuration files
 **/config-personal.yml
 
-# Linter
-megalinter-reports/
-
-# Conventional changelogs
-package-lock.json
-package.json
-CHANGELOG.md
-node_modules
-
 # Other resources
 /resources/
+
 # Bot runner
-!/bots/package.json
-!/bots/package-lock.json
+node_modules

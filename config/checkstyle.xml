@@ -1,0 +1,114 @@
+<?xml version="1.0"?>
+<!DOCTYPE module PUBLIC
+        "-//Checkstyle//DTD Checkstyle Configuration 1.3//EN"
+        "https://checkstyle.org/dtds/configuration_1_3.dtd">
+
+<!-- Agent lint gate. Messages are written for the agent that has to fix them. -->
+<module name="Checker">
+    <property name="severity" value="error"/>
+    <property name="charset" value="UTF-8"/>
+    <property name="fileExtensions" value="java"/>
+
+    <!-- Findings that predate the gate; this file only ever shrinks -->
+    <module name="SuppressionFilter">
+        <property name="file" value="${legacySuppressions}"/>
+    </module>
+
+    <module name="FileLength">
+        <property name="max" value="300"/>
+        <message key="maxLen.file" value="File is {0} lines (max {1}). Split it by responsibility into smaller classes."/>
+    </module>
+
+    <module name="LineLength">
+        <property name="max" value="120"/>
+        <property name="ignorePattern" value="^(package|import) "/>
+    </module>
+
+    <module name="RegexpMultiline">
+        <property name="id" value="MultiLineComment"/>
+        <property name="format" value="/\*(?:(?!\*/)[^\n])*\n"/>
+        <property name="message" value="Comments are one line. Open and close block/Javadoc comments on one line, or delete them; long explanations go in the commit or PR."/>
+    </module>
+
+    <module name="RegexpMultiline">
+        <property name="id" value="StackedLineComments"/>
+        <property name="format" value="(?m)^[ \t]*//[^\n]*\n[ \t]*//"/>
+        <property name="message" value="Comments are one line. Collapse consecutive // lines into one short why-comment, or delete them."/>
+    </module>
+
+    <module name="RegexpSingleline">
+        <property name="id" value="LintSuppression"/>
+        <property name="format" value="NOPMD|CHECKSTYLE[: ]*OFF|@SuppressWarnings\(.*&quot;(PMD[^&quot;]*|checkstyle[^&quot;]*|NullAway[^&quot;]*|null|unused|all)&quot;|@SuppressFBWarnings"/>
+        <property name="message" value="Do not suppress lint findings; change the code so the rule passes."/>
+    </module>
+
+    <module name="TreeWalker">
+
+        <module name="MethodLength">
+            <property name="tokens" value="METHOD_DEF, CTOR_DEF, COMPACT_CTOR_DEF"/>
+            <property name="max" value="40"/>
+            <property name="countEmpty" value="false"/>
+            <message key="maxLen.method" value="Method is {0} lines (max {1}). Extract well-named helper methods."/>
+        </module>
+
+        <module name="LambdaBodyLength">
+            <property name="max" value="15"/>
+            <message key="maxLen.lambdaBody" value="Lambda is {0} lines (max {1}). Move the body into a named method and pass a method reference."/>
+        </module>
+
+        <module name="AnonInnerLength">
+            <property name="max" value="30"/>
+        </module>
+
+        <module name="ParameterNumber">
+            <property name="max" value="4"/>
+            <property name="ignoreOverriddenMethods" value="true"/>
+            <property name="tokens" value="METHOD_DEF, CTOR_DEF"/>
+            <message key="maxParam" value="More than {0} parameters (found {1}). Group related values into a small immutable type."/>
+        </module>
+
+        <module name="CyclomaticComplexity">
+            <property name="max" value="10"/>
+            <property name="switchBlockAsSingleDecisionPoint" value="true"/>
+            <message key="cyclomaticComplexity" value="Cyclomatic complexity is {0} (max {1}). Split the method or replace branching with polymorphism or a lookup table."/>
+        </module>
+
+        <module name="BooleanExpressionComplexity">
+            <property name="max" value="3"/>
+        </module>
+
+        <module name="ClassFanOutComplexity">
+            <property name="max" value="20"/>
+            <message key="classFanOutComplexity" value="Class depends on {0} other classes (max {1}). It does too much; split it."/>
+        </module>
+
+        <module name="TodoComment">
+            <property name="id" value="NarratingComment"/>
+            <property name="format" value="(?i)\b(todo|fixme|xxx|hack|now|previously|used to|changed|no longer|anymore|instead of|fix|fixed|fixes|originally|refactored|temporary|temporarily)\b"/>
+            <message key="todo.match" value="Comment narrates history or intent-to-change. Describe only why the current code is the way it is, or delete it."/>
+        </module>
+
+        <module name="TodoComment">
+            <property name="id" value="LongComment"/>
+            <property name="format" value="(?:\S+[ \t]+){16,}\S"/>
+            <message key="todo.match" value="Comment is longer than 16 words. Keep one short why-comment; move detail to the commit or PR."/>
+        </module>
+
+        <module name="TodoComment">
+            <property name="id" value="CommentedOutCode"/>
+            <property name="format" value="[;{]\s*$|^\s*\}"/>
+            <message key="todo.match" value="Commented-out code. Delete it; version control keeps history."/>
+        </module>
+
+        <module name="ImportControl">
+            <property name="file" value="${importControl}"/>
+        </module>
+
+        <module name="AvoidStarImport"/>
+        <module name="UnusedImports"/>
+        <module name="RedundantImport"/>
+
+        <module name="FinalClass"/>
+
+    </module>
+</module>

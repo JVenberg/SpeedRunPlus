@@ -3,6 +3,7 @@ package com.fx.srp.managers.util;
 import com.fx.srp.util.Chat;
 import com.fx.srp.config.Settings;
 import com.fx.srp.model.EyeThrow;
+import com.fx.srp.model.EyeThrows;
 import com.fx.srp.model.TriangulationResult;
 import com.fx.srp.model.player.Speedrunner;
 import com.fx.srp.util.Buttons;
@@ -16,7 +17,6 @@ import org.bukkit.entity.EnderSignal;
 import org.bukkit.entity.Player;
 import org.bukkit.util.Vector;
 
-import java.util.List;
 import java.util.Locale;
 
 /**
@@ -47,17 +47,17 @@ public class TriangulationManager {
         tryTriangulation(speedrunner.getPlayer(), speedrunner.getEyeThrows());
     }
 
-    /** Triangulates from any list of throws, such as the practice grounds' own. */
-    public void tryTriangulation(Player player, List<EyeThrow> eyeThrows) {
+    /** Triangulates from any player's throws, such as the practice grounds' own, and remembers the result. */
+    public void tryTriangulation(Player player, EyeThrows eyeThrows) {
         // Get the triangulation strategy to use for triangulation
         TriangulationStrategy triangulationStrategy = getTriangulationStrategy();
         if (triangulationStrategy == null) return;
 
         // Determine whether enough info has been recorded for performing triangulation based on the strategy
-        if (!triangulationStrategy.isReady(eyeThrows)) return;
+        if (!triangulationStrategy.isReady(eyeThrows.getThrows())) return;
 
         // Trigger triangulation on the second eye thrown and on any subsequent eye throw
-        TriangulationResult triangulationResult = triangulationStrategy.triangulate(eyeThrows);
+        TriangulationResult triangulationResult = triangulationStrategy.triangulate(eyeThrows.getThrows());
 
         // On failed triangulation
         if (triangulationResult == null){
@@ -69,6 +69,7 @@ public class TriangulationManager {
         }
 
         // On successful triangulation
+        eyeThrows.setStronghold(triangulationResult);
         Vector overworld = triangulationResult.getOverworld();
         Vector nether = triangulationResult.getNether();
         Double confidence = triangulationResult.getConfidence();
@@ -76,7 +77,7 @@ public class TriangulationManager {
     }
 
     /** Records an eye the player threw, then sends help or triangulates as the throws allow. */
-    public void addThrow(Player player, List<EyeThrow> eyeThrows, EnderSignal eye) {
+    public void addThrow(Player player, EyeThrows eyeThrows, EnderSignal eye) {
         eyeThrows.add(new EyeThrow(eye.getUniqueId(), player, eye.getLocation(), eye.getTargetLocation(),
                 System.currentTimeMillis(), null, null, eye.getDropItem()));
         if (eyeThrows.size() == 1) sendFirstEyeMessage(player);
@@ -91,7 +92,7 @@ public class TriangulationManager {
         resetTriangulation(speedrunner.getPlayer(), speedrunner.getEyeThrows());
     }
 
-    public void resetTriangulation(Player player, List<EyeThrow> eyeThrows) {
+    public void resetTriangulation(Player player, EyeThrows eyeThrows) {
         if (!settings.assistedTriangulation) return;
 
         eyeThrows.clear();

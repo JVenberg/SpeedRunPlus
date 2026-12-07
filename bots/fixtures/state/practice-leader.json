@@ -96,6 +96,12 @@
         "goal": "enter the End"
       },
       {
+        "id": "stronghold inside",
+        "name": "Portal room",
+        "hint": "Lands you inside a stronghold, at least 30 blocks from the portal room. Your party comes too",
+        "goal": "reach the portal room"
+      },
+      {
         "id": "stronghold hunt",
         "name": "Stronghold hunt",
         "hint": "Lands you 700 to 1500 blocks from a stronghold, with eyes to find it. Your party comes too",

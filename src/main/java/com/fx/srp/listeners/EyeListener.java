@@ -60,13 +60,12 @@ public final class EyeListener implements Listener {
             return;
         }
         Speedrunner runner = thrower.get();
-        runner.getEyeThrows().stream().filter(thrown -> thrown.getUuid().equals(eye.getUniqueId())).findFirst()
-                .ifPresent(thrown -> {
-                    Player player = runner.getPlayer();
-                    thrown.setPlayerPosition(player.getLocation());
-                    thrown.setPlayerViewDirection(player.getEyeLocation().getDirection().setY(0).normalize());
-                    game.triangulation().tryTriangulation(runner);
-                });
+        runner.getEyeThrows().find(eye.getUniqueId()).ifPresent(thrown -> {
+            Player player = runner.getPlayer();
+            thrown.setPlayerPosition(player.getLocation());
+            thrown.setPlayerViewDirection(player.getEyeLocation().getDirection().setY(0).normalize());
+            game.triangulation().tryTriangulation(runner);
+        });
     }
 
     // Deterministic triangulation needs only the eyes' flights
@@ -79,7 +78,7 @@ public final class EyeListener implements Listener {
     private Optional<Speedrunner> throwerOf(EnderSignal eye) {
         UUID id = eye.getUniqueId();
         return game.runs().inWorld(eye.getWorld()).stream().flatMap(run -> run.getRunners().stream())
-                .filter(runner -> runner.getEyeThrows().stream().anyMatch(thrown -> thrown.getUuid().equals(id)))
+                .filter(runner -> runner.getEyeThrows().find(id).isPresent())
                 .findFirst();
     }
 }

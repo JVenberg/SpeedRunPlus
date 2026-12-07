@@ -40,6 +40,8 @@ final class HubLayout {
     private static final String HANGING = "lantern[hanging=true]";
     private static final int WEST = -1;
     private static final int EAST = 1;
+    private static final int RECORD_ROW = 5;
+    private static final int HALL_HALF = 15;
 
     /** A block position relative to the origin. */
     static final class Pos {
@@ -125,9 +127,10 @@ final class HubLayout {
         BASTION(PracticeFeature.BASTION, 3, "§6§lBastion", "§fGet 12", "§fender pearls"),
         FORTRESS(PracticeFeature.FORTRESS, -3, "§6§lFortress", "§fGet 6", "§fblaze rods"),
         STRONGHOLD(PracticeFeature.STRONGHOLD, -5, "§6§lStronghold", "§fStart close,", "§fenter the End"),
-        HUNT(PracticeFeature.HUNT, -7, "§6§lStronghold", "§6§lhunt", "§fThrow eyes"),
-        BLIND(PracticeFeature.BLIND, -9, "§6§lBlind travel", "§fNether to", "§fstronghold"),
-        END(PracticeFeature.END, -11, "§6§lThe End", "§fKill the", "§fdragon"),
+        INSIDE(PracticeFeature.INSIDE, -7, "§6§lPortal room", "§fStart inside,", "§fuse pie chart"),
+        HUNT(PracticeFeature.HUNT, -9, "§6§lStronghold", "§6§lhunt", "§fThrow eyes"),
+        BLIND(PracticeFeature.BLIND, -11, "§6§lBlind travel", "§fNether to", "§fstronghold"),
+        END(PracticeFeature.END, -13, "§6§lThe End", "§fKill the", "§fdragon"),
         RECORDS(Action.RECORDS, recordBoard()),
         PARKOUR_INFO(Action.NONE, new Mount(16, 2, -2, BlockFace.SOUTH), "§b§lParkour", "§fStep on the", "§fgold plate", "§7Fall: last CP"),
         PARKOUR(Action.PARKOUR, List.of(new Mount(17, 2, -2, BlockFace.SOUTH), new Mount(18, 2, -2, BlockFace.SOUTH)));
@@ -170,10 +173,14 @@ final class HubLayout {
             return new Mount(facade(side, 2), 2, z, side == WEST ? BlockFace.EAST : BlockFace.WEST);
         }
 
-        // Ten signs in two rows, read from the plaza facing west, so south is on the left
+        // One sign per drill in rows of five, last row centered; south is on the left
         private static List<Mount> recordBoard() {
-            return IntStream.range(0, 10).mapToObj(i -> new Mount(facade(WEST, 2), i < 5 ? 3 : 2, 2 - i % 5, BlockFace.EAST))
-                    .collect(Collectors.toList());
+            int count = PracticeFeature.values().length;
+            return IntStream.range(0, count).mapToObj(i -> {
+                int row = i / RECORD_ROW;
+                int inRow = Math.min(RECORD_ROW, count - row * RECORD_ROW);
+                return new Mount(facade(WEST, 2), 4 - row, (inRow - 1) / 2 - i % RECORD_ROW, BlockFace.EAST);
+            }).collect(Collectors.toList());
         }
 
         private static String[] append(String[] lines, String last) {
@@ -183,17 +190,18 @@ final class HubLayout {
         }
     }
 
-    private static final Map<PracticeFeature, String> DRILL_ICONS = Map.of(
-            PracticeFeature.RUINED_PORTAL, "crying_obsidian",
-            PracticeFeature.VILLAGE, "hay_block",
-            PracticeFeature.SHIPWRECK, "stripped_spruce_wood",
-            PracticeFeature.TEMPLE, "chiseled_sandstone",
-            PracticeFeature.BASTION, "gilded_blackstone",
-            PracticeFeature.FORTRESS, "chiseled_nether_bricks",
-            PracticeFeature.STRONGHOLD, "chiseled_stone_bricks",
-            PracticeFeature.HUNT, "end_portal_frame[eye=true,facing=north]",
-            PracticeFeature.BLIND, "crimson_nylium",
-            PracticeFeature.END, "end_stone_bricks");
+    private static final Map<PracticeFeature, String> DRILL_ICONS = Map.ofEntries(
+            Map.entry(PracticeFeature.RUINED_PORTAL, "crying_obsidian"),
+            Map.entry(PracticeFeature.VILLAGE, "hay_block"),
+            Map.entry(PracticeFeature.SHIPWRECK, "stripped_spruce_wood"),
+            Map.entry(PracticeFeature.TEMPLE, "chiseled_sandstone"),
+            Map.entry(PracticeFeature.BASTION, "gilded_blackstone"),
+            Map.entry(PracticeFeature.FORTRESS, "chiseled_nether_bricks"),
+            Map.entry(PracticeFeature.STRONGHOLD, "chiseled_stone_bricks"),
+            Map.entry(PracticeFeature.INSIDE, "mossy_stone_bricks"),
+            Map.entry(PracticeFeature.HUNT, "end_portal_frame[eye=true,facing=north]"),
+            Map.entry(PracticeFeature.BLIND, "crimson_nylium"),
+            Map.entry(PracticeFeature.END, "end_stone_bricks"));
 
     // A method, not a constant, so HubSign never sees this class half initialized
     private static Map<HubSign, DyeColor> boothColors() {
@@ -348,7 +356,7 @@ final class HubLayout {
         set(0, 1, cz + 1, STAIRS + "[facing=north]");
         set(0, 1, cz - 1, STAIRS + "[facing=south]");
         for (int[] c : new int[][]{{1, 1}, {1, -1}, {-1, 1}, {-1, -1}}) set(c[0], 1, cz + c[1], SLAB);
-        for (int[] p : new int[][]{{2, 3}, {-3, 1}, {-2, -2}, {3, -1}}) attach(p[0], 1, cz + p[1], "lily_pad");
+        for (int[] p : new int[][]{{1, 3}, {-3, 1}, {-2, -2}, {3, -1}}) attach(p[0], 1, cz + p[1], "lily_pad");
         set(2, 0, cz - 2, "sea_pickle[pickles=3,waterlogged=true]");
         set(-2, 0, cz + 2, "sea_pickle[pickles=2,waterlogged=true]");
     }
@@ -484,13 +492,13 @@ final class HubLayout {
             }
             fill(facade(WEST, 3), 1, z, facade(WEST, 3), 5, z, BRICKS);
             set(facade(WEST, 3), 6, z, SLAB);
-            set(facade(WEST, 2), 4, z, STAIRS + "[facing=west,half=top]");
+            set(facade(WEST, 2), 5, z, STAIRS + "[facing=west,half=top]");
             set(facade(WEST, 2), 1, z, SLAB);
         }
-        set(facade(WEST, 3), 5, 0, CHISELED);
-        attach(facade(WEST, 2), 5, -2, LANTERN);
-        attach(facade(WEST, 2), 5, 2, LANTERN);
-        label(facade(WEST, 1) + 0.5, 6.0, 0.5, "§e§lPractice PBs");
+        set(facade(WEST, 3), 6, 0, CHISELED);
+        attach(facade(WEST, 2), 6, -2, LANTERN);
+        attach(facade(WEST, 2), 6, 2, LANTERN);
+        label(facade(WEST, 1) + 0.5, 6.6, 0.5, "§e§lPractice PBs");
     }
 
     /* ==========================================================
@@ -587,28 +595,31 @@ final class HubLayout {
      *                      Practice hall
      * ========================================================== */
 
+    // Clears first, since the hall's ends cover rim hedges and grass
     private void practiceHall() {
-        fill(-13, 0, 11, 13, 0, 11, BRICKS);
-        fill(-13, 0, 12, 13, 0, 13, BLACKSTONE);
-        fill(-13, 1, 14, 13, 7, 14, BRICKS);
-        for (int x = -13; x <= 13; x++) set(x, 8, 14, Math.abs(x) % 4 == 1 ? CHISELED : SLAB);
-        for (int x = -13; x <= 13; x++) {
+        int half = HALL_HALF;
+        fill(-half, 1, 11, half, 7, 13, "air");
+        fill(-half, 0, 11, half, 0, 11, BRICKS);
+        fill(-half, 0, 12, half, 0, 13, BLACKSTONE);
+        fill(-half, 1, 14, half, 7, 14, BRICKS);
+        for (int x = -half; x <= half; x++) set(x, 8, 14, Math.abs(x) % 4 == 1 ? CHISELED : SLAB);
+        for (int x = -half; x <= half; x++) {
             if (Math.abs(x) > 2) hallBay(x);
         }
-        fill(-13, 1, 11, -13, 5, 13, BRICKS);
-        fill(13, 1, 11, 13, 5, 13, BRICKS);
+        fill(-half, 1, 11, -half, 5, 13, BRICKS);
+        fill(half, 1, 11, half, 5, 13, BRICKS);
         HubSign.drills().forEach(sign -> {
             Pos pos = sign.mounts.get(0).pos;
             set(pos.x, 4, 14, DRILL_ICONS.get(sign.drill.orElseThrow()));
         });
         portal();
         label(7.5, 7.6, 12.5, "§6Drills");
-        label(-6.5, 7.6, 12.5, "§6Drills");
+        label(-7.5, 7.6, 12.5, "§6Drills");
     }
 
     // The portico roof, on pillars along the front edge so they never hide a drill sign
     private void hallBay(int x) {
-        if (Math.abs(x) % 4 == 0 && Math.abs(x) <= 8) {
+        if (Math.abs(x) % 4 == 0 && Math.abs(x) < HALL_HALF) {
             fill(x, 1, 11, x, 4, 11, PILLAR);
             set(x, 5, 11, "chiseled_quartz_block");
         }

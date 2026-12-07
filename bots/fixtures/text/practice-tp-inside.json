@@ -1,0 +1,14 @@
+{
+  "Pr1": [
+    "Looking for a spot inside a stronghold...",
+    "Portal room, about <n> blocks away. Find it with the F3 pie chart: its spawner shows under blockentities. Kit for stronghold: 12 eyes, pearls, water bucket, tools.",
+    "Timer: reach the portal room. It starts when you move.",
+    "Took Pr2 along."
+  ],
+  "Pr2": [
+    "Looking for a spot inside a stronghold...",
+    "Portal room, about <n> blocks away. Find it with the F3 pie chart: its spawner shows under blockentities. Kit for stronghold: 12 eyes, pearls, water bucket, tools.",
+    "Timer: reach the portal room. It starts when you move.",
+    "Pr1 took the party along."
+  ]
+}

@@ -13,6 +13,7 @@ public enum PracticeGoal {
     BLAZE_ROD("get 6 blaze rods", "first blaze rod", Material.BLAZE_ROD, 6),
     END("enter the End", null, null, 0),
     HUNT("find the stronghold, then enter the End", "found the stronghold", null, 0),
+    ROOM("reach the portal room", null, null, 0),
     DRAGON("kill the dragon", null, null, 0);
 
     private final String description;

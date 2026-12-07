@@ -77,7 +77,7 @@
     "/srp pb, /srp reset, /srp leave - Use whichever mode you're in",
     "/srp coop request <player>, accept, decline - Build a coop party",
     "/srp practice [solo] - Go to your party's own practice worlds, built on first use; your party comes along",
-    "/srp practice tp <place> [no-kit] [solo] - Take your party near a fresh structure, with kits and timers (tp bastion treasure, tp stronghold hunt, tp stronghold blind)",
+    "/srp practice tp <place> [no-kit] [solo] - Take your party near a fresh structure, with kits and timers (tp bastion treasure, tp stronghold inside, tp stronghold hunt, tp stronghold blind)",
     "/srp practice retry [solo], kit <kit>, bring, pb, leave - Back to the last start, and the rest",
     "/srp practice rebuild [seed] - New practice worlds for your party; rebuild cancel stops a countdown, info shows the seed and slots",
     "/srp parkour quit - Leave the lobby parkour; right-click any lobby sign to use it",

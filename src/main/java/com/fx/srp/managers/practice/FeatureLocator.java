@@ -3,6 +3,7 @@ package com.fx.srp.managers.practice;
 import com.fx.srp.util.Tasks;
 import lombok.Getter;
 import org.bukkit.Chunk;
+import org.bukkit.ChunkSnapshot;
 import org.bukkit.HeightMap;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -256,6 +257,11 @@ public class FeatureLocator {
 
     // Hunts only need the stronghold's position, so they skip straight to picking a start
     private void survey(Job job, Location structure, boolean again) {
+        if (job.feature == PracticeFeature.INSIDE) {
+            StrongholdInterior stronghold = new StrongholdInterior(structure);
+            explore(job, structure, stronghold, stronghold.firstChunks(), again);
+            return;
+        }
         int radius = surveyRadius(job.feature);
         Set<Long> chunks = new HashSet<>();
         int cx = structure.getBlockX() >> 4;
@@ -346,6 +352,44 @@ public class FeatureLocator {
             }
         });
         loadThen(job, job.landWorld, landingChunks, () -> land(job, structure, aim, columns, again));
+    }
+
+    // Reads the stronghold a ring of chunks at a time, off the main thread
+    private void explore(Job job, Location structure, StrongholdInterior stronghold, Set<Long> chunks, boolean again) {
+        loadThen(job, job.world, chunks, () -> {
+            List<ChunkSnapshot> snapshots = chunks.stream()
+                    .map(key -> job.world.getChunkAt((int) (key >> 32), (int) (long) key).getChunkSnapshot(false, false, false))
+                    .collect(Collectors.toList());
+            Tasks.async(() -> {
+                Runnable then = afterRead(job, structure, stronghold, stronghold.read(snapshots), again);
+                Tasks.run(() -> {
+                    if (!job.cancelled) then.run();
+                });
+            });
+        });
+    }
+
+    // Also off the main thread, since the room and landing searches look at many blocks
+    private Runnable afterRead(Job job, Location structure, StrongholdInterior stronghold, Set<Long> next, boolean again) {
+        if (!next.isEmpty()) return () -> explore(job, structure, stronghold, next, again);
+        Optional<Location> room = stronghold.room();
+        Optional<Location> landing = room.flatMap(target ->
+                stronghold.landing(target, random, job.feature.getMinDistance(), job.feature.getMaxDistance()));
+        if (landing.isEmpty()) {
+            String why = room.isEmpty() ? "no portal room" : "no landing fits";
+            return () -> skipStronghold(job, structure, why + ", " + stronghold.progress());
+        }
+        Location spot = landing.orElseThrow();
+        Aim aim = new Aim();
+        aim.target = room.orElseThrow();
+        aim.facing = randomFacing(spot);
+        return () -> deliver(job, structure, aim, spot, ", " + stronghold.progress(), again);
+    }
+
+    private void skipStronghold(Job job, Location structure, String why) {
+        plugin.getLogger().info(String.format("Practice locate %s: skipped the stronghold at %s (%s), attempt %d",
+                job.feature.getId(), coords(structure), why, job.attempts));
+        next(job);
     }
 
     private void land(Job job, Location structure, Aim aim, List<int[]> columns, boolean again) {
@@ -749,7 +793,7 @@ public class FeatureLocator {
         return chunkKey(location.getBlockX() >> 4, location.getBlockZ() >> 4);
     }
 
-    private static long chunkKey(int x, int z) {
+    static long chunkKey(int x, int z) {
         return ((long) x << 32) | (z & 0xFFFFFFFFL);
     }
 }

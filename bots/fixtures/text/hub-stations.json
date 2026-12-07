@@ -26,7 +26,7 @@
     "§e/srp pb§f, §e/srp reset§f, §e/srp leave§f - Use whichever mode you're in",
     "§e/srp coop request <player>§f, §eaccept§f, §edecline§f - Build a coop party",
     "§e/srp practice [solo]§f - Go to your party's own practice worlds, built on first use; your party comes along",
-    "§e/srp practice tp <place> [no-kit] [solo]§f - Take your party near a fresh structure, with kits and timers (§etp bastion treasure§f, §etp stronghold hunt§f, §etp stronghold blind§f)",
+    "§e/srp practice tp <place> [no-kit] [solo]§f - Take your party near a fresh structure, with kits and timers (§etp bastion treasure§f, §etp stronghold inside§f, §etp stronghold hunt§f, §etp stronghold blind§f)",
     "§e/srp practice retry [solo]§f, §ekit <kit>§f, §ebring§f, §epb§f, §eleave§f - Back to the last start, and the rest",
     "§e/srp practice rebuild [seed]§f - New practice worlds for your party; §erebuild cancel§f stops a countdown, §einfo§f shows the seed and slots",
     "§e/srp parkour quit§f - Leave the lobby parkour; right-click any lobby sign to use it",

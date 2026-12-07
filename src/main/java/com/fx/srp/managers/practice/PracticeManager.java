@@ -7,6 +7,8 @@ import com.fx.srp.SpeedRunPlus;
 import com.fx.srp.managers.util.LobbyKit;
 import com.fx.srp.managers.util.TriangulationManager;
 import com.fx.srp.model.EyeThrow;
+import com.fx.srp.model.EyeThrows;
+import com.fx.srp.model.TriangulationResult;
 import com.fx.srp.party.Parties;
 import com.fx.srp.party.PartyListener;
 import com.fx.srp.run.Runs;
@@ -78,7 +80,7 @@ public class PracticeManager implements PartyListener {
 
     private final Map<UUID, Search> searches = new HashMap<>();
     private final Map<UUID, Start> lastStarts = new HashMap<>();
-    private final Map<UUID, List<EyeThrow>> eyeThrows = new HashMap<>();
+    private final Map<UUID, EyeThrows> eyeThrows = new HashMap<>();
     // Player -> id of the set they died in, so they respawn there
     private final Map<UUID, String> diedIn = new HashMap<>();
     // Players who logged off inside, waiting in the lobby for their set to load
@@ -951,7 +953,8 @@ public class PracticeManager implements PartyListener {
         World world = feature.isNetherStructure() ? set.nether() : set.overworld();
         World landWorld = feature.isNether() ? set.nether() : set.overworld();
         String what = choice.type != null ? choice.type.id() + " bastion"
-                : feature.isHunt() ? "stronghold and a start far from it" : feature.getDisplayName();
+                : feature.isHunt() ? "stronghold and a start far from it"
+                : feature == PracticeFeature.INSIDE ? "spot inside a stronghold" : feature.getDisplayName();
         members(search).forEach(member -> Chat.hint(member, "Looking for a " + what + "..."));
         search.job = locator.locate(world, landWorld, feature, choice.type, (result, error) -> {
             if (search.cancelled || !sets.isCurrent(world) || !sets.isCurrent(landWorld)) return;
@@ -974,11 +977,17 @@ public class PracticeManager implements PartyListener {
                 return label + ". Throw eyes to find the stronghold.";
             case BLIND:
                 return label + ". Travel out through the nether, build a portal back up, then follow your eyes.";
+            case INSIDE:
+                return label + ", about " + distance(start) + " blocks away. Find it with the F3 pie chart:"
+                        + " its spawner shows under blockentities.";
             default:
-                int distance = (int) Math.round(Math.hypot(start.target.getX() - start.landing.getX(),
-                        start.target.getZ() - start.landing.getZ()));
-                return label + ", about " + distance + " blocks ahead.";
+                return label + ", about " + distance(start) + " blocks ahead.";
         }
+    }
+
+    private static int distance(Start start) {
+        return (int) Math.round(Math.hypot(start.target.getX() - start.landing.getX(),
+                start.target.getZ() - start.landing.getZ()));
     }
 
     private void teleportToEnd(Search search, PracticeGrounds set, boolean noKit) {
@@ -1181,6 +1190,8 @@ public class PracticeManager implements PartyListener {
                 choice.feature = PracticeFeature.HUNT;
             } else if (choice.feature == PracticeFeature.STRONGHOLD && (word.equals("blind") || word.equals("nether"))) {
                 choice.feature = PracticeFeature.BLIND;
+            } else if (choice.feature == PracticeFeature.STRONGHOLD && word.equals("inside")) {
+                choice.feature = PracticeFeature.INSIDE;
             } else if (type.isPresent()) {
                 Chat.error(player, "Only bastions take a type: treasure, bridge, hoglin or housing.");
                 return Optional.empty();
@@ -1201,13 +1212,13 @@ public class PracticeManager implements PartyListener {
     public void handleEyeThrow(Player player, EnderSignal eye) {
         if (!isInGrounds(player) || !PracticeGrounds.isGroundsWorld(eye.getWorld())
                 || eye.getWorld().getEnvironment() != World.Environment.NORMAL) return;
-        triangulation.addThrow(player, eyeThrows.computeIfAbsent(player.getUniqueId(), uuid -> new ArrayList<>()), eye);
+        triangulation.addThrow(player, eyeThrows.computeIfAbsent(player.getUniqueId(), uuid -> new EyeThrows()), eye);
     }
 
     /** Feeds where the thrower stood when their eye broke or dropped to the triangulation. */
     public void handleEyeRemoved(EnderSignal eye) {
-        for (Map.Entry<UUID, List<EyeThrow>> entry : eyeThrows.entrySet()) {
-            Optional<EyeThrow> found = entry.getValue().stream().filter(t -> t.getUuid().equals(eye.getUniqueId())).findFirst();
+        for (Map.Entry<UUID, EyeThrows> entry : eyeThrows.entrySet()) {
+            Optional<EyeThrow> found = entry.getValue().find(eye.getUniqueId());
             if (found.isEmpty()) continue;
             Player player = Bukkit.getPlayer(entry.getKey());
             if (player == null) return;
@@ -1221,8 +1232,13 @@ public class PracticeManager implements PartyListener {
     /** Restarts the player's triangulation; {@code false} if they aren't practicing. */
     public boolean resetTriangulation(Player player) {
         if (!isInGrounds(player)) return false;
-        triangulation.resetTriangulation(player, eyeThrows.computeIfAbsent(player.getUniqueId(), uuid -> new ArrayList<>()));
+        triangulation.resetTriangulation(player, eyeThrows.computeIfAbsent(player.getUniqueId(), uuid -> new EyeThrows()));
         return true;
+    }
+
+    /** The stronghold the player last triangulated in their practice worlds. */
+    public Optional<TriangulationResult> getStronghold(Player player) {
+        return Optional.ofNullable(eyeThrows.get(player.getUniqueId())).flatMap(EyeThrows::getStronghold);
     }
 
     private void sendMenu(Player player) {
@@ -1278,6 +1294,8 @@ public class PracticeManager implements PartyListener {
                 return "Lands you 700 to 1500 blocks from a stronghold, with eyes to find it";
             case BLIND:
                 return "Lands you in the nether, far from a stronghold, with eyes and obsidian to get there";
+            case INSIDE:
+                return "Lands you inside a stronghold, at least 30 blocks from the portal room";
             default:
                 return "Lands you near a fresh " + feature.getDisplayName();
         }
@@ -1302,10 +1320,10 @@ public class PracticeManager implements PartyListener {
         String feature = words.stream().filter(word -> !isFlag(word)).findFirst().orElse(null);
         List<String> options = new ArrayList<>();
         boolean variant = used.stream().anyMatch(word -> BastionType.byId(word).isPresent()
-                || word.equals("hunt") || word.equals("blind") || word.equals("nether"));
+                || word.equals("hunt") || word.equals("blind") || word.equals("nether") || word.equals("inside"));
         if (feature == null) options.addAll(featureSuggestions());
         if ("bastion".equalsIgnoreCase(feature) && !variant) options.addAll(bastionSuggestions());
-        if ("stronghold".equalsIgnoreCase(feature) && !variant) options.addAll(List.of("hunt", "blind"));
+        if ("stronghold".equalsIgnoreCase(feature) && !variant) options.addAll(List.of("inside", "hunt", "blind"));
         if (!used.contains(NO_KIT)) options.add(NO_KIT);
         if (!used.contains(SOLO)) options.add(SOLO);
         return options;

@@ -20,7 +20,7 @@ class TextTest {
             assertTrue(!Text.lines("help." + section).isEmpty(), section);
         }
         assertEquals(16, Text.lines("admin-help").size());
-        assertEquals(9, Text.lines("guide").size());
+        assertEquals(10, Text.lines("guide").size());
         assertTrue(Text.lines("guide").get(0).startsWith("§lSpeedrun Lobby§r\n\nSolo: §2/srp start§0"));
     }
 

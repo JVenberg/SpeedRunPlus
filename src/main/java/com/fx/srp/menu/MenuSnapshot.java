@@ -75,10 +75,12 @@ public class MenuSnapshot {
 
     private final Game game;
     private final PracticeManager practice;
+    private final HudLines hud;
 
     public MenuSnapshot(Game game) {
         this.game = game;
         this.practice = game.practice();
+        this.hud = new HudLines(game);
     }
 
     /**
@@ -129,6 +131,8 @@ public class MenuSnapshot {
             json.add("views", views());
             json.addProperty("view", game.sidebar().viewOf(player).name().toLowerCase(Locale.ROOT));
         }
+        List<String> hudLines = hud.build(player);
+        if (!hudLines.isEmpty()) json.add("hud", strings(hudLines.stream()));
         return json;
     }
 

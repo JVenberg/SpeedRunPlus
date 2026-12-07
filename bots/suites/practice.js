@@ -1,5 +1,6 @@
 // Practice worlds: party entry, drills, kits, PBs, records wall, retry, solo, bring, leave.
 const flows = require('../lib/flows');
+const inside = require('../lib/inside');
 
 const PRACTICE = /^srp-practice-[a-z0-9]{6}-/;
 // Set ids and ages change every run
@@ -44,7 +45,7 @@ module.exports = async t => {
   check.match(await lead.waitChat(/^Fortress: /, 20000, from[0]), /^Fortress: \d:\d\d\.\d{3}\s+New PB!/, 'six blaze rods finish the drill with a PB');
   await t.sleep(2500);
   check.golden('text/practice-fortress-finish', { Pr1: lead.since(from[0]).map(t.scrub), Pr2: mate.since(from[1]).map(t.scrub) });
-  const wall = world.hub(-14, 2, 2);
+  const wall = world.hub(-14, 3, 2);
   check.golden('text/records-wall', world.signLines(wall.x, wall.y, wall.z).map(t.scrub));
 
   from = [lead.mark()];
@@ -77,6 +78,8 @@ module.exports = async t => {
   });
   check.ok(world.items('Pr1').includes('flint_and_steel'), 'the portal kit is given');
 
+  await insideDrills(t, lead, mate);
+
   const op = await t.join(t.server.OP);
   check.golden('text/practice-admin-list', (await op.run('/srp admin practice list')).map(t.scrub).map(scrubSet));
 
@@ -104,6 +107,72 @@ module.exports = async t => {
   check.golden('text/practice-start', (await flows.start(loner)).map(t.scrub));
   await loner.run('/srp surrender');
   check.ok(await flows.waitLobby('Pr3'), 'a run started from practice ends in the lobby');
+
+  from = [lead.mark()];
+  world.tpHub('Pr1', -6.5, 1, 11.5, 180, 0);
+  await t.sleep(1500);
+  check.eq(world.signLines(...Object.values(world.hub(-7, 2, 13))).slice(0, 3), ['Portal room', 'Start inside,', 'use pie chart'],
+    'the hub has a portal room drill station');
+  lead.raw.setControlState('sneak', true);
+  await t.sleep(300);
+  const seen = inside.locates(t).length;
+  const station = world.hub(-7, 2, 13);
+  await lead.click(station.x, station.y, station.z);
+  lead.raw.setControlState('sneak', false);
+  check.match(await lead.waitChat(/^Portal room, about/, 180000, from[0]), /^Portal room, about \d+ blocks away/, 'the portal room station starts the drill');
+  await t.sleep(1000);
+  const signed = inside.locates(t)[seen];
+  await inside.checkLanding(t, lead, signed && { ...signed, chat: lead.since(from[0]) }, 'station drill');
+  await lead.run('/srp practice leave');
+  check.ok(await flows.waitLobby('Pr1'), 'leaving the station drill goes back to the lobby');
   await lead.run('/srp coop leave');
   await mate.run('/srp coop leave');
 };
+
+async function insideDrills(t, lead, mate) {
+  const { check, world } = t;
+  const state = await lead.state(found => found.practice && found.practice.features);
+  const feature = state && state.practice.features.find(found => found.id === 'stronghold inside');
+  check.eq(feature && [feature.name, feature.goal], ['Portal room', 'reach the portal room'], 'the J menu lists the portal room drill');
+
+  let from = [lead.mark(), mate.mark()];
+  const first = await inside.locate(t, lead, '/srp practice tp stronghold inside');
+  check.ok(first.intro, 'tp stronghold inside lands the party', first.chat && first.chat.join(' | '));
+  await t.sleep(1000);
+  check.golden('text/practice-tp-inside', { Pr1: lead.since(from[0]).map(t.scrub), Pr2: mate.since(from[1]).map(t.scrub) });
+  const landed = await inside.checkLanding(t, lead, first, 'party drill');
+  check.ok(world.items('Pr1').includes('ender_eye'), 'the stronghold kit is given');
+  const mateAt = world.position('Pr2');
+  check.ok(landed && world.dimension('Pr2') === world.dimension('Pr1') && Math.hypot(mateAt[0] - landed[0], mateAt[2] - landed[2]) < 3,
+    'the party lands together inside the stronghold', `${landed} / ${mateAt}`);
+  if (!first.landing) return;
+  console.log(`       locate: ${first.chunks} chunks read in ${first.ms} ms, attempts ${first.attempts}`);
+
+  check.ok(await flows.startDrill(lead), 'the first step starts the portal room timer');
+  from = [lead.mark()];
+  const room = await inside.enterRoom(t, lead, first);
+  check.match(await lead.waitChat(/^Portal room: /, 10000, from[0]), /^Portal room: \d:\d\d\.\d{3}\s+New PB!/, 'entering the portal room finishes the drill with a PB');
+  inside.checkRoom(t, first, room, 'party drill');
+
+  from = [lead.mark()];
+  lead.say('/srp practice retry');
+  check.ok(await lead.waitChat(/^Retry: Portal room\./, 30000, from[0]), 'retry answers');
+  await t.sleep(2000);
+  const back = world.position('Pr1');
+  check.ok(Math.hypot(back[0] - landed[0], back[2] - landed[2]) < 0.5 && Math.abs(back[1] - landed[1]) < 0.6,
+    'retry returns to the same landing', `${back} vs ${landed}`);
+
+  const spots = [first.landing.join(' ')];
+  for (let i = 1; i <= 3; i++) {
+    const spot = await inside.locate(t, lead, '/srp practice tp stronghold inside solo');
+    if (!(await inside.checkLanding(t, lead, spot, `solo drill ${i}`))) continue;
+    console.log(`       locate: ${spot.chunks} chunks read in ${spot.ms} ms, attempts ${spot.attempts}`);
+    spots.push(spot.landing.join(' '));
+    from = [lead.mark()];
+    inside.checkRoom(t, spot, await inside.enterRoom(t, lead, spot), `solo drill ${i}`);
+    check.match(await lead.waitChat(/^Portal room: /, 10000, from[0]), /^Portal room: \d:\d\d\.\d{3}/, `solo drill ${i}: the portal room stops the timer`);
+  }
+  check.ok(new Set(spots).size >= 3, 'drills in a row land in different places', spots.join(' / '));
+  const stayed = world.position('Pr2');
+  check.ok(Math.hypot(stayed[0] - landed[0], stayed[2] - landed[2]) < 3, 'solo drills leave the party member behind', `${stayed} vs ${landed}`);
+}

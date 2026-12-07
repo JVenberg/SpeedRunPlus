@@ -1,5 +1,6 @@
 package com.fx.srp.hub;
 
+import com.fx.srp.util.Buttons;
 import com.fx.srp.util.Chat;
 import com.fx.srp.util.YamlStore;
 import com.fx.srp.util.Tasks;
@@ -13,9 +14,6 @@ import com.fx.srp.managers.practice.PracticeManager;
 import com.fx.srp.managers.practice.PracticeTimers;
 import com.fx.srp.managers.util.LobbyKit;
 import net.md_5.bungee.api.chat.BaseComponent;
-import net.md_5.bungee.api.chat.ClickEvent;
-import net.md_5.bungee.api.chat.ComponentBuilder;
-import net.md_5.bungee.api.chat.HoverEvent;
 import net.md_5.bungee.api.chat.TextComponent;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
@@ -213,14 +211,12 @@ public final class HubListener implements Listener {
     }
 
     private MultiplayerGameModeManager manager(Mode mode) {
-        return gameManager.manager(mode).asMultiplayerManager().orElseThrow();
+        return gameManager.parties(mode).orElseThrow();
     }
 
     private static TextComponent button(String label, String command, ChatColor color) {
-        TextComponent button = new TextComponent("[" + label + "]");
+        TextComponent button = Buttons.of("[" + label + "]", command);
         button.setColor(color.asBungee());
-        button.setClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, command));
-        button.setHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, new ComponentBuilder(command).create()));
         return button;
     }
 

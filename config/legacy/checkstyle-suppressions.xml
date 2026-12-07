@@ -31,27 +31,17 @@
     <suppress files="com/fx/srp/listeners/WorldEventListener\.java" id="LintSuppression"/>
     <suppress files="com/fx/srp/listeners/WorldEventListener\.java" id="LongComment"/>
     <suppress files="com/fx/srp/listeners/WorldEventListener\.java" id="MultiLineComment"/>
-    <suppress files="com/fx/srp/managers/ActiveRunRegistry\.java" id="MultiLineComment"/>
-    <suppress files="com/fx/srp/managers/GameManager\.java" checks="^com\.puppycrawl\..*\.(ClassFanOutComplexity|CyclomaticComplexity|FileLength|LineLength|MethodLength)Check$"/>
+    <suppress files="com/fx/srp/managers/GameManager\.java" checks="^com\.puppycrawl\..*\.(ClassFanOutComplexity|FileLength|LineLength)Check$"/>
     <suppress files="com/fx/srp/managers/GameManager\.java" id="CommentedOutCode"/>
     <suppress files="com/fx/srp/managers/GameManager\.java" id="LongComment"/>
     <suppress files="com/fx/srp/managers/GameManager\.java" id="MultiLineComment"/>
-    <suppress files="com/fx/srp/managers/gamemodes/BattleManager\.java" checks="^com\.puppycrawl\..*\.(AvoidStarImport|LambdaBodyLength)Check$"/>
-    <suppress files="com/fx/srp/managers/gamemodes/BattleManager\.java" id="MultiLineComment"/>
-    <suppress files="com/fx/srp/managers/gamemodes/CoopManager\.java" checks="^com\.puppycrawl\..*\.(FileLength|LambdaBodyLength|LineLength)Check$"/>
+    <suppress files="com/fx/srp/managers/gamemodes/CoopManager\.java" checks="^com\.puppycrawl\..*\.(LineLength)Check$"/>
     <suppress files="com/fx/srp/managers/gamemodes/CoopManager\.java" id="LongComment"/>
     <suppress files="com/fx/srp/managers/gamemodes/CoopManager\.java" id="MultiLineComment"/>
     <suppress files="com/fx/srp/managers/gamemodes/CoopManager\.java" id="NarratingComment"/>
-    <suppress files="com/fx/srp/managers/gamemodes/GameModeManager\.java" checks="^com\.puppycrawl\..*\.(AnonInnerLength|ClassFanOutComplexity|FileLength|LambdaBodyLength|LineLength|MethodLength)Check$"/>
-    <suppress files="com/fx/srp/managers/gamemodes/GameModeManager\.java" id="MultiLineComment"/>
-    <suppress files="com/fx/srp/managers/gamemodes/GameModeManager\.java" id="StackedLineComments"/>
-    <suppress files="com/fx/srp/managers/gamemodes/IGameModeManager\.java" id="LongComment"/>
-    <suppress files="com/fx/srp/managers/gamemodes/IGameModeManager\.java" id="MultiLineComment"/>
     <suppress files="com/fx/srp/managers/gamemodes/IMultiplayer\.java" id="MultiLineComment"/>
     <suppress files="com/fx/srp/managers/gamemodes/MultiplayerGameModeManager\.java" checks="^com\.puppycrawl\..*\.(LineLength|MethodLength)Check$"/>
     <suppress files="com/fx/srp/managers/gamemodes/MultiplayerGameModeManager\.java" id="MultiLineComment"/>
-    <suppress files="com/fx/srp/managers/gamemodes/SoloManager\.java" checks="^com\.puppycrawl\..*\.(LambdaBodyLength)Check$"/>
-    <suppress files="com/fx/srp/managers/gamemodes/SoloManager\.java" id="MultiLineComment"/>
     <suppress files="com/fx/srp/managers/practice/FeatureLocator\.java" checks="^com\.puppycrawl\..*\.(ClassFanOutComplexity|CyclomaticComplexity|FileLength|LineLength|MethodLength|ParameterNumber)Check$"/>
     <suppress files="com/fx/srp/managers/practice/FeatureLocator\.java" id="LongComment"/>
     <suppress files="com/fx/srp/managers/practice/FeatureLocator\.java" id="MultiLineComment"/>

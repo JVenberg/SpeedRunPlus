@@ -39,7 +39,6 @@ module.exports = async t => {
   let running = await t.join('Rs2');
   await flows.start(running);
   await running.run('/srp wp base');
-  const spot = world.position('Rs2');
   let lead = await t.join('Of1');
   let away = await t.join('Of2');
   await lead.run('/srp coop request Of2');
@@ -57,6 +56,8 @@ module.exports = async t => {
   const pbsBefore = (await practicing.run('/srp practice pb')).map(t.scrub);
   let op = await t.join(t.server.OP);
   const setsBefore = await op.run('/srp admin practice list');
+  // Read late: a runner who spawned in water or mid-air keeps moving until the restart
+  const spot = world.position('Rs2');
 
   await t.server.restart();
   solo = await t.join('Rs1');
@@ -71,7 +72,8 @@ module.exports = async t => {
   running = await t.join('Rs2');
   await t.sleep(2000);
   check.match(world.dimension('Rs2'), /^srp-overworld-/, 'a running run survives a restart');
-  check.ok(world.position('Rs2').every((value, i) => Math.abs(value - spot[i]) < 2), 'the runner rejoins at their spot');
+  const back = world.position('Rs2');
+  check.ok(back.every((value, i) => Math.abs(value - spot[i]) < 2), 'the runner rejoins at their spot', `left at ${spot}, back at ${back}`);
   check.golden('text/restart-running-rejoin', { chat: running.chat.map(t.scrub), titles: running.titles.map(t.scrub) });
   check.golden('state/restart-running', t.normalize(await running.state(state => state.run)));
   from = running.mark();

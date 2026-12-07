@@ -165,33 +165,11 @@ public class WorldManager {
     /* ==========================================================
      *                 WORLD CREATION (N PLAYERS)
      * ========================================================== */
-    /**
-     * Creates world sets for multiple players.
-     *
-     * @param players   The players who need worlds.
-     * @param inputSeed Optional world seed.
-     * @param callback  Callback executed when all worlds are ready. Receives a map
-     *                  linking each player's UUID to their WorldSet.
-     * <p><br>If the given seed is null and the config 'use-filtered-seeds' is set, a weighted pseudo-random filtered
-     * seed (for speedrun purposes) will be selected.
-     * If 'use-filtered-seeds' is not set, seed generation is left to be handled by Minecraft.</p>
-     */
-    public void createWorldsForPlayers(
-            Collection<Player> players,
-            Long inputSeed,
-            Consumer<Map<UUID, WorldSet>> callback
-    ) {
-        // Determine the seed
-        Long seed;
-        SeedCategory.SeedType seedType = null;
-        if (inputSeed != null) {
-            seed = inputSeed;
-        } else {
-            SelectedSeed selectedSeed = seedManager.selectSeed();
-            seed = selectedSeed != null ? selectedSeed.getSeed() : null;
-            seedType = selectedSeed != null ? selectedSeed.getType() : null;
-        }
-        createWorlds(players, seed, seedType, callback);
+    /** Creates worlds for the players from a seed picked by the configured weights, or by Minecraft. */
+    public void createWorldsForPlayers(Collection<Player> players, Consumer<Map<UUID, WorldSet>> callback) {
+        SelectedSeed selected = seedManager.selectSeed();
+        createWorlds(players, selected != null ? selected.getSeed() : null,
+                selected != null ? selected.getType() : null, callback);
     }
 
     /**

@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 /** The legacy lint findings in config/legacy only ever shrink: lower CEILING when you fix some. */
 class LegacySuppressionsTest {
 
-    private static final int CEILING = 394;
+    private static final int CEILING = 358;
     private static final Path LEGACY = Path.of("config", "legacy");
     private static final Pattern CHECKS = Pattern.compile("checks=\"[^\"]*\\(([^)]+)\\)|id=\"([^\"]+)\"");
 

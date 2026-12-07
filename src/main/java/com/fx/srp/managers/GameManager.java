@@ -5,14 +5,13 @@ import com.fx.srp.util.Chat;
 import com.fx.srp.config.Text;
 import com.fx.srp.util.Tasks;
 import com.fx.srp.SpeedRunPlus;
-import com.fx.srp.managers.gamemodes.SoloManager;
 import com.fx.srp.managers.gamemodes.BattleManager;
 import com.fx.srp.managers.gamemodes.CoopManager;
+import com.fx.srp.managers.gamemodes.MultiplayerGameModeManager;
 import com.fx.srp.managers.practice.PracticeManager;
 import com.fx.srp.commands.Action;
 import com.fx.srp.core.Mode;
 import com.fx.srp.core.RunClock;
-import com.fx.srp.managers.gamemodes.IGameModeManager;
 import com.fx.srp.managers.util.AfkManager;
 import com.fx.srp.managers.util.LeaderboardManager;
 import com.fx.srp.managers.util.LobbyKit;
@@ -26,21 +25,20 @@ import com.fx.srp.managers.util.WorldManager;
 import com.fx.srp.model.player.RunSnapshot;
 import com.fx.srp.model.player.Speedrunner;
 import com.fx.srp.run.Run;
+import com.fx.srp.run.RunFlow;
+import com.fx.srp.run.RunPause;
+import com.fx.srp.run.Runs;
+import com.fx.srp.run.Shelf;
+import com.fx.srp.run.Sidebar;
+import com.fx.srp.run.Waypoints;
 import com.fx.srp.model.seed.SeedCategory;
-import com.fx.srp.util.ui.Bearing;
-import com.fx.srp.util.ui.SidebarView;
 import com.fx.srp.util.time.TimeFormatter;
 import lombok.Getter;
 import lombok.NonNull;
-import net.md_5.bungee.api.chat.ClickEvent;
-import net.md_5.bungee.api.chat.ComponentBuilder;
-import net.md_5.bungee.api.chat.HoverEvent;
-import net.md_5.bungee.api.chat.TextComponent;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Chunk;
 import org.bukkit.Location;
-import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.advancement.Advancement;
 import org.bukkit.command.CommandSender;
@@ -55,9 +53,7 @@ import org.bukkit.event.player.PlayerRespawnEvent;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.HashMap;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -68,24 +64,12 @@ import java.util.HashSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-/**
- * Central manager for SRP gameplay, responsible for coordinating active runs,
- * player management, event handling, and auxiliary utilities.
- *
- * <p>This class integrates:</p>
- * <ul>
- *     <li>Game mode managers ({@link SoloManager}, {@link BattleManager})</li>
- *     <li>AFK monitoring via {@link AfkManager}</li>
- *     <li>Leaderboard management via {@link LeaderboardManager}</li>
- *     <li>World management via {@link WorldManager}</li>
- * </ul>
- */
+/** Wires the run, party and practice classes together and routes player events to them. */
 public class GameManager {
 
-    private final ActiveRunRegistry runRegistry = ActiveRunRegistry.getINSTANCE();
+    private final Runs runs = new Runs();
 
     // Game modes
-    private final SoloManager soloManager;
     private final BattleManager battleManager;
     private final CoopManager coopManager;
 
@@ -99,16 +83,13 @@ public class GameManager {
     private final RunStore runStore;
     @Getter private final PracticeManager practiceManager;
 
-    public static final int MAX_WAYPOINTS = 6;
-    public static final int MAX_WAYPOINT_NAME = 16;
+    private final Sidebar sidebar;
+    private final RunFlow flow;
+    private final RunPause pause;
+    private final Shelf shelf;
+    private final Waypoints waypoints;
+
     private static final long SAVE_INTERVAL_TICKS = 20L * 30;
-
-    private static final String RESUME_OR_SURRENDER = "/srp resume to go back to it, or /srp surrender to end it.";
-
-    private final Map<UUID, SidebarView> sidebarViews = new HashMap<>();
-
-    // Member -> their stopped run, saved for later while they wait in the lobby
-    private final Map<UUID, Run> stoppedRuns = new HashMap<>();
 
     // Where members of a stopped run logged in, before being sent to the lobby
     private final Map<UUID, Location> joinLocations = new HashMap<>();
@@ -133,8 +114,13 @@ public class GameManager {
         savedRuns.forEach(saved -> savedWorlds.addAll(saved.getWorlds()));
         this.worldManager = new WorldManager(plugin, seedManager, savedWorlds);
 
+        this.sidebar = new Sidebar(splitManager);
+        this.flow = new RunFlow(this, worldManager, plugin.getSettings(), sidebar);
+        this.pause = new RunPause(this, flow);
+        this.shelf = new Shelf(this, runs, pause);
+        this.waypoints = new Waypoints(runs);
+
         // Game mode managers
-        this.soloManager = new SoloManager(plugin, this, worldManager);
         this.battleManager = new BattleManager(plugin, this, worldManager);
         this.coopManager = new CoopManager(plugin, this, worldManager);
 
@@ -144,6 +130,35 @@ public class GameManager {
         practiceManager.start();
         saveRuns();
         Tasks.every(this::saveRuns, SAVE_INTERVAL_TICKS, SAVE_INTERVAL_TICKS);
+    }
+
+    public RunFlow getFlow() {
+        return flow;
+    }
+
+    public RunPause getPause() {
+        return pause;
+    }
+
+    public Waypoints getWaypoints() {
+        return waypoints;
+    }
+
+    public Sidebar getSidebar() {
+        return sidebar;
+    }
+
+    public CoopManager getCoopManager() {
+        return coopManager;
+    }
+
+    /** The manager of a mode's requests; solo has none. */
+    public Optional<MultiplayerGameModeManager> parties(Mode mode) {
+        switch (mode) {
+            case COOP: return Optional.of(coopManager);
+            case BATTLE: return Optional.of(battleManager);
+            default: return Optional.empty();
+        }
     }
 
     /* ==========================================================
@@ -157,7 +172,7 @@ public class GameManager {
      */
     public Optional<Run> getActiveRun(Player player) {
         if (player == null) return Optional.empty();
-        return Optional.ofNullable(runRegistry.getActiveRun(player.getUniqueId()));
+        return runs.active(player.getUniqueId());
     }
 
     /**
@@ -168,11 +183,7 @@ public class GameManager {
      */
     public Optional<Run> getActiveRun(World world){
         if (world == null) return Optional.empty();
-        return distinctRuns().stream()
-                .filter(run -> run.getRunners().stream().anyMatch(runner ->
-                        runner.getWorldSet() != null && runner.getWorldSet().contains(world.getName())
-                ))
-                .findFirst();
+        return runs.inWorld(world);
     }
 
     /**
@@ -182,7 +193,28 @@ public class GameManager {
      * @return {@code true} if the player is in a run, {@code false} otherwise
      */
     public boolean isInRun(Player player) {
-        return runRegistry.isPlayerInAnyRun(player.getUniqueId());
+        return runs.isActive(player.getUniqueId());
+    }
+
+    /** Starts a solo run, or the coop run of the player's party. */
+    public void startRun(Player player, Mode mode, SeedCategory.SeedType seedType, boolean op) {
+        if (mode == Mode.COOP) {
+            coopManager.start(player, seedType, op);
+            return;
+        }
+        if (isInRun(player)) {
+            Chat.error(player, "You are already in a speedrun!");
+            return;
+        }
+        launch(new Run(Mode.SOLO, List.of(new Speedrunner(player)), new RunClock(0)), seedType, op);
+    }
+
+    /** Creates the leader's worlds for a new solo or coop run and counts it in. */
+    public void launch(Run run, SeedCategory.SeedType seedType, boolean op) {
+        flow.create(run);
+        worldManager.createWorldsForPlayers(List.of(run.getLeader().getPlayer()), seedType, op,
+                message -> run.getOnlinePlayers().forEach(player -> player.sendMessage(message)),
+                sets -> flow.begin(run, sets));
     }
 
     /**
@@ -194,9 +226,7 @@ public class GameManager {
      */
     public void registerRun(Run run) {
         practiceManager.releaseForRun(run.getRunners().stream().map(Speedrunner::getUuid).collect(Collectors.toList()));
-        run.getRunners().forEach(player ->
-                runRegistry.addRun(player.getUuid(), run)
-        );
+        runs.add(run);
 
         // Start AFK monitoring once we have at least one active run
         startAfkMonitoring();
@@ -210,14 +240,13 @@ public class GameManager {
      * @param run the {@link Run} to unregister
      */
     public void unregisterRun(Run run) {
-        run.getRunners().forEach(player ->
-                runRegistry.removeRun(player.getUuid())
-        );
+        runs.remove(run);
+        runsChanged();
+    }
 
-        // Stop AFK monitoring when there are no active runs
-        if (runRegistry.getAllRuns().isEmpty()) {
-            afkManager.stopAfkChecker();
-        }
+    /** Stops AFK checks once no run is active, and saves the runs. */
+    public void runsChanged() {
+        if (!runs.hasActive()) afkManager.stopAfkChecker();
         saveRuns();
     }
 
@@ -231,15 +260,7 @@ public class GameManager {
 
     /** Writes every run that survives restarts to disk. */
     public void saveRuns() {
-        runStore.save(distinctRuns().stream().filter(this::holdsPlace).collect(Collectors.toList()), splitManager);
-    }
-
-    // Active and stopped runs, each once
-    private Set<Run> distinctRuns() {
-        Set<Run> runs = Collections.newSetFromMap(new IdentityHashMap<>());
-        runs.addAll(runRegistry.getAllRuns());
-        runs.addAll(stoppedRuns.values());
-        return runs;
+        runStore.save(runs.all().stream().filter(this::holdsPlace).collect(Collectors.toList()), splitManager);
     }
 
     private void restoreRun(RunStore.SavedRun saved) {
@@ -263,10 +284,10 @@ public class GameManager {
         Run run = new Run(saved.getMode() == Mode.SOLO || runners.size() == 1 ? Mode.SOLO : Mode.COOP, runners, clock);
         run.getWaypoints().putAll(saved.waypointLocations());
         if (saved.getSplitGroup() != null) splitManager.restoreTracking(run, saved.getSplitGroup(), saved::fillSplits);
-        manager(run.getMode()).adoptRestored(run);
+        flow.adopt(run);
         if (saved.isStopped()) {
             run.setPhase(Phase.STOPPED);
-            runners.forEach(runner -> stoppedRuns.put(runner.getUuid(), run));
+            runs.addStopped(run);
         } else {
             registerRun(run);
         }
@@ -280,15 +301,12 @@ public class GameManager {
     /**
      * Finishes a speedrun awarding a win to a player and updates the leaderboard.
      *
-     * <p>Delegates to the appropriate manager depending on the run type
-     * (e.g.: {@link Run}).</p>
-     *
      * @param run the {@link Run} to finish
      * @param player the winner
      */
     public void completeRun(Run run, @NonNull Player player) {
         splitManager.finish(run, player);
-        manager(run.getMode()).stop(player);
+        flow.win(run, player);
 
         // Persist changes to the leaderboard
         leaderboardManager.finishRun(player, run.getClock().elapsedMs());
@@ -298,9 +316,9 @@ public class GameManager {
      * Abort all active runs.
      */
     public void abortAllRuns() {
-        distinctRuns().forEach(run -> {
-            if (run.getPhase() == Phase.STOPPED) discardStopped(run, null, null);
-            else abortRun(run, null, null);
+        runs.all().forEach(run -> {
+            if (run.getPhase() == Phase.STOPPED) shelf.release(run);
+            abortNow(run, "");
         });
     }
 
@@ -312,13 +330,13 @@ public class GameManager {
     public void shutdown() {
         practiceManager.shutdown();
         Location lobby = lobbySpawn();
-        Set<Run> runs = distinctRuns();
-        List<Run> held = runs.stream().filter(this::holdsPlace).collect(Collectors.toList());
-        held.forEach(run -> manager(run.getMode()).suspendForShutdown(run));
+        Set<Run> all = runs.all();
+        List<Run> held = all.stream().filter(this::holdsPlace).collect(Collectors.toList());
+        held.forEach(pause::suspendForShutdown);
         runStore.save(held, splitManager);
-        runs.removeAll(held);
+        all.removeAll(held);
 
-        runs.forEach(run -> {
+        all.forEach(run -> {
             run.setPhase(Phase.FINISHED);
             splitManager.stopTracking(run);
             run.getRunners().stream().filter(Speedrunner::isOnline).forEach(runner -> {
@@ -328,7 +346,7 @@ public class GameManager {
                 runner.restoreState();
                 Chat.info(player, "The server is stopping, so your run ended.");
             });
-            run.getRunners().forEach(runner -> runRegistry.removeRun(runner.getUuid()));
+            runs.remove(run);
         });
     }
 
@@ -338,105 +356,43 @@ public class GameManager {
      * @param player the player's run to abort (including all other players in the same run)
      */
     public void abortRun(@NonNull Player player) {
-        getActiveRun(player).ifPresent(run -> abortRun(run, player, null));
+        getActiveRun(player).ifPresent(run -> forfeit(run, player, ""));
     }
 
-    /**
-     * Abort an active run.
-     *
-     * @param run the {@code Run} to abort
-     */
-    public void abortRun(@NonNull Run run, CommandSender sender, String reason) {
-        // Delegate to the appropriate manager for mode-specific cleanup
-        manager(run.getMode()).abort(run, sender, reason);
+    /** Ends the run because a player gave up or was removed, freeing its runners at once. */
+    public void forfeit(Run run, Player by, String reason) {
+        flow.forfeit(run, by, reason);
+        runs.remove(run);
+    }
 
-        run.getRunners().forEach(runner ->
-                runRegistry.removeRun(runner.getUuid())
-        );
+    private void abortNow(Run run, String reason) {
+        flow.abort(run, reason);
+        runs.remove(run);
     }
 
     /* ==========================================================
      *                  Stopping for later
      * ========================================================== */
-    /**
-     * Stops the player's run. A solo or coop run is saved for later and everyone in it goes to the lobby;
-     * a battle ends.
-     *
-     * @param player the player asking
-     */
     public void stopRun(Player player) {
-        Optional<Run> found = getActiveRun(player);
-        if (found.isEmpty()) {
-            Chat.error(player, (stoppedRuns.containsKey(player.getUniqueId())
-                    ? "Your run is already stopped. " + RESUME_OR_SURRENDER : "You are not in a speedrun!"));
-            return;
-        }
-        Run run = found.get();
-        if (!run.getMode().keepsPlace()) {
-            abortRun(run, player, null);
-            return;
-        }
-        if (!run.isInProgress()) {
-            Chat.error(player, "The run hasn't started yet. Use /srp surrender to cancel it.");
-            return;
-        }
-        shelve(run, player);
+        shelf.stop(player);
     }
 
-    /**
-     * Ends the player's run for good, whether it is active or stopped.
-     *
-     * @param player the player asking
-     */
     public void surrender(Player player) {
-        Optional<Run> active = getActiveRun(player);
-        if (active.isPresent()) {
-            abortRun(active.get(), player, "surrendered");
-            return;
-        }
-        Run stopped = stoppedRuns.get(player.getUniqueId());
-        if (stopped == null) {
-            Chat.error(player, "You are not in a speedrun!");
-            return;
-        }
-        discardStopped(stopped, player, "surrendered");
+        shelf.surrender(player);
     }
 
-    /**
-     * Refuses a new run while the player, or anyone in their coop party, has a stopped run.
-     *
-     * @param player the player starting a run
-     * @param mode   the mode of the new run
-     * @return {@code true} if the run must not start
-     */
     public boolean refusesNewRun(Player player, Mode mode) {
-        List<UUID> group = mode == Mode.COOP
-                ? coopManager.partyOf(player).orElse(List.of(player.getUniqueId()))
-                : List.of(player.getUniqueId());
-        Optional<UUID> holder = group.stream().filter(stoppedRuns::containsKey).findFirst();
-        if (holder.isEmpty()) return false;
-        if (holder.get().equals(player.getUniqueId())) {
-            player.spigot().sendMessage(stoppedMessage(ChatColor.RED + "Your run is stopped. Finish it first: "));
-        } else {
-            String name = stoppedRuns.get(holder.get()).getRunner(holder.get()).map(Speedrunner::getName).orElse("Someone");
-            Chat.hint(player, name + ChatColor.RED + " has a stopped run. They need to /srp resume or /srp surrender it first.");
-        }
-        return true;
-    }
-
-    /** Whether the player belongs to a stopped run. */
-    public boolean hasStoppedRun(Player player) {
-        return stoppedRuns.containsKey(player.getUniqueId());
+        return shelf.refusesNewRun(player, mode);
     }
 
     /** The stopped run a player belongs to, if any. */
     public Optional<Run> getStoppedRun(UUID uuid) {
-        return Optional.ofNullable(stoppedRuns.get(uuid));
+        return runs.stopped(uuid);
     }
 
     /** The game mode of the player's stopped run, if they have one. */
     public Optional<Mode> stoppedRunMode(Player player) {
-        return Optional.ofNullable(stoppedRuns.get(player.getUniqueId())).map(Run::getMode);
+        return runs.stopped(player.getUniqueId()).map(Run::getMode);
     }
 
     /** The mode a mode-less {@code /srp <action>} means: the player's run, their stopped run, or the lobby. */
@@ -444,77 +400,6 @@ public class GameManager {
         return getActiveRun(player).map(Run::getMode)
                 .or(() -> stoppedRunMode(player))
                 .orElseGet(() -> lobbyMode(player));
-    }
-
-    private void shelve(Run run, Player by) {
-        manager(run.getMode()).hold(run);
-        run.setPhase(Phase.STOPPED);
-        run.getRunners().forEach(runner -> {
-            stoppedRuns.put(runner.getUuid(), run);
-            runRegistry.removeRun(runner.getUuid());
-        });
-        if (runRegistry.getAllRuns().isEmpty()) afkManager.stopAfkChecker();
-
-        Location lobby = lobbySpawn();
-        TextComponent message = stoppedMessage(ChatColor.GRAY + by.getName() + ChatColor.YELLOW + " stopped the run. It's saved: ");
-        run.getRunners().forEach(runner -> {
-            if (!runner.isOnline()) {
-                runner.detach();
-                return;
-            }
-            Player player = runner.getPlayer();
-            runner.unfreeze();
-            runner.setSnapshot(RunSnapshot.capture(player, player.getLocation()));
-            runner.detach();
-            player.leaveVehicle();
-            player.teleport(lobby);
-            player.resetTitle();
-            LobbyKit.apply(player);
-            player.spigot().sendMessage(message);
-        });
-        saveRuns();
-    }
-
-    private void unshelve(Run run, Player by) {
-        run.getRunners().forEach(runner -> stoppedRuns.remove(runner.getUuid()));
-        run.setPhase(Phase.PAUSED);
-        registerRun(run);
-        run.getRunners().forEach(runner -> {
-            Player player = Bukkit.getPlayer(runner.getUuid());
-            if (player != null) manager(run.getMode()).rejoin(run, player);
-        });
-        run.getOnlinePlayers().forEach(player -> Chat.hint(player, by.getName() + ChatColor.YELLOW
-                + " brought the run back. It's paused: /srp resume when everyone is ready."));
-        saveRuns();
-    }
-
-    private void discardStopped(Run run, CommandSender by, String reason) {
-        run.getRunners().forEach(runner -> {
-            stoppedRuns.remove(runner.getUuid());
-            runner.setSnapshot(null);
-            Player player = Bukkit.getPlayer(runner.getUuid());
-            if (player != null) {
-                runner.rebind(player);
-                runner.unfreeze();
-            }
-        });
-        run.setPhase(Phase.PAUSED);
-        abortRun(run, by, reason);
-    }
-
-    private static TextComponent stoppedMessage(String text) {
-        TextComponent message = new TextComponent(text);
-        message.addExtra(button(ChatColor.GREEN + "[Resume]", "/srp resume"));
-        message.addExtra(" ");
-        message.addExtra(button(ChatColor.RED + "[Surrender]", "/srp surrender"));
-        return message;
-    }
-
-    private static TextComponent button(String label, String command) {
-        TextComponent button = new TextComponent(label);
-        button.setClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, command));
-        button.setHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, new ComponentBuilder(command).create()));
-        return button;
     }
 
     public static Location lobbySpawn() {
@@ -534,19 +419,7 @@ public class GameManager {
      * @return list of players
      */
     public List<Player> getAllPlayersInRuns() {
-        return runRegistry.getAllPlayersInRuns().stream()
-                .map(Bukkit::getPlayer)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toList());
-    }
-
-    /**
-     * Returns a list of all {@link Player}s currently participating in a given active run.
-     *
-     * @return list of players
-     */
-    public List<Player> getAllPlayersInRun(Run run) {
-        return runRegistry.getAllPlayersInRun(run).stream()
+        return runs.activePlayers().stream()
                 .map(Bukkit::getPlayer)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toList());
@@ -559,9 +432,7 @@ public class GameManager {
      * @return an {@link Optional} containing the {@link Speedrunner}, or empty if not in a run
      */
     public Optional<Speedrunner> getRunner(Player player) {
-        return getActiveRun(player).flatMap(run -> run.getRunners().stream()
-                .filter(runner -> runner.getUuid().equals(player.getUniqueId()))
-                .findFirst());
+        return getActiveRun(player).flatMap(run -> run.getRunner(player.getUniqueId()));
     }
 
     /**
@@ -624,21 +495,12 @@ public class GameManager {
         });
     }
 
-    /** The manager that runs games of the given mode. */
-    public IGameModeManager manager(Mode mode) {
-        switch (mode) {
-            case SOLO: return soloManager;
-            case COOP: return coopManager;
-            default: return battleManager;
-        }
-    }
-
     // A battle ends when either runner leaves; the opponent wins
     private void leave(Run run, Player player) {
         switch (run.getMode()) {
             case COOP: coopManager.handleLeave(run, player); break;
-            case BATTLE: battleManager.abort(run, player, "Your opponent has left the game!"); break;
-            default: soloManager.abort(run, null, null);
+            case BATTLE: flow.forfeit(run, player, "Your opponent has left the game!"); break;
+            default: flow.abort(run, "");
         }
     }
 
@@ -651,7 +513,7 @@ public class GameManager {
     public void handlePlayerQuit(Player player) {
         Optional<Run> run = getActiveRun(player);
         if (run.isPresent() && holdsPlace(run.get())) {
-            manager(run.get().getMode()).holdPlace(run.get(), player);
+            pause.holdPlace(run.get(), player);
             saveRuns();
             return;
         }
@@ -672,7 +534,7 @@ public class GameManager {
         practiceManager.handleSpawnLocation(event);
         Location spawn = event.getSpawnLocation();
         boolean inRunWorld = isRunWorld(spawn.getWorld());
-        boolean stopped = stoppedRuns.containsKey(uuid);
+        boolean stopped = runs.isStopped(uuid);
         if (!inRunWorld && (stopped || !PlayerStateStore.isMarked(uuid))) return;
         if (inRunWorld && stopped) joinLocations.put(uuid, spawn);
         event.setSpawnLocation(lobbySpawn());
@@ -687,7 +549,7 @@ public class GameManager {
     public void handlePlayerJoin(Player player) {
         Optional<Run> run = getActiveRun(player);
         if (run.isPresent()) {
-            if (holdsPlace(run.get())) manager(run.get().getMode()).rejoin(run.get(), player);
+            if (holdsPlace(run.get())) pause.rejoin(run.get(), player);
             else getRunner(player).ifPresent(runner -> runner.rebind(player));
             return;
         }
@@ -695,14 +557,14 @@ public class GameManager {
         if (isRunWorld(player.getWorld())) player.teleport(lobbySpawn());
 
         boolean practicing = practiceManager.handleJoin(player);
-        Run stopped = stoppedRuns.get(player.getUniqueId());
-        if (stopped != null) {
-            stopped.getRunner(player.getUniqueId()).filter(runner -> runner.getSnapshot() == null).ifPresent(runner -> {
+        Optional<Run> stopped = runs.stopped(player.getUniqueId());
+        if (stopped.isPresent()) {
+            stopped.get().getRunner(player.getUniqueId()).filter(runner -> runner.getSnapshot() == null).ifPresent(runner -> {
                 runner.setSnapshot(RunSnapshot.capture(player, left != null ? left : player.getLocation()));
                 saveRuns();
             });
             if (!practicing) LobbyKit.apply(player);
-            player.spigot().sendMessage(stoppedMessage(ChatColor.YELLOW + "Your run is stopped and saved: "));
+            player.spigot().sendMessage(Shelf.stoppedMessage(ChatColor.YELLOW + "Your run is stopped and saved: "));
             return;
         }
         if (practicing) return;
@@ -728,7 +590,7 @@ public class GameManager {
      * @param player the player to remove
      */
     public void removeFromRun(Player player) {
-        runRegistry.removeRun(player.getUniqueId());
+        runs.removePlayer(player.getUniqueId());
     }
 
     /**
@@ -754,16 +616,15 @@ public class GameManager {
     /**
      * Pauses or resumes the player's run. Resuming a stopped run brings back everyone in it who is online, paused.
      *
-     * @param player the player asking
-     * @param pause  {@code true} to pause, {@code false} to resume
+     * @param player  the player asking
+     * @param pausing {@code true} to pause, {@code false} to resume
      */
-    public void pauseRun(Player player, boolean pause) {
+    public void pauseRun(Player player, boolean pausing) {
         Optional<Run> found = getActiveRun(player);
         if (found.isEmpty()) {
-            Run stopped = stoppedRuns.get(player.getUniqueId());
-            if (stopped != null && !pause) unshelve(stopped, player);
-            else Chat.error(player, (stopped != null ? "Your run is stopped. " + RESUME_OR_SURRENDER
-                    : "You are not in a speedrun!"));
+            boolean stopped = runs.isStopped(player.getUniqueId());
+            if (stopped && !pausing) shelf.resume(player);
+            else Chat.error(player, stopped ? Shelf.IS_STOPPED : RunFlow.NOT_IN_RUN);
             return;
         }
         Run run = found.get();
@@ -771,95 +632,8 @@ public class GameManager {
             Chat.error(player, "This kind of run cannot be paused.");
             return;
         }
-        if (pause) manager(run.getMode()).pause(run, player);
-        else manager(run.getMode()).resume(run, player);
-    }
-
-    /**
-     * Sets, removes, clears or lists the waypoints everyone in the player's run sees in their sidebar.
-     *
-     * @param player the player asking
-     * @param input  a name to set at the player's position, "remove name", "clear", or empty to list
-     */
-    public void handleWaypoint(Player player, String input) {
-        Optional<Run> found = getActiveRun(player).filter(Run::isInProgress);
-        if (found.isEmpty()) {
-            Chat.error(player, "Waypoints can only be set during a run.");
-            return;
-        }
-        Run run = found.get();
-        Map<String, Location> waypoints = run.getWaypoints();
-        String text = ChatColor.stripColor(input == null ? "" : input).trim();
-        String[] words = text.split("\\s+", 2);
-        String verb = words[0].toLowerCase(Locale.ROOT);
-
-        if (text.isEmpty()) {
-            if (waypoints.isEmpty()) {
-                Chat.info(player, "No waypoints yet. Set one with /srp "
-                        + run.getMode().id() + " wp <name>.");
-            }
-            waypoints.forEach((name, location) -> player.sendMessage(ChatColor.GOLD + "◆ " + name + " "
-                    + ChatColor.GRAY + Bearing.coordinates(location)));
-            return;
-        }
-        if (text.equalsIgnoreCase("clear")) {
-            waypoints.clear();
-            announceWaypoint(run, player, ChatColor.YELLOW + "cleared all waypoints");
-            return;
-        }
-        if (words.length == 2 && (verb.equals("remove") || verb.equals("delete"))) {
-            Optional<String> name = findWaypoint(waypoints, words[1]);
-            if (name.isEmpty()) {
-                Chat.error(player, "No waypoint named " + words[1] + ".");
-                return;
-            }
-            waypoints.remove(name.get());
-            announceWaypoint(run, player, ChatColor.YELLOW + "removed " + ChatColor.GOLD + name.get());
-            return;
-        }
-
-        String name = text.length() > MAX_WAYPOINT_NAME ? text.substring(0, MAX_WAYPOINT_NAME) : text;
-        Optional<String> existing = findWaypoint(waypoints, name);
-        if (existing.isEmpty() && waypoints.size() >= MAX_WAYPOINTS) {
-            Chat.error(player, "A run can have " + MAX_WAYPOINTS + " waypoints. Remove one with /srp "
-                    + run.getMode().id() + " wp remove <name>.");
-            return;
-        }
-        Location location = player.getLocation();
-        waypoints.put(existing.orElse(name), location);
-        announceWaypoint(run, player, ChatColor.YELLOW + (existing.isPresent() ? "moved " : "set ") + ChatColor.GOLD
-                + existing.orElse(name) + ChatColor.GRAY + " at " + Bearing.coordinates(location));
-    }
-
-    private static Optional<String> findWaypoint(Map<String, Location> waypoints, String name) {
-        return waypoints.keySet().stream().filter(key -> key.equalsIgnoreCase(name.trim())).findFirst();
-    }
-
-    private void announceWaypoint(Run run, Player by, String what) {
-        String message = ChatColor.GOLD + "[Waypoint] " + ChatColor.WHITE + by.getName() + " " + what;
-        run.getOnlinePlayers().forEach(player -> {
-            player.sendMessage(message);
-            if (!player.equals(by)) player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 1f, 1.2f);
-        });
-    }
-
-    /** The player's chosen sidebar view, {@link SidebarView#FULL} until they pick one. */
-    public SidebarView getSidebarView(Player player) {
-        return sidebarViews.getOrDefault(player.getUniqueId(), SidebarView.FULL);
-    }
-
-    /**
-     * Sets the player's sidebar view, kept until the server restarts.
-     *
-     * @param player   the player
-     * @param view     the view to show, or {@code null} to switch to the next one
-     * @param gameMode the game mode the command was run for, used in the reply
-     */
-    public void setSidebarView(Player player, SidebarView view, Mode gameMode) {
-        SidebarView chosen = view != null ? view : getSidebarView(player).next();
-        sidebarViews.put(player.getUniqueId(), chosen);
-        Chat.info(player, "Sidebar: " + ChatColor.WHITE + chosen.describe()
-                + ChatColor.GRAY + ". /srp view to switch.");
+        if (pausing) pause.pause(run, player);
+        else pause.resume(run, player);
     }
 
     /**
@@ -952,11 +726,8 @@ public class GameManager {
                         .filter(player -> getActiveRun(player).map(run -> !run.getPhase().isPaused()).orElse(true))
                         .collect(Collectors.toList()),
                 player -> getActiveRun(player).ifPresent(run -> {
-                    if (holdsPlace(run)) {
-                        manager(run.getMode()).pause(run, player.getName() + " has been idle, so the run is paused.");
-                    } else {
-                        abortRun(run, null, "AFK");
-                    }
+                    if (holdsPlace(run)) pause.pause(run, player.getName() + " has been idle, so the run is paused.");
+                    else abortNow(run, "AFK");
                 })
         );
     }

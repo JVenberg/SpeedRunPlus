@@ -1,5 +1,6 @@
 package com.fx.srp.managers.practice;
 
+import com.fx.srp.util.Buttons;
 import com.fx.srp.util.Chat;
 import com.fx.srp.util.Tasks;
 import com.fx.srp.SpeedRunPlus;
@@ -10,10 +11,6 @@ import com.fx.srp.model.EyeThrow;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
-import net.md_5.bungee.api.chat.BaseComponent;
-import net.md_5.bungee.api.chat.ClickEvent;
-import net.md_5.bungee.api.chat.ComponentBuilder;
-import net.md_5.bungee.api.chat.HoverEvent;
 import net.md_5.bungee.api.chat.TextComponent;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
@@ -409,7 +406,7 @@ public class PracticeManager {
         rebuilds.put(set.getId(), pending);
         TextComponent notice = new TextComponent(ChatColor.GRAY + player.getName() + ChatColor.YELLOW + " is rebuilding your practice worlds "
                 + (seed == null ? "with a new seed" : "with seed " + seed) + " in " + delay + " seconds. Everyone inside goes along. ");
-        notice.addExtra(button(ChatColor.RED + "[Cancel]", "/srp practice rebuild cancel", "Keep these worlds"));
+        notice.addExtra(Buttons.of(ChatColor.RED + "[Cancel]", "/srp practice rebuild cancel", "Keep these worlds"));
         rebuildAudience(set).forEach(member -> member.spigot().sendMessage(notice));
     }
 
@@ -705,7 +702,7 @@ public class PracticeManager {
         }
         moveAlive(joiner, GameManager.lobbySpawn());
         TextComponent text = new TextComponent(ChatColor.YELLOW + "You joined a party, so you left your own practice worlds; they're kept for later. ");
-        text.addExtra(button(ChatColor.GREEN + "[Practice with your party]", "/srp practice", "Go to your party's practice worlds"));
+        text.addExtra(Buttons.of(ChatColor.GREEN + "[Practice with your party]", "/srp practice", "Go to your party's practice worlds"));
         joiner.spigot().sendMessage(text);
     }
 
@@ -735,7 +732,7 @@ public class PracticeManager {
         if (set.isEmpty() || !set.get().getOwner().equals(leader) || sets.resolves(member, set.get())) return;
         moveAlive(member, GameManager.lobbySpawn());
         TextComponent text = new TextComponent(ChatColor.YELLOW + why + ", so you left its practice worlds. ");
-        text.addExtra(button(ChatColor.GREEN + "[Practice alone]", "/srp practice", "Go to your own practice worlds"));
+        text.addExtra(Buttons.of(ChatColor.GREEN + "[Practice alone]", "/srp practice", "Go to your own practice worlds"));
         member.spigot().sendMessage(text);
     }
 
@@ -1227,14 +1224,14 @@ public class PracticeManager {
                 + ": natural worlds for you and your party, walled in by the world border.");
         TextComponent places = new TextComponent(ChatColor.YELLOW + "Go to: ");
         Arrays.stream(PracticeFeature.values()).forEach(feature -> {
-            places.addExtra(button(ChatColor.AQUA + "[" + capitalize(feature.getDisplayName()) + "]",
+            places.addExtra(Buttons.of(ChatColor.AQUA + "[" + capitalize(feature.getDisplayName()) + "]",
                     "/srp practice tp " + feature.getId(), hint(feature)));
             places.addExtra(" ");
         });
         player.spigot().sendMessage(places);
         TextComponent bastions = new TextComponent(ChatColor.YELLOW + "Bastion type: ");
         Arrays.stream(BastionType.values()).forEach(type -> {
-            bastions.addExtra(button(ChatColor.AQUA + "[" + capitalize(type.id()) + "]",
+            bastions.addExtra(Buttons.of(ChatColor.AQUA + "[" + capitalize(type.id()) + "]",
                     "/srp practice tp bastion " + type.id(), "Lands you near a " + type.id() + " bastion"));
             bastions.addExtra(" ");
         });
@@ -1244,24 +1241,24 @@ public class PracticeManager {
                 + ChatColor.GRAY + " to keep your inventory.");
         TextComponent kits = new TextComponent(ChatColor.YELLOW + "Kits: ");
         Arrays.stream(PracticeKit.values()).forEach(kit -> {
-            kits.addExtra(button(ChatColor.AQUA + "[" + capitalize(kit.id()) + "]", "/srp practice kit " + kit.id(),
+            kits.addExtra(Buttons.of(ChatColor.AQUA + "[" + capitalize(kit.id()) + "]", "/srp practice kit " + kit.id(),
                     capitalize(kit.getDescription())));
             kits.addExtra(" ");
         });
         player.spigot().sendMessage(kits);
         TextComponent more = new TextComponent("");
-        more.addExtra(button(ChatColor.GREEN + "[Retry]", "/srp practice retry",
+        more.addExtra(Buttons.of(ChatColor.GREEN + "[Retry]", "/srp practice retry",
                 "Back to the start of your last teleport, with a fresh kit and timer"));
         more.addExtra(" ");
-        more.addExtra(button(ChatColor.GREEN + "[Bring my party]", "/srp practice bring",
+        more.addExtra(Buttons.of(ChatColor.GREEN + "[Bring my party]", "/srp practice bring",
                 "Pull your coop party to you; with your timer going, they join your attempt"));
         more.addExtra(" ");
-        more.addExtra(button(ChatColor.GREEN + "[PBs]", "/srp practice pb", "Your practice personal bests"));
+        more.addExtra(Buttons.of(ChatColor.GREEN + "[PBs]", "/srp practice pb", "Your practice personal bests"));
         more.addExtra(" ");
-        more.addExtra(button(ChatColor.GOLD + "[Rebuild]", "/srp practice rebuild",
+        more.addExtra(Buttons.of(ChatColor.GOLD + "[Rebuild]", "/srp practice rebuild",
                 "New worlds with a new seed; others inside get a few seconds to cancel"));
         more.addExtra(" ");
-        more.addExtra(button(ChatColor.RED + "[Leave]", "/srp practice leave", "Back to the lobby"));
+        more.addExtra(Buttons.of(ChatColor.RED + "[Leave]", "/srp practice leave", "Back to the lobby"));
         player.spigot().sendMessage(more);
     }
 
@@ -1277,14 +1274,6 @@ public class PracticeManager {
             default:
                 return "Lands you near a fresh " + feature.getDisplayName();
         }
-    }
-
-    private static BaseComponent button(String label, String command, String hover) {
-        TextComponent button = new TextComponent(label);
-        button.setClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, command));
-        button.setHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
-                new ComponentBuilder(hover + "\n" + ChatColor.GRAY + command).create()));
-        return button;
     }
 
     private static String capitalize(String text) {

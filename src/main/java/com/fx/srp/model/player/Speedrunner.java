@@ -70,6 +70,17 @@ public class Speedrunner {
         this.playerFreeze = false;
     }
 
+    /** Puts back, once, the in-run state saved when the run was stopped. */
+    public void restoreSnapshot() {
+        if (snapshot == null) return;
+        snapshot.apply(player);
+        snapshot = null;
+    }
+
+    public void clearSnapshot() {
+        snapshot = null;
+    }
+
     /* ==========================================================
      *                      Player states
      * ========================================================== */

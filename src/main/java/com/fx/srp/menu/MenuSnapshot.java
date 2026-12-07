@@ -15,6 +15,7 @@ import com.fx.srp.managers.practice.PracticeSets;
 import com.fx.srp.managers.practice.PracticeTimers;
 import com.fx.srp.model.requests.PendingRequest;
 import com.fx.srp.run.Run;
+import com.fx.srp.run.Waypoints;
 import com.fx.srp.model.seed.SeedCategory.SeedType;
 import com.fx.srp.util.time.TimeFormatter;
 import com.fx.srp.util.ui.Bearing;
@@ -126,7 +127,7 @@ public class MenuSnapshot {
         if (practicing || (active.isEmpty() && mayPractice(player))) json.add("practice", practice(player, practicing));
         if (actions.contains("view")) {
             json.add("views", views());
-            json.addProperty("view", gameManager.getSidebarView(player).name().toLowerCase(Locale.ROOT));
+            json.addProperty("view", gameManager.getSidebar().viewOf(player).name().toLowerCase(Locale.ROOT));
         }
         return json;
     }
@@ -349,8 +350,8 @@ public class MenuSnapshot {
                 waypoints.add(waypoint);
             });
             json.add("waypoints", waypoints);
-            json.addProperty("maxWaypoints", GameManager.MAX_WAYPOINTS);
-            json.addProperty("maxWaypointName", GameManager.MAX_WAYPOINT_NAME);
+            json.addProperty("maxWaypoints", Waypoints.MAX);
+            json.addProperty("maxWaypointName", Waypoints.MAX_NAME);
         }
         return json;
     }
@@ -482,11 +483,11 @@ public class MenuSnapshot {
     }
 
     private MultiplayerGameModeManager manager(Mode mode) {
-        return gameManager.manager(mode).asMultiplayerManager().orElseThrow();
+        return gameManager.parties(mode).orElseThrow();
     }
 
     private CoopManager coop() {
-        return (CoopManager) gameManager.manager(Mode.COOP);
+        return gameManager.getCoopManager();
     }
 
     private static String id(Mode mode) {

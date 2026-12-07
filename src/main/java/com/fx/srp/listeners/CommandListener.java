@@ -5,6 +5,7 @@ import com.fx.srp.commands.Action;
 import com.fx.srp.core.Mode;
 import com.fx.srp.managers.GameManager;
 import com.fx.srp.run.Run;
+import com.fx.srp.run.Shelf;
 import lombok.AllArgsConstructor;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -101,9 +102,7 @@ public class CommandListener implements Listener {
         boolean anywhere = action.get() == Action.VIEW || action.get() == Action.PB || action.get() == Action.START
                 || (stoppedMode.isPresent() && STOPPED_RUN_ACTIONS.contains(action.get()));
         if (run == null && !anywhere) {
-            block(event, player, stoppedMode.isPresent()
-                    ? "Your run is stopped. /srp resume to go back to it, or /srp surrender to end it."
-                    : "You're not in a run.");
+            block(event, player, stoppedMode.isPresent() ? Shelf.IS_STOPPED : "You're not in a run.");
             return true;
         }
         Mode mode = gameManager.shortcutMode(player);

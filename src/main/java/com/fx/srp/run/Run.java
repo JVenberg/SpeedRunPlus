@@ -3,6 +3,7 @@ package com.fx.srp.run;
 import com.fx.srp.core.Mode;
 import com.fx.srp.core.Phase;
 import com.fx.srp.core.RunClock;
+import com.fx.srp.managers.util.WorldFreezer;
 import com.fx.srp.managers.util.WorldManager;
 import com.fx.srp.model.player.Speedrunner;
 import com.fx.srp.model.seed.SeedCategory;
@@ -117,6 +118,23 @@ public final class Run {
 
     public void cancel(Job job) {
         Optional.ofNullable(jobs.remove(job)).ifPresent(BukkitTask::cancel);
+    }
+
+    public void cancelAll() {
+        List.copyOf(jobs.keySet()).forEach(this::cancel);
+    }
+
+    /** Freezes or thaws the mobs and time of every world the runners play in. */
+    public void setWorldsFrozen(boolean frozen) {
+        worldOwners().forEach(owner -> WorldFreezer.setFrozen(owner.getWorldSet(), frozen));
+    }
+
+    /** One runner for each distinct world set, so each set is handled once. */
+    public List<Speedrunner> worldOwners() {
+        Map<WorldManager.WorldSet, Speedrunner> owners = new LinkedHashMap<>();
+        runners.stream().filter(runner -> runner.getWorldSet() != null)
+                .forEach(runner -> owners.putIfAbsent(runner.getWorldSet(), runner));
+        return List.copyOf(owners.values());
     }
 
     /** Keeps respawns in the runner's worlds, falling back to their bed, then the spawn. */

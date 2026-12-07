@@ -3,6 +3,7 @@ package com.fx.srp.managers.gamemodes;
 import com.fx.srp.util.Chat;
 import com.fx.srp.util.Tasks;
 import com.fx.srp.SpeedRunPlus;
+import com.fx.srp.config.Settings;
 import com.fx.srp.core.Mode;
 import com.fx.srp.managers.GameManager;
 import com.fx.srp.managers.util.WorldManager;
@@ -21,8 +22,8 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Abstract base class for managing multiplayer game mode logic in SRP.
  * <p>
- * This class extends {@link GameModeManager} and implements {@link IMultiplayer},
- * providing shared functionality for multiplayer-enabled game modes.
+ * This class implements {@link IMultiplayer}: it sends, expires and declines requests,
+ * and subclasses accept them.
  * </p>
  *
  * <p>
@@ -30,7 +31,11 @@ import java.util.concurrent.ConcurrentHashMap;
  * behavior on top of this shared infrastructure.
  * </p>
  */
-public abstract class MultiplayerGameModeManager extends GameModeManager implements IMultiplayer {
+public abstract class MultiplayerGameModeManager implements IMultiplayer {
+
+    protected final Settings settings;
+    protected final GameManager gameManager;
+    protected final WorldManager worldManager;
 
     // Track requests
     protected final Map<UUID, PendingRequest> pendingRequests = new ConcurrentHashMap<>();
@@ -48,7 +53,9 @@ public abstract class MultiplayerGameModeManager extends GameModeManager impleme
      * @param worldManager the world manager responsible for speedrun worlds
      */
     public MultiplayerGameModeManager(SpeedRunPlus plugin, GameManager gameManager, WorldManager worldManager) {
-        super(plugin, gameManager, worldManager);
+        this.settings = plugin.getSettings();
+        this.gameManager = gameManager;
+        this.worldManager = worldManager;
     }
 
     /* ==========================================================
@@ -136,22 +143,6 @@ public abstract class MultiplayerGameModeManager extends GameModeManager impleme
         }, settings.maxRequestTimeMs / 50L).getTaskId();
 
         request.setTimeoutTaskId(taskId);
-    }
-
-    /* ==========================================================
-     *                       ACCEPT
-     * ========================================================== */
-    /**
-     * Accept a pending request.
-     *
-     * <p>Removes the pending request and cancels its timeout task.
-     * Starts the run</p>
-     *
-     * @param target the player accepting the request
-     */
-    @Override
-    public void accept(Player target){
-        start(target);
     }
 
     /* ==========================================================

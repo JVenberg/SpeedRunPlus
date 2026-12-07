@@ -1,0 +1,8 @@
+name = "Starlight (1.16 backport)"
+filename = "starlight-1.3.0+1.16.x-backport-1.1.3.jar"
+side = "client"
+
+[download]
+url = "https://github.com/Minecraft-Java-Edition-Speedrunning/legal-mods/raw/2ba63fc475270404e4a1c1f910f22bdc9bc14186/legal-mods/starlight/1.16-1.16.5/starlight-1.3.0+1.16.x-backport-1.1.3.jar"
+hash-format = "sha256"
+hash = "8492378aefe02917a659e82b24c447ab805f08ca79cd584bc3e884ff08864568"

@@ -1,0 +1,8 @@
+name = "LazyDFU"
+filename = "lazydfu-0.1.2.jar"
+side = "client"
+
+[download]
+url = "https://cdn.modrinth.com/data/hvFnDODi/versions/0.1.2/lazydfu-0.1.2.jar"
+hash-format = "sha256"
+hash = "e78eb1492e20bcd8c998d4142dd437c2517393c5d02f582204ad8a38341e75e8"

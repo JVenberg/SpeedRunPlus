@@ -1,0 +1,8 @@
+name = "SpeedRunAPI"
+filename = "speedrunapi-2.2+1.16-1.16.1.jar"
+side = "client"
+
+[download]
+url = "https://github.com/Minecraft-Java-Edition-Speedrunning/legal-mods/raw/2ba63fc475270404e4a1c1f910f22bdc9bc14186/legal-mods/speedrunapi/1.16-1.16.1/speedrunapi-2.2+1.16-1.16.1.jar"
+hash-format = "sha256"
+hash = "59cc61b63ef5ad425cfacef83c7a7d3d91c7d3f40bfe93dd54b648b515da4b63"

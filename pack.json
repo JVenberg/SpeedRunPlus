@@ -1,0 +1,43 @@
+{
+  "name": "Co-op Speedrun 1.16.1",
+  "version": "1.5.0",
+  "minecraft": "1.16.1",
+  "fabric": "0.18.4",
+  "mods": [
+    {
+      "id": "sodium",
+      "name": "Sodium (speedrun build)",
+      "filename": "sodium-2.5.1+1.16.1.jar",
+      "url": "https://github.com/Minecraft-Java-Edition-Speedrunning/legal-mods/raw/2ba63fc475270404e4a1c1f910f22bdc9bc14186/legal-mods/sodium/1.16.1/sodium-2.5.1+1.16.1.jar",
+      "sha256": "0a15757c3674ecf767d85c09de63f1afaf730ded7ea337efcb0fb0f74751bc06"
+    },
+    {
+      "id": "starlight",
+      "name": "Starlight (1.16 backport)",
+      "filename": "starlight-1.3.0+1.16.x-backport-1.1.3.jar",
+      "url": "https://github.com/Minecraft-Java-Edition-Speedrunning/legal-mods/raw/2ba63fc475270404e4a1c1f910f22bdc9bc14186/legal-mods/starlight/1.16-1.16.5/starlight-1.3.0+1.16.x-backport-1.1.3.jar",
+      "sha256": "8492378aefe02917a659e82b24c447ab805f08ca79cd584bc3e884ff08864568"
+    },
+    {
+      "id": "lazydfu",
+      "name": "LazyDFU",
+      "filename": "lazydfu-0.1.2.jar",
+      "url": "https://cdn.modrinth.com/data/hvFnDODi/versions/0.1.2/lazydfu-0.1.2.jar",
+      "sha256": "e78eb1492e20bcd8c998d4142dd437c2517393c5d02f582204ad8a38341e75e8"
+    },
+    {
+      "id": "speedrunapi",
+      "name": "SpeedRunAPI",
+      "filename": "speedrunapi-2.2+1.16-1.16.1.jar",
+      "url": "https://github.com/Minecraft-Java-Edition-Speedrunning/legal-mods/raw/2ba63fc475270404e4a1c1f910f22bdc9bc14186/legal-mods/speedrunapi/1.16-1.16.1/speedrunapi-2.2+1.16-1.16.1.jar",
+      "sha256": "59cc61b63ef5ad425cfacef83c7a7d3d91c7d3f40bfe93dd54b648b515da4b63"
+    },
+    {
+      "id": "srp-client",
+      "name": "SpeedRunPlus Client",
+      "filename": "srp-client-1.5.0.jar",
+      "url": "https://github.com/JVenberg/SpeedRunPlus/releases/download/client-pack/srp-client-1.5.0.jar",
+      "sha256": "98181cf3c6527079fbb0974d01ac99e24db21e8108c45091c786d708e1f441ea"
+    }
+  ]
+}

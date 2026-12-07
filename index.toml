@@ -1,0 +1,26 @@
+hash-format = "sha256"
+
+[[files]]
+file = "mods/sodium.pw.toml"
+hash = "14635d646add1049619c22207a69f272f50d3f81516d7723ecaed967e1ad7e22"
+metafile = true
+
+[[files]]
+file = "mods/starlight.pw.toml"
+hash = "444d824cdbd5fd82c14bbc38e6df81c46864eb8a73cfcf3f50c851b3c4a9d327"
+metafile = true
+
+[[files]]
+file = "mods/lazydfu.pw.toml"
+hash = "2080ab8f7057fb0201d139c2baa8370f99a6b47b3673383be2ff72b6f336c10d"
+metafile = true
+
+[[files]]
+file = "mods/speedrunapi.pw.toml"
+hash = "a9b571f119e688c4b516002cb999895432101ebd56f7dcee29ca2579bbfe07fd"
+metafile = true
+
+[[files]]
+file = "mods/srp-client.pw.toml"
+hash = "e4a8d544f17bc986d330510df4da69aa43b828faa844bc5d759b3c9bb59cc9f6"
+metafile = true

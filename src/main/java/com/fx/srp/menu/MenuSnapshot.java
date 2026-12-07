@@ -75,11 +75,13 @@ public class MenuSnapshot {
 
     private final GameManager gameManager;
     private final PracticeManager practice;
+    private final HudLines hud;
     private final ConfigHandler config = ConfigHandler.getInstance();
 
     public MenuSnapshot(GameManager gameManager) {
         this.gameManager = gameManager;
         this.practice = gameManager.getPracticeManager();
+        this.hud = new HudLines(gameManager);
     }
 
     /**
@@ -130,6 +132,8 @@ public class MenuSnapshot {
             json.add("views", views());
             json.addProperty("view", gameManager.getSidebarView(player).name().toLowerCase(Locale.ROOT));
         }
+        List<String> hudLines = hud.build(player);
+        if (!hudLines.isEmpty()) json.add("hud", strings(hudLines.stream()));
         return json;
     }
 

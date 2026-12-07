@@ -5,6 +5,8 @@ import com.fx.srp.managers.GameManager;
 import com.fx.srp.managers.util.LobbyKit;
 import com.fx.srp.managers.util.TriangulationManager;
 import com.fx.srp.model.EyeThrow;
+import com.fx.srp.model.EyeThrows;
+import com.fx.srp.model.TriangulationResult;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -77,7 +79,7 @@ public class PracticeManager {
 
     private final Map<UUID, Search> searches = new HashMap<>();
     private final Map<UUID, Start> lastStarts = new HashMap<>();
-    private final Map<UUID, List<EyeThrow>> eyeThrows = new HashMap<>();
+    private final Map<UUID, EyeThrows> eyeThrows = new HashMap<>();
     // Player -> id of the set they died in, so they respawn there
     private final Map<UUID, String> diedIn = new HashMap<>();
     // Players who logged off inside, waiting in the lobby for their set to load
@@ -1203,7 +1205,7 @@ public class PracticeManager {
     public void handleEyeThrow(Player player, EnderSignal eye) {
         if (!isInGrounds(player) || !PracticeGrounds.isGroundsWorld(eye.getWorld())
                 || eye.getWorld().getEnvironment() != World.Environment.NORMAL) return;
-        List<EyeThrow> throwsSoFar = eyeThrows.computeIfAbsent(player.getUniqueId(), uuid -> new ArrayList<>());
+        EyeThrows throwsSoFar = eyeThrows.computeIfAbsent(player.getUniqueId(), uuid -> new EyeThrows());
         throwsSoFar.add(new EyeThrow(eye.getUniqueId(), player, eye.getLocation(), eye.getTargetLocation(),
                 System.currentTimeMillis(), null, null, eye.getDropItem()));
         if (throwsSoFar.size() == 1) triangulation.sendFirstEyeMessage(player);
@@ -1213,8 +1215,8 @@ public class PracticeManager {
 
     /** Feeds where the thrower stood when their eye broke or dropped to the triangulation. */
     public void handleEyeRemoved(EnderSignal eye) {
-        for (Map.Entry<UUID, List<EyeThrow>> entry : eyeThrows.entrySet()) {
-            Optional<EyeThrow> found = entry.getValue().stream().filter(t -> t.getUuid().equals(eye.getUniqueId())).findFirst();
+        for (Map.Entry<UUID, EyeThrows> entry : eyeThrows.entrySet()) {
+            Optional<EyeThrow> found = entry.getValue().find(eye.getUniqueId());
             if (found.isEmpty()) continue;
             Player player = Bukkit.getPlayer(entry.getKey());
             if (player == null) return;
@@ -1228,8 +1230,13 @@ public class PracticeManager {
     /** Restarts the player's triangulation; {@code false} if they aren't practicing. */
     public boolean resetTriangulation(Player player) {
         if (!isInGrounds(player)) return false;
-        triangulation.resetTriangulation(player, eyeThrows.computeIfAbsent(player.getUniqueId(), uuid -> new ArrayList<>()));
+        triangulation.resetTriangulation(player, eyeThrows.computeIfAbsent(player.getUniqueId(), uuid -> new EyeThrows()));
         return true;
+    }
+
+    /** The stronghold the player last triangulated in their practice worlds. */
+    public Optional<TriangulationResult> getStronghold(Player player) {
+        return Optional.ofNullable(eyeThrows.get(player.getUniqueId())).flatMap(EyeThrows::getStronghold);
     }
 
     private void sendMenu(Player player) {

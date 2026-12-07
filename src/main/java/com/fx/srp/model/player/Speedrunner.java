@@ -4,6 +4,7 @@ import com.fx.srp.managers.util.LobbyKit;
 import com.fx.srp.managers.util.PlayerStateStore;
 import com.fx.srp.managers.util.WorldManager;
 import com.fx.srp.model.EyeThrow;
+import com.fx.srp.model.EyeThrows;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.commons.lang.time.StopWatch;
@@ -45,7 +46,7 @@ public class Speedrunner {
     @Setter private RunSnapshot snapshot;
 
     // Recorded eye throws by the speedrunner - for assisted triangulation
-    private final List<EyeThrow> eyeThrows = new ArrayList<>();
+    private final EyeThrows eyeThrows = new EyeThrows();
 
     // Worlds
     @Getter @Setter private WorldManager.WorldSet worldSet;

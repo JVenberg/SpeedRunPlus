@@ -17,6 +17,7 @@ import com.fx.srp.managers.util.SeedManager;
 import com.fx.srp.managers.util.SplitManager;
 import com.fx.srp.managers.util.TriangulationManager;
 import com.fx.srp.managers.util.WorldManager;
+import com.fx.srp.model.TriangulationResult;
 import com.fx.srp.model.player.RunSnapshot;
 import com.fx.srp.model.player.Speedrunner;
 import com.fx.srp.model.run.Speedrun;
@@ -583,9 +584,7 @@ public class GameManager {
                 .map(Speedrun::getSpeedrunners)
                 .stream()
                 .flatMap(List::stream)
-                .filter(sr -> sr.getEyeThrows().stream()
-                        .anyMatch(eyeThrow -> eyeThrow.getUuid().equals(enderSignal.getUniqueId()))
-                )
+                .filter(sr -> sr.getEyeThrows().find(enderSignal.getUniqueId()).isPresent())
                 .findFirst();
     }
 
@@ -975,6 +974,13 @@ public class GameManager {
         Optional<Speedrunner> speedrunner = getSpeedrunner(player);
         if (speedrunner.isPresent()) triangulationManager.resetTriangulation(speedrunner.get());
         else practiceManager.resetTriangulation(player);
+    }
+
+    /** The stronghold the player last triangulated in their current run, or else in their practice worlds. */
+    public Optional<TriangulationResult> getStronghold(Player player) {
+        Optional<Speedrunner> speedrunner = getSpeedrunner(player);
+        if (speedrunner.isPresent()) return speedrunner.get().getEyeThrows().getStronghold();
+        return practiceManager.getStronghold(player);
     }
 
     /**

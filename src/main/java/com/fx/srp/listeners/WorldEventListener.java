@@ -189,9 +189,7 @@ public class WorldEventListener implements Listener {
         Speedrunner speedrunner = speedrunnerOpt.get();
 
         // Find the speedrunner's EyeThrow corresponding to this EnderSignal
-        Optional<EyeThrow> eyeThrowOpt = speedrunner.getEyeThrows().stream()
-                .filter(et -> et.getUuid().equals(eye.getUniqueId()))
-                .findFirst();
+        Optional<EyeThrow> eyeThrowOpt = speedrunner.getEyeThrows().find(eye.getUniqueId());
         if (eyeThrowOpt.isEmpty()) return;
 
         EyeThrow eyeThrow = eyeThrowOpt.get();

@@ -1,17 +1,12 @@
 package com.fx.srp.commands;
 
 import com.fx.srp.core.Mode;
-import com.fx.srp.util.Chat;
-import cloud.commandframework.arguments.CommandArgument;
-import cloud.commandframework.arguments.standard.EnumArgument;
-import cloud.commandframework.arguments.standard.StringArgument;
-import cloud.commandframework.bukkit.parsers.PlayerArgument;
-import cloud.commandframework.context.CommandContext;
 import com.fx.srp.managers.GameManager;
+import com.fx.srp.model.seed.SeedCategory.SeedType;
+import com.fx.srp.model.seed.SeedPick;
 import com.fx.srp.run.Sidebar;
-import com.fx.srp.model.seed.SeedCategory;
+import com.fx.srp.util.Chat;
 import com.fx.srp.util.ui.SidebarView;
-import lombok.Getter;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -21,10 +16,10 @@ import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.BiConsumer;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -32,68 +27,58 @@ import static com.fx.srp.core.Mode.BATTLE;
 import static com.fx.srp.core.Mode.COOP;
 import static com.fx.srp.core.Mode.SOLO;
 
-@Getter
+/** What players do in a mode, typed as {@code /srp <mode> <action>}. */
 public enum Action {
 
-    START(EnumSet.of(SOLO, COOP), Action::start, seedArgument(CommandRegistry.ContextKeys.SEED_TYPE, true),
-            seedArgument(CommandRegistry.ContextKeys.SEED_VARIANT, false)),
+    START(EnumSet.of(SOLO, COOP), Action::start, Args.TYPE, Args.VARIANT),
+    RESET(EnumSet.of(SOLO, BATTLE), (game, player, mode, values) -> game.getFlow().reset(player, mode)),
+    STOP(EnumSet.allOf(Mode.class), (game, player, mode, values) -> game.stopRun(player)),
+    SURRENDER(EnumSet.allOf(Mode.class), (game, player, mode, values) -> game.surrender(player)),
+    REQUEST(EnumSet.of(COOP, BATTLE), (game, player, mode, values) ->
+            game.request(mode, player, values.get(Args.TARGET)), Args.TARGET),
+    ACCEPT(EnumSet.of(COOP, BATTLE), (game, player, mode, values) -> game.accept(mode, player)),
+    DECLINE(EnumSet.of(COOP, BATTLE), (game, player, mode, values) -> game.decline(mode, player)),
+    LEAVE(EnumSet.of(COOP), (game, player, mode, values) -> game.getParties().leave(player)),
+    PB(EnumSet.of(SOLO, COOP), (game, player, mode, values) -> game.sendPersonalBest(player, mode)),
+    HERE(EnumSet.of(COOP), (game, player, mode, values) ->
+            game.getParties().shareLocation(player, values.find(Args.NOTE).orElse("")), Args.NOTE),
+    VIEW(EnumSet.of(SOLO, COOP), (game, player, mode, values) -> view(game, player, values), Args.VIEW),
+    PAUSE(EnumSet.of(SOLO, COOP), (game, player, mode, values) -> game.pauseRun(player, true)),
+    RESUME(EnumSet.of(SOLO, COOP), (game, player, mode, values) -> game.pauseRun(player, false)),
+    WAYPOINT(EnumSet.of(SOLO, COOP), (game, player, mode, values) -> waypoint(game, player, values), Args.WAYPOINT),
+    WP(EnumSet.of(SOLO, COOP), (game, player, mode, values) -> waypoint(game, player, values), Args.WAYPOINT);
 
-    RESET(EnumSet.of(SOLO, BATTLE), (gameManager, ctx) -> {
-        Player sender = (Player) ctx.getSender();
-        Mode gameMode = ctx.get(CommandRegistry.ContextKeys.GAME_MODE.getKey());
-        gameManager.getFlow().reset(sender, gameMode);
-    }),
-
-    STOP(EnumSet.of(SOLO, COOP, BATTLE), (gameManager, ctx) -> gameManager.stopRun((Player) ctx.getSender())),
-
-    SURRENDER(EnumSet.of(SOLO, COOP, BATTLE), (gameManager, ctx) -> gameManager.surrender((Player) ctx.getSender())),
-
-    REQUEST(EnumSet.of(COOP, BATTLE), (gameManager, ctx) -> {
-        Player sender = (Player) ctx.getSender();
-        Mode gameMode = ctx.get(CommandRegistry.ContextKeys.GAME_MODE.getKey());
-        Player target = ctx.get(CommandRegistry.ContextKeys.PLAYER_TARGET.getKey());
-        gameManager.request(gameMode, sender, target);
-    }, PlayerArgument.of(CommandRegistry.ContextKeys.PLAYER_TARGET.getKey())),
-
-    ACCEPT(EnumSet.of(COOP, BATTLE), (gameManager, ctx) -> {
-        Mode gameMode = ctx.get(CommandRegistry.ContextKeys.GAME_MODE.getKey());
-        gameManager.accept(gameMode, (Player) ctx.getSender());
-    }),
-
-    DECLINE(EnumSet.of(COOP, BATTLE), (gameManager, ctx) -> {
-        Mode gameMode = ctx.get(CommandRegistry.ContextKeys.GAME_MODE.getKey());
-        gameManager.decline(gameMode, (Player) ctx.getSender());
-    }),
-
-    LEAVE(EnumSet.of(COOP), (gameManager, ctx) -> gameManager.getParties().leave((Player) ctx.getSender())),
-
-    PB(EnumSet.of(SOLO, COOP), (gameManager, ctx) -> {
-        Mode gameMode = ctx.get(CommandRegistry.ContextKeys.GAME_MODE.getKey());
-        gameManager.sendPersonalBest((Player) ctx.getSender(), gameMode);
-    }),
-
-    HERE(EnumSet.of(COOP), (gameManager, ctx) -> {
-        String note = ctx.<String>getOrDefault(CommandRegistry.ContextKeys.NOTE.getKey(), "");
-        gameManager.getParties().shareLocation((Player) ctx.getSender(), note);
-    }, StringArgument.<CommandSender>optional(CommandRegistry.ContextKeys.NOTE.getKey(), StringArgument.StringMode.GREEDY)),
-
-    VIEW(EnumSet.of(SOLO, COOP), (gameManager, ctx) -> {
-        Player player = (Player) ctx.getSender();
-        Sidebar sidebar = gameManager.getSidebar();
-        Optional<SidebarView> view = ctx.getOptional(CommandRegistry.ContextKeys.VIEW.getKey());
-        sidebar.show(player, view.orElseGet(() -> sidebar.viewOf(player).next()));
-    }, EnumArgument.optional(SidebarView.class, CommandRegistry.ContextKeys.VIEW.getKey())),
-
-    PAUSE(EnumSet.of(SOLO, COOP), (gameManager, ctx) -> gameManager.pauseRun((Player) ctx.getSender(), true)),
-
-    RESUME(EnumSet.of(SOLO, COOP), (gameManager, ctx) -> gameManager.pauseRun((Player) ctx.getSender(), false)),
-
-    WAYPOINT(EnumSet.of(SOLO, COOP), Action::waypoint, waypointArgument()),
-
-    WP(EnumSet.of(SOLO, COOP), Action::waypoint, waypointArgument());
+    /** Actions that also work without a mode word, as {@code /srp <action>}. */
+    public static final Set<Action> SHORTCUTS = Collections.unmodifiableSet(EnumSet.of(PAUSE, RESUME, WAYPOINT, WP,
+            VIEW, HERE, STOP, SURRENDER, LEAVE, RESET, PB, START));
 
     // Actions that start or join a run, so they are refused during one
-    private static final Set<Action> BEFORE_RUN = Collections.unmodifiableSet(EnumSet.of(START, REQUEST, ACCEPT, DECLINE));
+    private static final Set<Action> BEFORE_RUN =
+            Collections.unmodifiableSet(EnumSet.of(START, REQUEST, ACCEPT, DECLINE));
+
+    private static final String SEED_TYPES_HINT = "Seed types: village, temple, shipwreck, ruined_portal, mapless, "
+            + "random, unfiltered; add op for a much closer bastion and fortress.";
+
+    private final Set<Mode> modes;
+    private final Executor executor;
+    private final List<Arg<?>> args;
+
+    Action(Set<Mode> modes, Executor executor, Arg<?>... args) {
+        this.modes = modes;
+        this.executor = executor;
+        this.args = List.of(args);
+    }
+
+    /** What an action does for a player in a mode. */
+    @FunctionalInterface
+    interface Executor {
+        void run(GameManager game, Player player, Mode mode, Values values);
+    }
+
+    /** The lowercase name typed in commands and sent to the menu. */
+    public String id() {
+        return name().toLowerCase(Locale.ROOT);
+    }
 
     public boolean supports(Mode mode) {
         return modes.contains(mode);
@@ -108,73 +93,54 @@ public enum Action {
                 .collect(Collectors.toCollection(() -> EnumSet.noneOf(Action.class)));
     }
 
-    /** Actions that also work without a mode word, as {@code /srp <action>}. */
-    public static final Set<Action> SHORTCUTS = Collections.unmodifiableSet(EnumSet.of(PAUSE, RESUME, WAYPOINT, WP,
-            VIEW, HERE, STOP, SURRENDER, LEAVE, RESET, PB, START));
-
-    private static void waypoint(GameManager gameManager, CommandContext<CommandSender> ctx) {
-        String input = ctx.<String>getOrDefault(CommandRegistry.ContextKeys.WAYPOINT.getKey(), "");
-        gameManager.getWaypoints().handle((Player) ctx.getSender(), input);
+    /** The action a word names, in any case. */
+    public static Optional<Action> named(String word) {
+        return Arrays.stream(values()).filter(action -> action.name().equalsIgnoreCase(word)).findFirst();
     }
 
-    private static final String SEED_TYPES_HINT = "Seed types: village, temple, shipwreck, ruined_portal, mapless, "
-            + "random, unfiltered; add op for a much closer bastion and fortress.";
+    /** A route running this action in the mode {@code modeOf} picks for each player. */
+    Route route(String words, Predicate<CommandSender> permission, GameManager game, Function<Player, Mode> modeOf) {
+        return new Route(words, permission, Route.players((player, values) ->
+                executor.run(game, player, modeOf.apply(player), values)), args);
+    }
 
-    private static void start(GameManager gameManager, CommandContext<CommandSender> ctx) {
-        Player sender = (Player) ctx.getSender();
-        Mode gameMode = ctx.get(CommandRegistry.ContextKeys.GAME_MODE.getKey());
-        List<String> words = Stream.of(CommandRegistry.ContextKeys.SEED_TYPE, CommandRegistry.ContextKeys.SEED_VARIANT)
-                .map(key -> ctx.<String>getOrDefault(key.getKey(), null))
-                .filter(Objects::nonNull)
+    private static void view(GameManager game, Player player, Values values) {
+        Sidebar sidebar = game.getSidebar();
+        sidebar.show(player, values.find(Args.VIEW).orElseGet(() -> sidebar.viewOf(player).next()));
+    }
+
+    private static void waypoint(GameManager game, Player player, Values values) {
+        game.getWaypoints().handle(player, values.find(Args.WAYPOINT).orElse(""));
+    }
+
+    private static void start(GameManager game, Player player, Mode mode, Values values) {
+        List<String> words = Stream.of(Args.TYPE, Args.VARIANT).map(values::find).flatMap(Optional::stream)
                 .collect(Collectors.toCollection(ArrayList::new));
         boolean op = words.removeIf("op"::equalsIgnoreCase);
-        Optional<SeedCategory.SeedType> seedType = words.stream().findFirst().flatMap(word ->
-                Arrays.stream(SeedCategory.SeedType.values()).filter(type -> type.name().equalsIgnoreCase(word)).findFirst());
-        if (words.size() > 1 || (!words.isEmpty() && seedType.isEmpty())) {
-            Chat.error(sender, "Unknown seed type: " + String.join(" ", words) + ". " + SEED_TYPES_HINT);
+        Optional<SeedType> type = words.stream().findFirst().flatMap(word -> Arrays.stream(SeedType.values())
+                .filter(candidate -> candidate.name().equalsIgnoreCase(word)).findFirst());
+        if (words.size() > 1 || (!words.isEmpty() && type.isEmpty())) {
+            Chat.error(player, "Unknown seed type: " + String.join(" ", words) + ". " + SEED_TYPES_HINT);
             return;
         }
-        if (gameManager.refusesNewRun(sender, gameMode)) return;
-        gameManager.startRun(sender, gameMode, seedType.orElse(null), op);
+        if (game.refusesNewRun(player, mode)) return;
+        game.startRun(player, mode, type.map(found -> SeedPick.of(found, op)).orElseGet(() -> SeedPick.weighted(op)));
     }
 
-    private static CommandArgument<CommandSender, String> seedArgument(CommandRegistry.ContextKeys key, boolean typeFirst) {
-        List<String> suggestions = new ArrayList<>(List.of("op"));
-        if (typeFirst) {
-            Arrays.stream(SeedCategory.SeedType.values())
-                    .filter(type -> !type.isOp())
-                    .forEach(type -> suggestions.add(type.name().toLowerCase(Locale.ROOT)));
+    // Enum constants cannot name the enum's own static fields, so the arguments live here
+    private static final class Args {
+
+        static final List<String> TYPE_WORDS = Stream.concat(Stream.of("op"), Arrays.stream(SeedType.values())
+                .filter(type -> !type.isOp()).map(type -> type.name().toLowerCase(Locale.ROOT)))
+                .collect(Collectors.toList());
+        static final Arg<String> TYPE = Arg.optionalWord("type", earlier -> TYPE_WORDS);
+        static final Arg<String> VARIANT = Arg.optionalWord("variant", earlier -> List.of("op"));
+        static final Arg<Player> TARGET = Arg.player("target");
+        static final Arg<String> NOTE = Arg.optionalText("note", earlier -> List.of());
+        static final Arg<SidebarView> VIEW = Arg.optionalChoice("view", SidebarView.class);
+        static final Arg<String> WAYPOINT = Arg.optionalText("waypoint", earlier -> List.of("clear", "remove"));
+
+        private Args() {
         }
-        return StringArgument.<CommandSender>builder(key.getKey())
-                .asOptional()
-                .withSuggestionsProvider((ctx, input) -> suggestions)
-                .build();
-    }
-
-    private static CommandArgument<CommandSender, String> waypointArgument() {
-        return StringArgument.<CommandSender>builder(CommandRegistry.ContextKeys.WAYPOINT.getKey())
-                .greedy()
-                .asOptional()
-                .withSuggestionsProvider((ctx, input) -> List.of("clear", "remove"))
-                .build();
-    }
-
-    private final Set<Mode> modes;
-    private final BiConsumer<GameManager, CommandContext<CommandSender>> executor;
-    private final List<CommandArgument<CommandSender, ?>> arguments;
-
-    /**
-     * Creates an action for the SRP Commands.
-     *
-     * @param modes the game modes that offer this action
-     * @param executor the executor for the command
-     */
-    @SafeVarargs
-    Action(Set<Mode> modes, BiConsumer<GameManager, CommandContext<CommandSender>> executor,
-           CommandArgument<CommandSender, ?>... args) {
-        this.modes = modes;
-        this.executor = executor;
-        this.arguments = new ArrayList<>();
-        if (args != null) this.arguments.addAll(Arrays.asList(args));
     }
 }

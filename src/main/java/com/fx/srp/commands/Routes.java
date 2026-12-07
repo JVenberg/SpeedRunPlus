@@ -1,0 +1,142 @@
+package com.fx.srp.commands;
+
+import com.fx.srp.core.Mode;
+import com.fx.srp.managers.GameManager;
+import com.fx.srp.managers.practice.PracticeGrounds;
+import com.fx.srp.managers.practice.PracticeManager;
+import com.fx.srp.model.seed.SeedCategory.SeedType;
+import com.fx.srp.util.Chat;
+import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.BiConsumer;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+/** The routes of {@code /srp}, apart from the lobby hub's own. */
+public final class Routes {
+
+    private static final Predicate<CommandSender> USE = Route.permission("srp.use");
+    private static final Predicate<CommandSender> PRACTICE = Route.permission("srp.practice");
+    private static final Arg<String> KIT = Arg.word("kit", earlier -> PracticeManager.kitSuggestions());
+    private static final Arg<String> SOLO =
+            Arg.optionalWord(PracticeManager.SOLO, earlier -> List.of(PracticeManager.SOLO));
+    private static final Arg<String> ANSWER = Arg.optionalWord("answer", earlier -> List.of("yes", "no"));
+    private static final Arg<String> SEED = Arg.optionalWord("seed", earlier -> List.of("cancel"));
+
+    private Routes() {
+    }
+
+    public static List<Route> all(GameManager game) {
+        List<Route> routes = new ArrayList<>(help(game));
+        routes.addAll(actions(game));
+        routes.add(new Route("triangulation reset", USE, (sender, values) -> game.resetTriangulation(sender)));
+        routes.addAll(practice(game.getPracticeManager()));
+        routes.addAll(admin(game));
+        return routes;
+    }
+
+    // Bare /srp, /srp help and /srp <mode> only print help
+    private static List<Route> help(GameManager game) {
+        List<Route> routes = new ArrayList<>(List.of(
+                new Route("", USE, (sender, values) -> game.sendHelpMessage(sender)),
+                new Route("help", USE, (sender, values) -> game.sendHelpMessage(sender))));
+        for (Mode mode : Mode.values()) {
+            routes.add(new Route(mode.id(), USE, (sender, values) -> game.sendHelpMessage(sender, mode)));
+        }
+        return routes;
+    }
+
+    // Each action under each mode's word, and the shortcuts in the mode the player is in
+    private static List<Route> actions(GameManager game) {
+        List<Route> routes = new ArrayList<>();
+        for (Mode mode : Mode.values()) {
+            Predicate<CommandSender> permission = Route.permission("srp." + mode.id());
+            Action.of(mode).forEach(action ->
+                    routes.add(action.route(mode.id() + " " + action.id(), permission, game, player -> mode)));
+        }
+        Action.SHORTCUTS.forEach(action -> routes.add(action.route(action.id(), USE, game, game::shortcutMode)));
+        return routes;
+    }
+
+    private static List<Route> practice(PracticeManager practice) {
+        return List.of(
+                practice("", (player, values) -> practice.enter(player, false)),
+                practice(PracticeManager.SOLO, (player, values) -> practice.enter(player, true)),
+                practice("leave", (player, values) -> practice.leave(player)),
+                teleport(practice),
+                practice("retry", (player, values) -> retry(practice, player, values), SOLO),
+                practice("kit", (player, values) -> practice.giveKit(player, values.get(KIT)), KIT),
+                practice("bring", (player, values) -> practice.bringParty(player)),
+                practice("reset", (player, values) -> practice.reset(player, values.find(ANSWER).isPresent()), ANSWER),
+                practice("pb", (player, values) -> practice.sendRecords(player)),
+                practice("rebuild", (player, values) -> rebuild(practice, player, values), SEED),
+                practice("info", (player, values) -> practice.sendInfo(player)));
+    }
+
+    // Bastion layout, stronghold variant, no-kit and solo, in any order
+    private static Route teleport(PracticeManager practice) {
+        Arg<String> feature = Arg.word("feature", earlier -> PracticeManager.firstWordSuggestions());
+        List<Arg<String>> options = Stream.of("option1", "option2", "option3")
+                .map(name -> Arg.optionalWord(name, earlier ->
+                        PracticeManager.optionSuggestions(earlier.get(0), earlier.subList(1, earlier.size()))))
+                .collect(Collectors.toList());
+        List<Arg<?>> args = new ArrayList<>(List.of(feature));
+        args.addAll(options);
+        return new Route("practice tp", PRACTICE, Route.players((player, values) -> practice.teleport(player,
+                values.get(feature), options.stream().map(values::find).flatMap(Optional::stream)
+                        .collect(Collectors.toList()))), args);
+    }
+
+    private static Route practice(String words, BiConsumer<Player, Values> handler, Arg<?>... args) {
+        return new Route("practice " + words, PRACTICE, Route.players(handler), List.of(args));
+    }
+
+    private static void retry(PracticeManager practice, Player player, Values values) {
+        Optional<String> solo = values.find(SOLO);
+        if (solo.filter(word -> !PracticeManager.SOLO.equalsIgnoreCase(word)).isPresent()) {
+            Chat.error(player, "Retry only takes solo.");
+            return;
+        }
+        practice.retry(player, solo.isPresent());
+    }
+
+    private static void rebuild(PracticeManager practice, Player player, Values values) {
+        Optional<String> seed = values.find(SEED);
+        if (seed.filter("cancel"::equalsIgnoreCase).isPresent()) practice.cancelRebuild(player);
+        else seed.ifPresentOrElse(text -> practice.rebuild(player, text), () -> practice.rebuild(player));
+    }
+
+    private static List<Route> admin(GameManager game) {
+        PracticeManager practice = game.getPracticeManager();
+        Arg<Player> target = Arg.optionalPlayer("target");
+        Arg<String> id = Arg.word("id", earlier -> practice.getSets().all().stream().map(PracticeGrounds::getId)
+                .collect(Collectors.toList()));
+        Arg<String> podium = Arg.word("action", earlier -> List.of("load", "unload"));
+        Arg<SeedType> type = Arg.choice("type", SeedType.class);
+        Arg<Integer> amount = Arg.range("amount", 1, 10);
+        return List.of(
+                admin("help", (sender, values) -> game.sendAdminHelpMessage(sender)),
+                admin("stop", (sender, values) ->
+                        values.find(target).ifPresentOrElse(game::abortRun, game::abortAllRuns), target),
+                admin("practice list", (sender, values) -> practice.adminList(sender)),
+                admin("practice unload", (sender, values) -> practice.adminUnload(sender, values.get(id)), id),
+                admin("practice delete", (sender, values) -> practice.adminDelete(sender, values.get(id)), id),
+                admin("podium", (sender, values) -> podium(game, values.get(podium)), podium),
+                admin("seed", (sender, values) ->
+                        game.addSeed(values.get(type), values.get(amount), sender), type, amount));
+    }
+
+    private static Route admin(String words, Route.Handler handler, Arg<?>... args) {
+        return new Route("admin " + words, Route.ADMIN, handler, List.of(args));
+    }
+
+    private static void podium(GameManager game, String action) {
+        if ("load".equalsIgnoreCase(action)) game.loadPodium();
+        else if ("unload".equalsIgnoreCase(action)) game.unloadPodium();
+    }
+}

@@ -5,6 +5,7 @@ import com.fx.srp.util.Tasks;
 import com.fx.srp.SpeedRunPlus;
 import com.fx.srp.config.Settings;
 import com.fx.srp.model.seed.SeedCategory;
+import com.fx.srp.model.seed.SeedPick;
 import com.fx.srp.model.seed.SeedTypeDisplay;
 import com.fx.srp.model.seed.SelectedSeed;
 import org.bukkit.Bukkit;
@@ -267,20 +268,20 @@ public class SeedManager {
      * random seed. Without a requested type, a filtered type is picked by the configured weights;
      * {@code RANDOM} picks one with equal chance. {@code UNFILTERED} is only used when requested.</p>
      *
-     * @param requested the seed type to use, or {@code null} to pick one
-     * @param op        whether to use the OP version of the type
+     * @param pick     the seed type to use, or none to pick one, and whether to use its OP version
      * @param notify    receives the random pick, and a message when the requested type could not be used
      * @param callback  receives the selected seed
      */
-    public void resolveSeed(SeedCategory.SeedType requested, boolean op, Consumer<String> notify,
-                            Consumer<SelectedSeed> callback) {
-        SeedCategory.SeedType picked = requested == null ? pickWeightedType(op)
-                : requested == SeedCategory.SeedType.RANDOM ? SeedCategory.SeedType.anyFiltered(op) : requested;
+    public void resolveSeed(SeedPick pick, Consumer<String> notify, Consumer<SelectedSeed> callback) {
+        boolean op = pick.op();
+        Optional<SeedCategory.SeedType> requested = pick.type().filter(type -> type != SeedCategory.SeedType.RANDOM);
+        SeedCategory.SeedType picked = requested.orElseGet(() ->
+                pick.type().isPresent() ? SeedCategory.SeedType.anyFiltered(op) : pickWeightedType(op));
         if (op && picked.op().isEmpty()) {
             notify.accept(SeedTypeDisplay.format(picked) + ChatColor.YELLOW + " has no OP version, using a normal one.");
         }
         SeedCategory.SeedType type = op ? picked.op().orElse(picked) : picked;
-        if (requested == null || requested == SeedCategory.SeedType.RANDOM) {
+        if (requested.isEmpty()) {
             notify.accept(ChatColor.YELLOW + "Seed type: " + SeedTypeDisplay.format(type));
         }
         if (type == SeedCategory.SeedType.UNFILTERED) {

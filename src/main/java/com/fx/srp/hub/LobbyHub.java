@@ -3,9 +3,7 @@ package com.fx.srp.hub;
 import com.fx.srp.util.Chat;
 import com.fx.srp.util.YamlStore;
 import com.fx.srp.util.Tasks;
-import cloud.commandframework.CommandManager;
-import cloud.commandframework.keys.SimpleCloudKey;
-import cloud.commandframework.permission.PredicatePermission;
+import com.fx.srp.commands.Route;
 import com.fx.srp.hub.HubLayout.HubSign;
 import com.fx.srp.hub.HubLayout.Label;
 import com.fx.srp.hub.HubLayout.Mount;
@@ -129,14 +127,13 @@ public final class LobbyHub {
         Chat.info(sender, "Building the lobby hub at " + at.getBlockX() + ", " + at.getBlockY() + ", " + at.getBlockZ() + "...");
     }
 
-    public void registerCommands(CommandManager<CommandSender> manager) {
-        manager.command(manager.commandBuilder("srp").literal("admin").literal("hub").literal("rebuild")
-                .permission(PredicatePermission.of(SimpleCloudKey.of("srp-hub-rebuild"),
-                        sender -> sender.isOp() || sender.hasPermission("srp.admin")))
-                .handler(ctx -> rebuild(ctx.getSender())));
-        manager.command(manager.commandBuilder("srp").literal("parkour").literal("quit").permission("srp.use")
-                .handler(ctx -> {
-                    if (ctx.getSender() instanceof Player) listener.quitParkour((Player) ctx.getSender());
+    /** The hub's own {@code /srp} routes; the console can rebuild but has no parkour to quit. */
+    public List<Route> routes() {
+        return List.of(
+                new Route("admin hub rebuild", sender -> sender.isOp() || Route.ADMIN.test(sender),
+                        (sender, values) -> rebuild(sender)),
+                new Route("parkour quit", Route.permission("srp.use"), (sender, values) -> {
+                    if (sender instanceof Player) listener.quitParkour((Player) sender);
                 }));
     }
 

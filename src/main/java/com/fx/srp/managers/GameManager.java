@@ -31,6 +31,7 @@ import com.fx.srp.run.Shelf;
 import com.fx.srp.run.Sidebar;
 import com.fx.srp.run.Waypoints;
 import com.fx.srp.model.seed.SeedCategory;
+import com.fx.srp.model.seed.SeedPick;
 import com.fx.srp.util.time.TimeFormatter;
 import lombok.Getter;
 import lombok.NonNull;
@@ -216,16 +217,16 @@ public class GameManager {
     }
 
     /** Starts a solo run, or the coop run of the player's party. */
-    public void startRun(Player player, Mode mode, SeedCategory.SeedType seedType, boolean op) {
+    public void startRun(Player player, Mode mode, SeedPick pick) {
         if (mode == Mode.COOP) {
-            parties.start(player, seedType, op);
+            parties.start(player, pick);
             return;
         }
         if (isInRun(player)) {
             Chat.error(player, "You are already in a speedrun!");
             return;
         }
-        flow.launch(new Run(Mode.SOLO, List.of(new Speedrunner(player)), new RunClock(0)), seedType, op);
+        flow.launch(new Run(Mode.SOLO, List.of(new Speedrunner(player)), new RunClock(0)), pick);
     }
 
     /**
@@ -783,8 +784,7 @@ public class GameManager {
     /**
      * Add filtered seeds to the seed files
      */
-    public void addSeed(SeedCategory.SeedType seedType, Integer amount, CommandSender sender) {
-        if (seedType == null || amount == null) return;
+    public void addSeed(SeedCategory.SeedType seedType, int amount, CommandSender sender) {
         seedManager.addSeedAsync(seedType, amount, sender);
     }
 

@@ -2,15 +2,7 @@
 <!DOCTYPE suppressions PUBLIC "-//Checkstyle//DTD SuppressionFilter Configuration 1.2//EN" "https://checkstyle.org/dtds/suppressions_1_2.dtd">
 <!-- Legacy findings. Only ever delete lines from this file. -->
 <suppressions>
-    <suppress files="com/fx/srp/SpeedRunPlus\.java" id="LintSuppression"/>
     <suppress files="com/fx/srp/SpeedRunPlus\.java" id="MultiLineComment"/>
-    <suppress files="com/fx/srp/commands/Action\.java" checks="^com\.puppycrawl\..*\.(LineLength)Check$"/>
-    <suppress files="com/fx/srp/commands/Action\.java" id="MultiLineComment"/>
-    <suppress files="com/fx/srp/commands/AdminAction\.java" id="MultiLineComment"/>
-    <suppress files="com/fx/srp/commands/CommandRegistry\.java" checks="^com\.puppycrawl\..*\.(FileLength|LambdaBodyLength|LineLength|MethodLength)Check$"/>
-    <suppress files="com/fx/srp/commands/CommandRegistry\.java" id="MultiLineComment"/>
-    <suppress files="com/fx/srp/commands/CommandRegistry\.java" id="NarratingComment"/>
-    <suppress files="com/fx/srp/commands/CommandRegistry\.java" id="StackedLineComments"/>
     <suppress files="com/fx/srp/hub/HubLayout\.java" checks="^com\.puppycrawl\..*\.(CyclomaticComplexity|FileLength|LineLength|ParameterNumber)Check$"/>
     <suppress files="com/fx/srp/hub/HubLayout\.java" id="LongComment"/>
     <suppress files="com/fx/srp/hub/HubLayout\.java" id="MultiLineComment"/>
@@ -20,10 +12,6 @@
     <suppress files="com/fx/srp/hub/LobbyHub\.java" checks="^com\.puppycrawl\..*\.(BooleanExpressionComplexity|ClassFanOutComplexity|CyclomaticComplexity|FileLength|LineLength)Check$"/>
     <suppress files="com/fx/srp/hub/LobbyHub\.java" id="LongComment"/>
     <suppress files="com/fx/srp/hub/LobbyHub\.java" id="MultiLineComment"/>
-    <suppress files="com/fx/srp/listeners/CommandListener\.java" checks="^com\.puppycrawl\..*\.(BooleanExpressionComplexity|CyclomaticComplexity)Check$"/>
-    <suppress files="com/fx/srp/listeners/CommandListener\.java" id="LintSuppression"/>
-    <suppress files="com/fx/srp/listeners/CommandListener\.java" id="LongComment"/>
-    <suppress files="com/fx/srp/listeners/CommandListener\.java" id="MultiLineComment"/>
     <suppress files="com/fx/srp/listeners/PlayerEventListener\.java" id="LintSuppression"/>
     <suppress files="com/fx/srp/listeners/PlayerEventListener\.java" id="MultiLineComment"/>
     <suppress files="com/fx/srp/listeners/PracticeListener\.java" id="LintSuppression"/>
@@ -72,7 +60,7 @@
     <suppress files="com/fx/srp/managers/util/RunStore\.java" checks="^com\.puppycrawl\..*\.(CyclomaticComplexity|LineLength|MethodLength)Check$"/>
     <suppress files="com/fx/srp/managers/util/RunStore\.java" id="LongComment"/>
     <suppress files="com/fx/srp/managers/util/RunStore\.java" id="MultiLineComment"/>
-    <suppress files="com/fx/srp/managers/util/SeedManager\.java" checks="^com\.puppycrawl\..*\.(AvoidStarImport|CyclomaticComplexity|FileLength|LambdaBodyLength|LineLength)Check$"/>
+    <suppress files="com/fx/srp/managers/util/SeedManager\.java" checks="^com\.puppycrawl\..*\.(AvoidStarImport|FileLength|LambdaBodyLength|LineLength)Check$"/>
     <suppress files="com/fx/srp/managers/util/SeedManager\.java" id="CommentedOutCode"/>
     <suppress files="com/fx/srp/managers/util/SeedManager\.java" id="LongComment"/>
     <suppress files="com/fx/srp/managers/util/SeedManager\.java" id="MultiLineComment"/>
@@ -87,7 +75,7 @@
     <suppress files="com/fx/srp/managers/util/TriangulationManager\.java" id="NarratingComment"/>
     <suppress files="com/fx/srp/managers/util/WorldFreezer\.java" id="LongComment"/>
     <suppress files="com/fx/srp/managers/util/WorldFreezer\.java" id="MultiLineComment"/>
-    <suppress files="com/fx/srp/managers/util/WorldManager\.java" checks="^com\.puppycrawl\..*\.(FileLength|ParameterNumber)Check$"/>
+    <suppress files="com/fx/srp/managers/util/WorldManager\.java" checks="^com\.puppycrawl\..*\.(FileLength)Check$"/>
     <suppress files="com/fx/srp/managers/util/WorldManager\.java" id="LongComment"/>
     <suppress files="com/fx/srp/managers/util/WorldManager\.java" id="MultiLineComment"/>
     <suppress files="com/fx/srp/menu/MenuChannel\.java" id="LongComment"/>

@@ -5,7 +5,7 @@ import com.fx.srp.core.RunClock;
 import com.fx.srp.managers.GameManager;
 import com.fx.srp.managers.practice.PracticeManager;
 import com.fx.srp.model.player.Speedrunner;
-import com.fx.srp.model.seed.SeedCategory;
+import com.fx.srp.model.seed.SeedPick;
 import com.fx.srp.run.Run;
 import com.fx.srp.util.ui.Bearing;
 import org.bukkit.Bukkit;
@@ -137,7 +137,7 @@ public final class Parties {
     }
 
     /** Starts a run for the leader and their free online members. */
-    public void start(Player leader, SeedCategory.SeedType seedType, boolean op) {
+    public void start(Player leader, SeedPick pick) {
         Optional<UUID> otherLeader = leaderOf(leader.getUniqueId());
         if (otherLeader.isPresent()) {
             leader.sendMessage(YELLOW + "Only " + GRAY + nameOf(otherLeader.get()) + YELLOW + " can start the run.");
@@ -157,7 +157,7 @@ public final class Parties {
         }
         List<Speedrunner> party = new ArrayList<>(List.of(new Speedrunner(leader)));
         members.forEach(member -> party.add(new Speedrunner(member)));
-        game.getFlow().launch(new Run(Mode.COOP, party, new RunClock(0)), seedType, op);
+        game.getFlow().launch(new Run(Mode.COOP, party, new RunClock(0)), pick);
     }
 
     /** Takes a player out of a coop run; it ends when nobody is left. */

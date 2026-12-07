@@ -354,12 +354,17 @@ public class PracticeManager {
     }
 
     /** Rebuilds under the old name that older clients still send. */
-    public void reset(Player player, String answer) {
-        if (answer != null) {
+    public void reset(Player player, boolean answered) {
+        if (answered) {
             Chat.info(player, "Votes are gone: anyone in your party can rebuild your practice worlds with "
                     + ChatColor.WHITE + "/srp practice rebuild" + ChatColor.YELLOW + ", and others inside get a few seconds to cancel.");
             return;
         }
+        rebuild(player);
+    }
+
+    /** Replaces the party's practice worlds with a new seed. */
+    public void rebuild(Player player) {
         rebuild(player, null);
     }
 

@@ -6,7 +6,7 @@ import com.fx.srp.core.Phase;
 import com.fx.srp.managers.GameManager;
 import com.fx.srp.managers.util.WorldManager;
 import com.fx.srp.model.player.Speedrunner;
-import com.fx.srp.model.seed.SeedCategory;
+import com.fx.srp.model.seed.SeedPick;
 import com.fx.srp.model.seed.SeedTypeDisplay;
 import com.fx.srp.util.Buttons;
 import com.fx.srp.util.Chat;
@@ -49,9 +49,9 @@ public final class RunFlow {
     }
 
     /** Creates the leader's worlds for a solo or coop run, then counts it in. */
-    public void launch(Run run, SeedCategory.SeedType seedType, boolean op) {
+    public void launch(Run run, SeedPick pick) {
         create(run);
-        worlds.createWorldsForPlayers(List.of(run.getLeader().getPlayer()), seedType, op,
+        worlds.createWorldsForPlayers(List.of(run.getLeader().getPlayer()), pick,
                 message -> run.getOnlinePlayers().forEach(player -> player.sendMessage(message)),
                 sets -> begin(run, sets));
     }

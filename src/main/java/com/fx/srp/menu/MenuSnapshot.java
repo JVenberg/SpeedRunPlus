@@ -158,7 +158,7 @@ public class MenuSnapshot {
     }
 
     private static void offer(Set<String> actions, Mode mode, Action action, boolean applies) {
-        if (applies && action.isAllowedDuringRun(mode)) actions.add(action.name().toLowerCase(Locale.ROOT));
+        if (applies && action.isAllowedDuringRun(mode)) actions.add(action.id());
     }
 
     private static void stoppedActions(Run run, Set<String> actions) {

@@ -1,14 +1,13 @@
 package com.fx.srp;
 
-import cloud.commandframework.CommandManager;
-import cloud.commandframework.bukkit.BukkitCommandManager;
-import cloud.commandframework.execution.CommandExecutionCoordinator;
+import com.fx.srp.commands.Route;
+import com.fx.srp.commands.Routes;
+import com.fx.srp.commands.Rules;
+import com.fx.srp.commands.SrpCommand;
 import com.fx.srp.config.Settings;
-import com.fx.srp.listeners.CommandListener;
 import com.fx.srp.listeners.PlayerEventListener;
 import com.fx.srp.listeners.PracticeListener;
 import com.fx.srp.listeners.WorldEventListener;
-import com.fx.srp.commands.CommandRegistry;
 import com.fx.srp.hub.LobbyHub;
 import com.fx.srp.managers.GameManager;
 import com.fx.srp.menu.MenuChannel;
@@ -18,11 +17,13 @@ import com.onarandombox.MultiverseNetherPortals.MultiverseNetherPortals;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.bukkit.Bukkit;
-import org.bukkit.command.CommandSender;
+import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
 
-import java.util.function.Function;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
 import java.util.logging.Logger;
 
 /**
@@ -56,8 +57,7 @@ public class SpeedRunPlus extends JavaPlugin {
         gameManager = new GameManager(this);
         hub = new LobbyHub(this, gameManager, mvWorldManager);
 
-        // Initialize Cloud Command framework
-        initializeCloudCommands(gameManager);
+        registerCommand();
 
         // Register event listeners
         registerListeners();
@@ -90,21 +90,13 @@ public class SpeedRunPlus extends JavaPlugin {
         logger.info("[SRP] The plugin has stopped successfully!");
     }
 
-    @SuppressWarnings("PMD.AvoidCatchingGenericException")
-    private void initializeCloudCommands(GameManager gameManager) {
-        try {
-            CommandManager<CommandSender> commandManager = new BukkitCommandManager<>(
-                    this,
-                    CommandExecutionCoordinator.simpleCoordinator(),
-                    Function.identity(),
-                    Function.identity()
-            );
-            CommandRegistry.registerCommands(commandManager, gameManager);
-            hub.registerCommands(commandManager);
-
-        } catch (Exception e) {
-            logger.severe("Failed to initialize commands");
-        }
+    private void registerCommand() {
+        List<Route> routes = new ArrayList<>(Routes.all(gameManager));
+        routes.addAll(hub.routes());
+        SrpCommand command = new SrpCommand(routes);
+        PluginCommand srp = Objects.requireNonNull(getCommand("srp"));
+        srp.setExecutor(command);
+        srp.setTabCompleter(command);
     }
 
     private void loadDependencies() {
@@ -130,7 +122,7 @@ public class SpeedRunPlus extends JavaPlugin {
     private void registerListeners() {
         Bukkit.getPluginManager().registerEvents(new PlayerEventListener(gameManager), this);
         Bukkit.getPluginManager().registerEvents(new WorldEventListener(gameManager, settings), this);
-        Bukkit.getPluginManager().registerEvents(new CommandListener(gameManager), this);
+        Bukkit.getPluginManager().registerEvents(new Rules(gameManager), this);
         Bukkit.getPluginManager().registerEvents(new PracticeListener(gameManager.getPracticeManager()), this);
         Bukkit.getPluginManager().registerEvents(hub.getListener(), this);
     }

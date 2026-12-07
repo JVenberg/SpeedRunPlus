@@ -1,5 +1,8 @@
 package com.fx.srp.managers;
 
+import com.fx.srp.util.Chat;
+import com.fx.srp.config.Text;
+import com.fx.srp.util.Tasks;
 import com.fx.srp.SpeedRunPlus;
 import com.fx.srp.managers.gamemodes.SoloManager;
 import com.fx.srp.managers.gamemodes.BattleManager;
@@ -81,7 +84,6 @@ import java.util.stream.Collectors;
 public class GameManager {
 
     private final ActiveRunRegistry runRegistry = ActiveRunRegistry.getINSTANCE();
-    private final SpeedRunPlus plugin;
 
     // Game modes
     private final SoloManager soloManager;
@@ -90,7 +92,7 @@ public class GameManager {
 
     // Utilities
     private final WorldManager worldManager;
-    private final SeedManager seedManager;
+    @Getter private final SeedManager seedManager;
     private final AfkManager afkManager;
     private final LeaderboardManager leaderboardManager;
     private final TriangulationManager triangulationManager;
@@ -119,13 +121,12 @@ public class GameManager {
      * @param plugin the main {@link SpeedRunPlus} plugin instance
      */
     public GameManager(SpeedRunPlus plugin) {
-        this.plugin = plugin;
 
         // Utilities
         this.afkManager = new AfkManager(plugin);
         this.leaderboardManager = new LeaderboardManager(plugin);
         this.seedManager = new SeedManager(plugin);
-        this.triangulationManager = new TriangulationManager();
+        this.triangulationManager = new TriangulationManager(plugin.getSettings());
         this.splitManager = new SplitManager(plugin);
         this.runStore = new RunStore(plugin);
         List<RunStore.SavedRun> savedRuns = runStore.load();
@@ -148,7 +149,7 @@ public class GameManager {
         savedRuns.forEach(this::restoreRun);
         practiceManager.start();
         saveRuns();
-        Bukkit.getScheduler().runTaskTimer(plugin, this::saveRuns, SAVE_INTERVAL_TICKS, SAVE_INTERVAL_TICKS);
+        Tasks.every(this::saveRuns, SAVE_INTERVAL_TICKS, SAVE_INTERVAL_TICKS);
     }
 
     /* ==========================================================
@@ -337,7 +338,7 @@ public class GameManager {
                 runner.unfreeze();
                 if (worldManager.getWorldOwnerUUID(player.getWorld()).isPresent()) player.teleport(lobby);
                 runner.restoreState();
-                player.sendMessage(ChatColor.YELLOW + "The server is stopping, so your run ended.");
+                Chat.info(player, "The server is stopping, so your run ended.");
             });
             run.getSpeedrunners().forEach(runner -> runRegistry.removeRun(runner.getUuid()));
         });
@@ -378,7 +379,7 @@ public class GameManager {
     public void stopRun(Player player) {
         Optional<Speedrun> found = getActiveRun(player);
         if (found.isEmpty()) {
-            player.sendMessage(ChatColor.RED + (stoppedRuns.containsKey(player.getUniqueId())
+            Chat.error(player, (stoppedRuns.containsKey(player.getUniqueId())
                     ? "Your run is already stopped. " + RESUME_OR_SURRENDER : "You are not in a speedrun!"));
             return;
         }
@@ -388,7 +389,7 @@ public class GameManager {
             return;
         }
         if (!run.isInProgress()) {
-            player.sendMessage(ChatColor.RED + "The run hasn't started yet. Use /srp surrender to cancel it.");
+            Chat.error(player, "The run hasn't started yet. Use /srp surrender to cancel it.");
             return;
         }
         shelve(run, player);
@@ -407,7 +408,7 @@ public class GameManager {
         }
         Speedrun stopped = stoppedRuns.get(player.getUniqueId());
         if (stopped == null) {
-            player.sendMessage(ChatColor.RED + "You are not in a speedrun!");
+            Chat.error(player, "You are not in a speedrun!");
             return;
         }
         discardStopped(stopped, player, "surrendered");
@@ -430,7 +431,7 @@ public class GameManager {
             player.spigot().sendMessage(stoppedMessage(ChatColor.RED + "Your run is stopped. Finish it first: "));
         } else {
             String name = stoppedRuns.get(holder.get()).getSpeedrunner(holder.get()).map(Speedrunner::getName).orElse("Someone");
-            player.sendMessage(ChatColor.GRAY + name + ChatColor.RED + " has a stopped run. They need to /srp resume or /srp surrender it first.");
+            Chat.hint(player, name + ChatColor.RED + " has a stopped run. They need to /srp resume or /srp surrender it first.");
         }
         return true;
     }
@@ -494,7 +495,7 @@ public class GameManager {
             Player player = Bukkit.getPlayer(runner.getUuid());
             if (player != null) run.getGameMode().getManager().rejoin(run, player);
         });
-        run.getOnlinePlayers().forEach(player -> player.sendMessage(ChatColor.GRAY + by.getName() + ChatColor.YELLOW
+        run.getOnlinePlayers().forEach(player -> Chat.hint(player, by.getName() + ChatColor.YELLOW
                 + " brought the run back. It's paused: /srp resume when everyone is ready."));
         saveRuns();
     }
@@ -666,7 +667,7 @@ public class GameManager {
         Location spawn = event.getSpawnLocation();
         boolean inRunWorld = isRunWorld(spawn.getWorld());
         boolean stopped = stoppedRuns.containsKey(uuid);
-        if (!inRunWorld && (stopped || !PlayerStateStore.getInstance().hasPending(uuid))) return;
+        if (!inRunWorld && (stopped || !PlayerStateStore.isMarked(uuid))) return;
         if (inRunWorld && stopped) joinLocations.put(uuid, spawn);
         event.setSpawnLocation(lobbySpawn());
     }
@@ -699,7 +700,7 @@ public class GameManager {
             return;
         }
         if (practicing) return;
-        if (!PlayerStateStore.getInstance().restorePending(player)) LobbyKit.apply(player);
+        if (!PlayerStateStore.restorePending(player)) LobbyKit.apply(player);
     }
 
     /**
@@ -755,13 +756,13 @@ public class GameManager {
         if (found.isEmpty()) {
             Speedrun stopped = stoppedRuns.get(player.getUniqueId());
             if (stopped != null && !pause) unshelve(stopped, player);
-            else player.sendMessage(ChatColor.RED + (stopped != null ? "Your run is stopped. " + RESUME_OR_SURRENDER
+            else Chat.error(player, (stopped != null ? "Your run is stopped. " + RESUME_OR_SURRENDER
                     : "You are not in a speedrun!"));
             return;
         }
         Speedrun run = found.get();
         if (!run.getGameMode().getActions().contains(Action.PAUSE)) {
-            player.sendMessage(ChatColor.RED + "This kind of run cannot be paused.");
+            Chat.error(player, "This kind of run cannot be paused.");
             return;
         }
         if (pause) run.getGameMode().getManager().pause(run, player);
@@ -777,7 +778,7 @@ public class GameManager {
     public void handleWaypoint(Player player, String input) {
         Optional<Speedrun> found = getActiveRun(player).filter(Speedrun::isInProgress);
         if (found.isEmpty()) {
-            player.sendMessage(ChatColor.RED + "Waypoints can only be set during a run.");
+            Chat.error(player, "Waypoints can only be set during a run.");
             return;
         }
         Speedrun run = found.get();
@@ -788,7 +789,7 @@ public class GameManager {
 
         if (text.isEmpty()) {
             if (waypoints.isEmpty()) {
-                player.sendMessage(ChatColor.YELLOW + "No waypoints yet. Set one with /srp "
+                Chat.info(player, "No waypoints yet. Set one with /srp "
                         + run.getGameMode().name().toLowerCase(Locale.ROOT) + " wp <name>.");
             }
             waypoints.forEach((name, location) -> player.sendMessage(ChatColor.GOLD + "◆ " + name + " "
@@ -803,7 +804,7 @@ public class GameManager {
         if (words.length == 2 && (verb.equals("remove") || verb.equals("delete"))) {
             Optional<String> name = findWaypoint(waypoints, words[1]);
             if (name.isEmpty()) {
-                player.sendMessage(ChatColor.RED + "No waypoint named " + words[1] + ".");
+                Chat.error(player, "No waypoint named " + words[1] + ".");
                 return;
             }
             waypoints.remove(name.get());
@@ -814,7 +815,7 @@ public class GameManager {
         String name = text.length() > MAX_WAYPOINT_NAME ? text.substring(0, MAX_WAYPOINT_NAME) : text;
         Optional<String> existing = findWaypoint(waypoints, name);
         if (existing.isEmpty() && waypoints.size() >= MAX_WAYPOINTS) {
-            player.sendMessage(ChatColor.RED + "A run can have " + MAX_WAYPOINTS + " waypoints. Remove one with /srp "
+            Chat.error(player, "A run can have " + MAX_WAYPOINTS + " waypoints. Remove one with /srp "
                     + run.getGameMode().name().toLowerCase(Locale.ROOT) + " wp remove <name>.");
             return;
         }
@@ -851,7 +852,7 @@ public class GameManager {
     public void setSidebarView(Player player, SidebarView view, GameMode gameMode) {
         SidebarView chosen = view != null ? view : getSidebarView(player).next();
         sidebarViews.put(player.getUniqueId(), chosen);
-        player.sendMessage(ChatColor.YELLOW + "Sidebar: " + ChatColor.WHITE + chosen.describe()
+        Chat.info(player, "Sidebar: " + ChatColor.WHITE + chosen.describe()
                 + ChatColor.GRAY + ". /srp view to switch.");
     }
 
@@ -887,7 +888,7 @@ public class GameManager {
      */
     public void handleChunkLoad(Chunk chunk) {
         if (worldManager.getWorldOwnerUUID(chunk.getWorld()).isEmpty()) return;
-        Bukkit.getScheduler().runTask(plugin, () -> {
+        Tasks.run(() -> {
             if (!chunk.isLoaded()) return;
             boolean frozen = isFrozenRunWorld(chunk.getWorld());
             Arrays.stream(chunk.getEntities()).forEach(entity -> WorldFreezer.setFrozen(entity, frozen));
@@ -1015,82 +1016,12 @@ public class GameManager {
      * @param mode   the game mode to show, or {@code null} for all
      */
     public void sendHelpMessage(CommandSender sender, GameMode mode) {
-        ChatColor green = ChatColor.GREEN;
-        ChatColor yellow = ChatColor.YELLOW;
-        ChatColor white = ChatColor.WHITE;
-
-        sender.sendMessage(green + "===== SpeedRunPlus Help =====");
-        if (mode == null) {
-            sender.sendMessage(yellow + "/srp start [seed type]" + white + " - Start a run: coop if you're in a party, otherwise solo");
-            sender.sendMessage(yellow + "/srp pause" + white + ", " + yellow + "/srp resume" + white + " - Pause the clock and freeze the world");
-            sender.sendMessage(yellow + "/srp wp <name>" + white + " - Mark your spot (" + yellow + "wp remove <name>" + white + ", "
-                    + yellow + "wp clear" + white + ", or " + yellow + "wp" + white + " to list)");
-            sender.sendMessage(yellow + "/srp view [view]" + white + " - Switch your sidebar; with no view, cycles");
-            sender.sendMessage(yellow + "/srp here [note]" + white + " - Share your coordinates with your team");
-            sender.sendMessage(yellow + "/srp stop" + white + " - Save the run for later and send everyone to the lobby; "
-                    + yellow + "/srp resume" + white + " brings you all back, paused");
-            sender.sendMessage(yellow + "/srp surrender" + white + " - End the run for good");
-            sender.sendMessage(yellow + "/srp pb" + white + ", " + yellow + "/srp reset" + white + ", "
-                    + yellow + "/srp leave" + white + " - Use whichever mode you're in");
-            sender.sendMessage(yellow + "/srp coop request <player>" + white + ", " + yellow + "accept" + white + ", " + yellow + "decline"
-                    + white + " - Build a coop party");
-            sender.sendMessage(yellow + "/srp practice [solo]" + white + " - Go to your party's own practice worlds, built on first use; your party comes along");
-            sender.sendMessage(yellow + "/srp practice tp <place> [no-kit] [solo]" + white + " - Take your party near a fresh structure, with kits and timers ("
-                    + yellow + "tp bastion treasure" + white + ", " + yellow + "tp stronghold hunt" + white + ", " + yellow + "tp stronghold blind" + white + ")");
-            sender.sendMessage(yellow + "/srp practice retry [solo]" + white + ", " + yellow + "kit <kit>" + white + ", " + yellow + "bring" + white + ", "
-                    + yellow + "pb" + white + ", " + yellow + "leave" + white + " - Back to the last start, and the rest");
-            sender.sendMessage(yellow + "/srp practice rebuild [seed]" + white + " - New practice worlds for your party; "
-                    + yellow + "rebuild cancel" + white + " stops a countdown, " + yellow + "info" + white + " shows the seed and slots");
-            sender.sendMessage(yellow + "/srp parkour quit" + white + " - Leave the lobby parkour; right-click any lobby sign to use it");
-            sender.sendMessage(yellow + "/srp solo" + white + ", " + yellow + "/srp coop" + white + ", "
-                    + yellow + "/srp battle" + white + " - Show one mode's full commands");
-        }
-        if (mode == GameMode.SOLO) {
-            sender.sendMessage(yellow + "/srp solo start [seed type]" + white + " - Start a solo speedrun");
-            sender.sendMessage(yellow + "/srp solo reset" + white + " - Reset your solo speedrun");
-            sender.sendMessage(yellow + "/srp solo stop" + white + " - Save your run for later and go to the lobby");
-            sender.sendMessage(yellow + "/srp solo surrender" + white + " - End your run for good");
-            sender.sendMessage(yellow + "/srp solo pb" + white + " - Show your PB and best segments");
-            sender.sendMessage(yellow + "/srp solo view [view]" + white + " - Switch your sidebar; with no view, cycles");
-            sender.sendMessage(yellow + "/srp solo pause" + white + ", " + yellow + "/srp solo resume" + white + " - Pause the clock and freeze the world");
-            sender.sendMessage(yellow + "/srp solo wp <name>" + white + " - Mark your spot in your sidebar");
-            sender.sendMessage(yellow + "/srp solo wp remove <name>" + white + ", " + yellow + "wp clear" + white + ", " + yellow + "wp" + white + " - Remove, clear, or list waypoints");
-        }
-        if (mode == GameMode.BATTLE) {
-            sender.sendMessage(yellow + "/srp battle request <player>" + white + " - Challenge a player to a battle");
-            sender.sendMessage(yellow + "/srp battle accept" + white + " - Accept a request to battle");
-            sender.sendMessage(yellow + "/srp battle decline" + white + " - Decline a request to battle");
-            sender.sendMessage(yellow + "/srp battle surrender" + white + " (or " + yellow + "stop" + white + ") - Surrender the battle speedrun");
-        }
-        if (mode == GameMode.COOP) {
-            sender.sendMessage(yellow + "/srp coop request <player>" + white + " - Invite a player to your coop party");
-            sender.sendMessage(yellow + "/srp coop accept" + white + " - Join the party that invited you");
-            sender.sendMessage(yellow + "/srp coop decline" + white + " - Decline a party invite");
-            sender.sendMessage(yellow + "/srp coop start [seed type]" + white + " - Start a run for your whole party (leader)");
-            sender.sendMessage(yellow + "/srp coop leave" + white + " - Leave your party (leader disbands it); mid-run, quit the run");
-            sender.sendMessage(yellow + "/srp coop stop" + white + " - Save the run for later and send everyone to the lobby");
-            sender.sendMessage(yellow + "/srp coop surrender" + white + " - End the run for good, for everyone");
-            sender.sendMessage(yellow + "/srp coop pb" + white + " - Show your party's PB and best segments");
-            sender.sendMessage(yellow + "/srp coop here [note]" + white + " - Share your coordinates with your team");
-            sender.sendMessage(yellow + "/srp coop view [view]" + white + " - Switch your sidebar; with no view, cycles");
-            sender.sendMessage(yellow + "/srp coop pause" + white + ", " + yellow + "/srp coop resume" + white + " - Pause the clock and freeze the world");
-            sender.sendMessage(yellow + "/srp coop wp <name>" + white + " - Mark your spot in everyone's sidebar");
-            sender.sendMessage(yellow + "/srp coop wp remove <name>" + white + ", " + yellow + "wp clear" + white + ", " + yellow + "wp" + white + " - Remove, clear, or list waypoints");
-            sender.sendMessage(white + "Disconnecting mid-run keeps your spot and pauses the run; rejoin to pick up where you left off.");
-        }
-        if (mode == null) {
-            sender.sendMessage(white + "Disconnecting mid-run keeps your spot and pauses the run; rejoin to pick up where you left off.");
-        }
-        if (mode != GameMode.BATTLE) {
-            sender.sendMessage(white + "Seed types: village, temple, shipwreck, ruined_portal, mapless, random (any of those), "
-                    + "or unfiltered (a plain random seed). With no type, one of the five is picked by weight. "
-                    + "Add op for a stricter filter, e.g. start village op: the bastion is within 32 blocks instead of 96, "
-                    + "and the fortress within 112 of it instead of 256. Mapless op also brings spawn and a ravine closer "
-                    + "and guarantees 2 TNT; shipwreck op brings the ravine closer. ruined_portal has no op version.");
-            sender.sendMessage(white + "Sidebar views: full, compact (last and next split), coords (teammates and waypoints), "
-                    + "timer, off.");
-        }
-        sender.sendMessage(green + "===========================");
+        List<String> lines = new ArrayList<>(Text.lines("help.header"));
+        lines.addAll(Text.lines("help." + (mode == null ? "all" : mode.name().toLowerCase(Locale.ROOT))));
+        if (mode == null || mode == GameMode.COOP) lines.addAll(Text.lines("help.disconnect"));
+        if (mode != GameMode.BATTLE) lines.addAll(Text.lines("help.seeds"));
+        lines.addAll(Text.lines("help.footer"));
+        lines.forEach(sender::sendMessage);
     }
 
     /**
@@ -1099,24 +1030,6 @@ public class GameManager {
      * @param sender the {@link CommandSender} to send admin command help
      */
     public void sendAdminHelpMessage(CommandSender sender) {
-        ChatColor red = ChatColor.RED;
-        ChatColor white = ChatColor.WHITE;
-
-        sender.sendMessage(red + "===== SpeedRunPlus Help =====");
-        sender.sendMessage(red + "/srp admin help" + white + " - Show this help message");
-        sender.sendMessage("");
-        sender.sendMessage(red + "/srp admin stop" + white + " - Stop all speedruns");
-        sender.sendMessage(red + "/srp admin stop <player>" + white + " - Stop another player's speedrun");
-        sender.sendMessage("");
-        sender.sendMessage(red + "/srp admin podium <load|unload>" + white + " - Load/Unload the podium");
-        sender.sendMessage("");
-        sender.sendMessage(red + "/srp admin seed <type> <amount>" + white + " - Add new filtered seeds");
-        sender.sendMessage("");
-        sender.sendMessage(red + "/srp admin practice list" + white + " - List practice world sets and load slots");
-        sender.sendMessage(red + "/srp admin practice unload <id>" + white + " - Save and unload a set");
-        sender.sendMessage(red + "/srp admin practice delete <id>" + white + " - Delete a set's worlds");
-        sender.sendMessage("");
-        sender.sendMessage(red + "/srp admin hub rebuild" + white + " - Clear and rebuild the lobby hub around the lobby spawn");
-        sender.sendMessage(red + "===========================");
+        Text.lines("admin-help").forEach(sender::sendMessage);
     }
 }

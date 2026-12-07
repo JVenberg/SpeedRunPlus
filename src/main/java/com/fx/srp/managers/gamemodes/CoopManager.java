@@ -195,7 +195,6 @@ public class CoopManager extends MultiplayerGameModeManager<CoopSpeedrun> {
                 .collect(Collectors.toList());
         CoopSpeedrun run = new CoopSpeedrun(GameMode.COOP, leaderRunner, memberRunners, stopWatch, null);
 
-        run.getSpeedrunners().forEach(Speedrunner::captureState);
         gameManager.registerRun(run);
         initializeRun(run);
 

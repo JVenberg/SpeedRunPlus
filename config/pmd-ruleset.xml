@@ -114,6 +114,7 @@
 //NullLiteral[not(parent::InfixExpression[@Operator = ('==', '!=')])]
 ]]></value>
             </property>
+            <property name="violationSuppressXPath" value="./ancestor::ClassDeclaration[@SimpleName='YamlStore']"/>
         </properties>
     </rule>
 

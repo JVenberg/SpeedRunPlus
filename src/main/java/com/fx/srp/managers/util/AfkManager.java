@@ -1,8 +1,8 @@
 package com.fx.srp.managers.util;
 
+import com.fx.srp.util.Chat;
 import com.fx.srp.SpeedRunPlus;
-import com.fx.srp.config.ConfigHandler;
-import org.bukkit.ChatColor;
+import com.fx.srp.config.Settings;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitRunnable;
@@ -20,7 +20,7 @@ import java.util.function.Supplier;
  */
 public class AfkManager {
 
-    private final ConfigHandler config = ConfigHandler.getInstance();
+    private final Settings settings;
     private final SpeedRunPlus plugin;
 
     // Player tracking
@@ -38,6 +38,7 @@ public class AfkManager {
      */
     public AfkManager(SpeedRunPlus plugin) {
         this.plugin = plugin;
+        this.settings = plugin.getSettings();
     }
 
     /**
@@ -80,7 +81,7 @@ public class AfkManager {
      */
     public void startAfkChecker(Supplier<Collection<Player>> activePlayersSupplier, AfkTimeoutHandler handler) {
         if (running) return;
-        long interval = config.getAfkCheckInterval();
+        long interval = settings.afkCheckIntervalTicks;
         running = true;
 
         task = new BukkitRunnable() {
@@ -158,20 +159,20 @@ public class AfkManager {
     }
 
     private boolean isPlayerMoving(Location lastLoc, Location currentLoc) {
-        return currentLoc.distance(lastLoc) >= config.getAfkMinDistance();
+        return currentLoc.distance(lastLoc) >= settings.afkMinDistance;
     }
 
     private void handlePossibleWarning(Player player, UUID uuid, long timeAfk) {
-        long warnTime = config.getAfkTimeout() - 60_000;
+        long warnTime = settings.afkTimeoutMs - 60_000;
 
         if (timeAfk >= warnTime && !warnedPlayers.contains(uuid)) {
             warnedPlayers.add(uuid);
-            player.sendMessage(ChatColor.YELLOW + "You’ve been inactive. Move within a minute or your run will be paused (battles end).");
+            Chat.info(player, "You’ve been inactive. Move within a minute or your run will be paused (battles end).");
         }
     }
 
     private void handlePossibleTimeout(Player player, long timeAfk, AfkTimeoutHandler handler) {
-        if (timeAfk >= config.getAfkTimeout()) {
+        if (timeAfk >= settings.afkTimeoutMs) {
             handler.onAfkTimeout(player);
             remove(player);
         }

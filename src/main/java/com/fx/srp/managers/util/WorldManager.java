@@ -1,7 +1,8 @@
 package com.fx.srp.managers.util;
 
+import com.fx.srp.util.Tasks;
 import com.fx.srp.SpeedRunPlus;
-import com.fx.srp.config.ConfigHandler;
+import com.fx.srp.config.Settings;
 import com.fx.srp.managers.practice.PracticeGrounds;
 import com.fx.srp.model.player.Speedrunner;
 import com.fx.srp.model.seed.SeedCategory;
@@ -45,7 +46,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public class WorldManager {
 
-    private final ConfigHandler configHandler = ConfigHandler.getInstance();
+    private final Settings settings;
     private final SpeedRunPlus plugin;
 
     private final MVWorldManager mvWorldManager;
@@ -100,6 +101,7 @@ public class WorldManager {
         this.mvWorldManager = plugin.getMvWorldManager();
         this.portalManager = plugin.getPortalManager();
         this.plugin = plugin;
+        this.settings = plugin.getSettings();
 
         // Seed manager
         this.seedManager = seedManager;
@@ -139,9 +141,9 @@ public class WorldManager {
         // Remove the configured prefix
         int prefixLength;
         switch (world.getEnvironment()) {
-            case NORMAL: prefixLength = configHandler.getOverworldPrefix().length(); break;
-            case NETHER: prefixLength = configHandler.getNetherPrefix().length(); break;
-            case THE_END: prefixLength = configHandler.getEndPrefix().length(); break;
+            case NORMAL: prefixLength = settings.overworldPrefix.length(); break;
+            case NETHER: prefixLength = settings.netherPrefix.length(); break;
+            case THE_END: prefixLength = settings.endPrefix.length(); break;
             default: return Optional.empty();
         }
 
@@ -225,10 +227,10 @@ public class WorldManager {
         String seedString = seed != null ? String.valueOf(seed) : null;
 
         for (Player player : players) {
-            Bukkit.getScheduler().runTask(plugin, () -> {
+            Tasks.run(() -> {
                 WorldSet set = createWorldSet(player, seedString, seedType);
 
-                Bukkit.getScheduler().runTask(plugin, () -> {
+                Tasks.run(() -> {
                     sets.put(player.getUniqueId(), set);
 
                     if (done.incrementAndGet() == total) {
@@ -242,9 +244,9 @@ public class WorldManager {
     private WorldSet createWorldSet(Player player, String seed, SeedCategory.SeedType seedType) {
         // Determine world names
         UUID uuid = player.getUniqueId();
-        String overworldName = getWorldName(configHandler.getOverworldPrefix() + uuid);
-        String netherName = getWorldName(configHandler.getNetherPrefix() + uuid);
-        String endName = getWorldName(configHandler.getEndPrefix() + uuid);
+        String overworldName = getWorldName(settings.overworldPrefix + uuid);
+        String netherName = getWorldName(settings.netherPrefix + uuid);
+        String endName = getWorldName(settings.endPrefix + uuid);
 
         // Overworld
         mvWorldManager.addWorld(
@@ -300,10 +302,10 @@ public class WorldManager {
         AtomicInteger done = new AtomicInteger(0);
         int total = speedrunners.size();
 
-        speedrunners.forEach(speedrunner -> Bukkit.getScheduler().runTask(plugin, () -> {
+        speedrunners.forEach(speedrunner -> Tasks.run(() -> {
             deleteWorldSet(speedrunner);
 
-            Bukkit.getScheduler().runTask(plugin, () -> {
+            Tasks.run(() -> {
                 if (done.incrementAndGet() == total) {
                     callback.run();
                 }
@@ -329,9 +331,9 @@ public class WorldManager {
     }
 
     private void cleanupLeftoverSrpWorlds(Set<String> keep) {
-        String owPrefix = configHandler.getOverworldPrefix();
-        String netherPrefix = configHandler.getNetherPrefix();
-        String endPrefix = configHandler.getEndPrefix();
+        String owPrefix = settings.overworldPrefix;
+        String netherPrefix = settings.netherPrefix;
+        String endPrefix = settings.endPrefix;
 
         mvWorldManager.getMVWorlds().forEach(world -> {
             String name = world.getName();
@@ -351,8 +353,8 @@ public class WorldManager {
     // Run cleanup tells practice worlds apart by name only
     private void warnIfPrefixesOverlap() {
         String practice = PracticeGrounds.PREFIX;
-        for (String prefix : List.of(configHandler.getOverworldPrefix(), configHandler.getNetherPrefix(),
-                configHandler.getEndPrefix())) {
+        for (String prefix : List.of(settings.overworldPrefix, settings.netherPrefix,
+                settings.endPrefix)) {
             if (practice.startsWith(prefix) || prefix.startsWith(practice)) {
                 plugin.getLogger().severe("The world prefix \"" + prefix + "\" overlaps the practice worlds (\""
                         + practice + "\"). Choose a prefix that does not.");
@@ -379,13 +381,13 @@ public class WorldManager {
         // The world name must have the configured prefixes
         switch (environment) {
             // Whether the world has the configured overworld prefix
-            case NORMAL: return mvWorld.getName().startsWith(configHandler.getOverworldPrefix());
+            case NORMAL: return mvWorld.getName().startsWith(settings.overworldPrefix);
 
             // Whether the world has the configured nether prefix
-            case NETHER: return mvWorld.getName().startsWith(configHandler.getNetherPrefix());
+            case NETHER: return mvWorld.getName().startsWith(settings.netherPrefix);
 
             // Whether the world has the configured end prefix
-            case THE_END: return mvWorld.getName().startsWith(configHandler.getEndPrefix());
+            case THE_END: return mvWorld.getName().startsWith(settings.endPrefix);
 
             default: return false;
         }

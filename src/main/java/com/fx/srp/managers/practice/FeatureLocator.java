@@ -1,7 +1,7 @@
 package com.fx.srp.managers.practice;
 
+import com.fx.srp.util.Tasks;
 import lombok.Getter;
-import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.HeightMap;
 import org.bukkit.Location;
@@ -172,7 +172,7 @@ public class FeatureLocator {
     /** Starts a search; {@code landWorld} differs from {@code world} only for blind travel. */
     public Job locate(World world, World landWorld, PracticeFeature feature, BastionType wanted, BiConsumer<Result, String> callback) {
         Job job = new Job(world, landWorld, feature, wanted, callback);
-        Bukkit.getScheduler().runTask(plugin, () -> attempt(job));
+        Tasks.run(() -> attempt(job));
         return job;
     }
 
@@ -247,7 +247,7 @@ public class FeatureLocator {
     }
 
     private void next(Job job) {
-        Bukkit.getScheduler().runTask(plugin, () -> attempt(job));
+        Tasks.run(() -> attempt(job));
     }
 
     /* ==========================================================
@@ -388,8 +388,7 @@ public class FeatureLocator {
                 .map(key -> world.getChunkAtAsync((int) (key >> 32), (int) (long) key, true))
                 .toArray(CompletableFuture[]::new);
         CompletableFuture.allOf(loads).orTimeout(30, TimeUnit.SECONDS).whenComplete((ignored, error) -> {
-            if (!plugin.isEnabled()) return;
-            Bukkit.getScheduler().runTask(plugin, () -> {
+            Tasks.run(() -> {
                 if (job.cancelled) return;
                 if (error != null) next(job);
                 else then.run();

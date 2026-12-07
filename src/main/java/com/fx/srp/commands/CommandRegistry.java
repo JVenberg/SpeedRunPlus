@@ -1,5 +1,6 @@
 package com.fx.srp.commands;
 
+import com.fx.srp.util.Chat;
 import cloud.commandframework.Command;
 import cloud.commandframework.CommandManager;
 import cloud.commandframework.arguments.CommandArgument;
@@ -16,7 +17,6 @@ import com.fx.srp.model.seed.SeedCategory;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -218,7 +218,7 @@ public class CommandRegistry {
                 (player, ctx) -> {
                     Optional<String> solo = ctx.getOptional("solo");
                     if (solo.isPresent() && !PracticeManager.SOLO.equalsIgnoreCase(solo.get())) {
-                        player.sendMessage(ChatColor.RED + "Retry only takes solo.");
+                        Chat.error(player, "Retry only takes solo.");
                         return;
                     }
                     practice.retry(player, solo.isPresent());

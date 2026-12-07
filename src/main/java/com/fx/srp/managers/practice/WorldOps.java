@@ -1,5 +1,6 @@
 package com.fx.srp.managers.practice;
 
+import com.fx.srp.util.Tasks;
 import com.fx.srp.managers.GameManager;
 import com.onarandombox.MultiverseCore.api.MVWorldManager;
 import com.onarandombox.MultiverseCore.api.MultiverseWorld;
@@ -164,7 +165,7 @@ public class WorldOps implements Listener {
 
     private void schedulePump() {
         if (!plugin.isEnabled() || pending != null) return;
-        pending = Bukkit.getScheduler().runTaskLater(plugin, () -> {
+        pending = Tasks.later(() -> {
             pending = null;
             pump();
         }, settings.getBuildStepGapTicks());
@@ -237,7 +238,7 @@ public class WorldOps implements Listener {
             folders.add(new File(container, name));
         }
         CompletableFuture<Boolean> result = new CompletableFuture<>();
-        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+        Tasks.async(() -> {
             boolean ok = true;
             for (File folder : folders) ok &= deleteFolder(container, folder);
             result.complete(ok);

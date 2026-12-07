@@ -1,5 +1,7 @@
 package com.fx.srp.managers.gamemodes;
 
+import com.fx.srp.util.Chat;
+import com.fx.srp.util.Tasks;
 import com.fx.srp.SpeedRunPlus;
 import com.fx.srp.commands.GameMode;
 import com.fx.srp.managers.GameManager;
@@ -68,7 +70,7 @@ public abstract class MultiplayerGameModeManager<T extends Speedrun>
     public void request(Player sender, Player target, GameMode gameMode){
         // A player cannot challenge nobody
         if (target == null) {
-            sender.sendMessage(ChatColor.RED + "You must specify a player to target with!");
+            Chat.error(sender, "You must specify a player to target with!");
             return;
         }
 
@@ -77,7 +79,7 @@ public abstract class MultiplayerGameModeManager<T extends Speedrun>
 
         // A player cannot challenge themselves
         if (senderUUID.equals(targetUUID)) {
-            sender.sendMessage(ChatColor.RED + "You cannot challenge yourself!");
+            Chat.error(sender, "You cannot challenge yourself!");
             return;
         }
 
@@ -101,7 +103,7 @@ public abstract class MultiplayerGameModeManager<T extends Speedrun>
 
         // sender has already requested within threshold
         if (!allowsMultipleRequests() && pendingRequests.values().stream().anyMatch(req -> req.isByPlayer(senderUUID))) {
-            sender.sendMessage(ChatColor.YELLOW + " You've already sent a request! Please wait.");
+            Chat.info(sender, " You've already sent a request! Please wait.");
             return;
         }
 
@@ -127,15 +129,15 @@ public abstract class MultiplayerGameModeManager<T extends Speedrun>
         );
 
         // Schedule request timeout
-        int taskId = Bukkit.getScheduler().runTaskLater(plugin, () -> {
+        int taskId = Tasks.later(() -> {
             pendingRequests.remove(targetUUID);
             sender.sendMessage(
                     ChatColor.YELLOW + "Your request to " +
                     ChatColor.GRAY + target.getName() + " " +
                     ChatColor.YELLOW + "has expired!"
             );
-            target.sendMessage(ChatColor.YELLOW + "The speedrun request has expired.");
-        }, configHandler.getMaxRequestTime() / 50L).getTaskId();
+            Chat.info(target, "The speedrun request has expired.");
+        }, settings.maxRequestTimeMs / 50L).getTaskId();
 
         request.setTimeoutTaskId(taskId);
     }
@@ -173,7 +175,7 @@ public abstract class MultiplayerGameModeManager<T extends Speedrun>
 
         // If the partner has not received a request for a speedrun
         if (!pendingRequests.containsKey(partnerUUID)) {
-            target.sendMessage(ChatColor.YELLOW + "You have no pending request!");
+            Chat.info(target, "You have no pending request!");
             return;
         }
 
@@ -183,7 +185,7 @@ public abstract class MultiplayerGameModeManager<T extends Speedrun>
 
         // Decline the request
         Player leader = Bukkit.getPlayer(request.getPlayerUUID());
-        target.sendMessage(ChatColor.YELLOW + "You’ve decline the request!");
+        Chat.info(target, "You’ve decline the request!");
         if (leader != null) {
             leader.sendMessage(
                     ChatColor.GRAY + target.getName() + " " +
@@ -219,20 +221,20 @@ public abstract class MultiplayerGameModeManager<T extends Speedrun>
         // Get the request
         PendingRequest request = pendingRequests.remove(target.getUniqueId());
         if (request == null || request.getTimeoutTaskId() <= 0) {
-            target.sendMessage(ChatColor.YELLOW + "You have no pending request!");
+            Chat.info(target, "You have no pending request!");
             return null;
         }
 
         // If already in a speedrun
         if (gameManager.isInRun(target)) {
-            target.sendMessage(ChatColor.RED + "You are already in a speedrun!");
+            Chat.error(target, "You are already in a speedrun!");
             return null;
         }
 
         // Get the sender from the request
         Player sender = Bukkit.getPlayer(request.getPlayerUUID());
         if (sender == null || !sender.isOnline() || gameManager.isInRun(sender)) {
-            target.sendMessage(ChatColor.YELLOW + "The other player is no longer available!");
+            Chat.info(target, "The other player is no longer available!");
             return null;
         }
 
@@ -277,7 +279,7 @@ public abstract class MultiplayerGameModeManager<T extends Speedrun>
      * @return the seconds left, never negative
      */
     public long secondsLeft(PendingRequest request) {
-        long left = request.getTimestamp() + configHandler.getMaxRequestTime() - System.currentTimeMillis();
+        long left = request.getTimestamp() + settings.maxRequestTimeMs - System.currentTimeMillis();
         return Math.max(0L, (left + 999L) / 1000L);
     }
 }

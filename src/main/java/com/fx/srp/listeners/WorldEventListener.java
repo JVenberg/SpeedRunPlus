@@ -2,7 +2,7 @@ package com.fx.srp.listeners;
 
 import com.destroystokyo.paper.event.entity.EntityAddToWorldEvent;
 import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent;
-import com.fx.srp.config.ConfigHandler;
+import com.fx.srp.config.Settings;
 import com.fx.srp.managers.GameManager;
 import com.fx.srp.managers.util.WorldFreezer;
 import com.fx.srp.model.EyeThrow;
@@ -46,7 +46,7 @@ public class WorldEventListener implements Listener {
 
     private final GameManager gameManager;
 
-    private final ConfigHandler configHandler = ConfigHandler.getInstance();
+    private final Settings settings;
 
     private static final Set<SpawnReason> BLOCKED_WHILE_PAUSED = EnumSet.of(SpawnReason.NATURAL, SpawnReason.SPAWNER,
             SpawnReason.PATROL, SpawnReason.RAID, SpawnReason.REINFORCEMENTS, SpawnReason.VILLAGE_DEFENSE, SpawnReason.TRAP,
@@ -101,7 +101,7 @@ public class WorldEventListener implements Listener {
         if (!(event.getEntity() instanceof EnderSignal)) return;
 
         // Only if assisted triangulation is enabled
-        if (!configHandler.isAssistedTriangulation()) return;
+        if (!settings.assistedTriangulation) return;
 
         // Ender signal info and flight data
         EnderSignal eye = (EnderSignal) event.getEntity();
@@ -173,8 +173,8 @@ public class WorldEventListener implements Listener {
         if (!(event.getEntity() instanceof EnderSignal)) return;
 
         // Only if assisted triangulation is enabled and not a deterministic strategy
-        String strategy = configHandler.getAssistedTriangulationStrategy().toUpperCase(Locale.ROOT);
-        if (!configHandler.isAssistedTriangulation() || "DETERMINISTIC".equals(strategy)) return;
+        String strategy = settings.triangulationStrategy.toUpperCase(Locale.ROOT);
+        if (!settings.assistedTriangulation || "DETERMINISTIC".equals(strategy)) return;
 
         // Get info on the eye that broke / dropped
         EnderSignal eye = (EnderSignal) event.getEntity();

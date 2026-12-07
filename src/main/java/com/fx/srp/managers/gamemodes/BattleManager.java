@@ -1,5 +1,6 @@
 package com.fx.srp.managers.gamemodes;
 
+import com.fx.srp.util.Chat;
 import com.fx.srp.SpeedRunPlus;
 import com.fx.srp.managers.GameManager;
 import com.fx.srp.managers.util.WorldManager;
@@ -60,10 +61,6 @@ public class BattleManager extends MultiplayerGameModeManager<BattleSpeedrun> {
         Speedrunner challengerSpeedrunner = new Speedrunner(challenger, stopWatch);
         Speedrunner challengeeSpeedrunner = new Speedrunner(challengee, stopWatch);
 
-        // Capture the players' state - their inventory, levels, etc.
-        challengerSpeedrunner.captureState();
-        challengeeSpeedrunner.captureState();
-
         BattleSpeedrun battleSpeedrun = new BattleSpeedrun(
                 GameMode.BATTLE,
                 challengerSpeedrunner,
@@ -75,8 +72,8 @@ public class BattleManager extends MultiplayerGameModeManager<BattleSpeedrun> {
 
         initializeRun(battleSpeedrun);
 
-        challenger.sendMessage(ChatColor.YELLOW + "Creating the world...");
-        challengee.sendMessage(ChatColor.YELLOW + "Creating the world...");
+        Chat.info(challenger, "Creating the world...");
+        Chat.info(challengee, "Creating the world...");
         worldManager.createWorldsForPlayers(List.of(challenger, challengee), null, sets -> {
             // Get the set of worlds (overworld, nether, end) for each of the two players
             WorldManager.WorldSet challengerWorldSet = sets.get(challenger.getUniqueId());
@@ -119,7 +116,7 @@ public class BattleManager extends MultiplayerGameModeManager<BattleSpeedrun> {
         // If not already in a speedrun
         Optional<Speedrun> optional = gameManager.getActiveRun(player);
         if (optional.isEmpty()) {
-            player.sendMessage(ChatColor.RED + "You are not in a speedrun!");
+            Chat.error(player, "You are not in a speedrun!");
             return;
         }
 
@@ -133,7 +130,7 @@ public class BattleManager extends MultiplayerGameModeManager<BattleSpeedrun> {
         // Get the seed of the existing world
         Long seed = battleSpeedrun.getSeed();
 
-        player.sendMessage(ChatColor.YELLOW + "Resetting the world...");
+        Chat.info(player, "Resetting the world...");
 
         recreateWorldsForReset(speedrunner.get(), seed, () -> {});
     }
@@ -154,7 +151,7 @@ public class BattleManager extends MultiplayerGameModeManager<BattleSpeedrun> {
         // If not already in a speedrun
         Optional<Speedrun> optional = gameManager.getActiveRun(winner);
         if (optional.isEmpty()) {
-            winner.sendMessage(ChatColor.RED + "You are not in a speedrun!");
+            Chat.error(winner, "You are not in a speedrun!");
             return;
         }
 

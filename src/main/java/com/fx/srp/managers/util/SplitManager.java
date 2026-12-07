@@ -1,11 +1,12 @@
 package com.fx.srp.managers.util;
 
+import com.fx.srp.util.Chat;
+import com.fx.srp.util.YamlStore;
 import com.fx.srp.SpeedRunPlus;
 import com.fx.srp.model.player.Speedrunner;
 import com.fx.srp.model.run.Speedrun;
 import com.fx.srp.model.splits.Split;
 import com.fx.srp.model.splits.SplitTracker;
-import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Sound;
@@ -14,8 +15,6 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 
-import java.io.File;
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -28,7 +27,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
-import java.util.logging.Logger;
 import java.util.stream.Collectors;
 
 /**
@@ -45,8 +43,7 @@ public class SplitManager {
     private static final ChatColor WHITE = ChatColor.WHITE;
     private static final ChatColor YELLOW = ChatColor.YELLOW;
 
-    private final Logger logger = Bukkit.getLogger();
-    private final File file;
+    private final YamlStore store;
     private final YamlConfiguration data;
 
     // Only touched on the main thread
@@ -54,8 +51,8 @@ public class SplitManager {
     private final Set<UUID> muted = new HashSet<>();
 
     public SplitManager(SpeedRunPlus plugin) {
-        this.file = new File(plugin.getDataFolder(), "splits.yml");
-        this.data = YamlConfiguration.loadConfiguration(file);
+        this.store = new YamlStore(plugin.getDataFolder(), "splits.yml");
+        this.data = store.read();
     }
 
     /* ==========================================================
@@ -223,7 +220,7 @@ public class SplitManager {
 
         Map<Split, Long> pb = readTimes(path(key) + ".pb");
         Map<Split, Long> best = readTimes(path(key) + ".best");
-        viewer.sendMessage(ChatColor.GREEN + "===== Splits: " + String.join(", ", group.getStringList("players")) + " =====");
+        Chat.success(viewer, "===== Splits: " + String.join(", ", group.getStringList("players")) + " =====");
         viewer.sendMessage(YELLOW + "Attempts " + WHITE + group.getInt("attempts")
                 + YELLOW + ", completions " + WHITE + group.getInt("completions"));
         Long pbTime = pb.get(Split.FINISH);
@@ -287,16 +284,12 @@ public class SplitManager {
     }
 
     private void writeTimes(String path, Map<Split, Long> times) {
-        data.set(path, null);
+        YamlStore.remove(data, path);
         times.forEach((split, time) -> data.set(path + "." + split.name(), time));
     }
 
     private void save() {
-        try {
-            data.save(file);
-        } catch (IOException e) {
-            logger.warning("[SRP] Failed to save splits: " + e.getMessage());
-        }
+        store.save(data);
     }
 
     private static ChatColor deltaColor(boolean gold, long delta) {

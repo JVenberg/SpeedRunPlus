@@ -14,7 +14,6 @@
     <suppress files="com/fx/srp/commands/GameMode\.java" checks="^com\.puppycrawl\..*\.(LineLength)Check$"/>
     <suppress files="com/fx/srp/commands/GameMode\.java" id="LongComment"/>
     <suppress files="com/fx/srp/commands/GameMode\.java" id="MultiLineComment"/>
-    <suppress files="com/fx/srp/config/ConfigHandler\.java" id="MultiLineComment"/>
     <suppress files="com/fx/srp/hub/HubLayout\.java" checks="^com\.puppycrawl\..*\.(CyclomaticComplexity|FileLength|LineLength|ParameterNumber)Check$"/>
     <suppress files="com/fx/srp/hub/HubLayout\.java" id="LongComment"/>
     <suppress files="com/fx/srp/hub/HubLayout\.java" id="MultiLineComment"/>
@@ -63,7 +62,7 @@
     <suppress files="com/fx/srp/managers/practice/PracticeAdvancements\.java" checks="^com\.puppycrawl\..*\.(LineLength)Check$"/>
     <suppress files="com/fx/srp/managers/practice/PracticeAdvancements\.java" id="LongComment"/>
     <suppress files="com/fx/srp/managers/practice/PracticeFeature\.java" checks="^com\.puppycrawl\..*\.(LineLength)Check$"/>
-    <suppress files="com/fx/srp/managers/practice/PracticeGrounds\.java" checks="^com\.puppycrawl\..*\.(ClassFanOutComplexity|FileLength|LineLength|ParameterNumber)Check$"/>
+    <suppress files="com/fx/srp/managers/practice/PracticeGrounds\.java" checks="^com\.puppycrawl\..*\.(FileLength|LineLength|ParameterNumber)Check$"/>
     <suppress files="com/fx/srp/managers/practice/PracticeGrounds\.java" id="LongComment"/>
     <suppress files="com/fx/srp/managers/practice/PracticeGrounds\.java" id="MultiLineComment"/>
     <suppress files="com/fx/srp/managers/practice/PracticeGrounds\.java" id="NarratingComment"/>
@@ -73,7 +72,7 @@
     <suppress files="com/fx/srp/managers/practice/PracticeManager\.java" id="LongComment"/>
     <suppress files="com/fx/srp/managers/practice/PracticeManager\.java" id="MultiLineComment"/>
     <suppress files="com/fx/srp/managers/practice/PracticeManager\.java" id="NarratingComment"/>
-    <suppress files="com/fx/srp/managers/practice/PracticeSets\.java" checks="^com\.puppycrawl\..*\.(ClassFanOutComplexity|CyclomaticComplexity|FileLength|LineLength|MethodLength)Check$"/>
+    <suppress files="com/fx/srp/managers/practice/PracticeSets\.java" checks="^com\.puppycrawl\..*\.(ClassFanOutComplexity|CyclomaticComplexity|FileLength|LineLength)Check$"/>
     <suppress files="com/fx/srp/managers/practice/PracticeSets\.java" id="MultiLineComment"/>
     <suppress files="com/fx/srp/managers/practice/PracticeSets\.java" id="NarratingComment"/>
     <suppress files="com/fx/srp/managers/practice/PracticeTimers\.java" checks="^com\.puppycrawl\..*\.(BooleanExpressionComplexity|CyclomaticComplexity|FileLength|LambdaBodyLength|LineLength|ParameterNumber)Check$"/>
@@ -82,7 +81,7 @@
     <suppress files="com/fx/srp/managers/practice/PracticeTimers\.java" id="NarratingComment"/>
     <suppress files="com/fx/srp/managers/practice/WorldOps\.java" checks="^com\.puppycrawl\..*\.(CyclomaticComplexity|LineLength)Check$"/>
     <suppress files="com/fx/srp/managers/practice/WorldOps\.java" id="MultiLineComment"/>
-    <suppress files="com/fx/srp/managers/util/AfkManager\.java" checks="^com\.puppycrawl\..*\.(AvoidStarImport|LineLength)Check$"/>
+    <suppress files="com/fx/srp/managers/util/AfkManager\.java" checks="^com\.puppycrawl\..*\.(AvoidStarImport)Check$"/>
     <suppress files="com/fx/srp/managers/util/AfkManager\.java" id="MultiLineComment"/>
     <suppress files="com/fx/srp/managers/util/LeaderboardManager\.java" checks="^com\.puppycrawl\..*\.(AvoidStarImport)Check$"/>
     <suppress files="com/fx/srp/managers/util/LeaderboardManager\.java" id="MultiLineComment"/>
@@ -90,13 +89,10 @@
     <suppress files="com/fx/srp/managers/util/LobbyKit\.java" checks="^com\.puppycrawl\..*\.(LineLength)Check$"/>
     <suppress files="com/fx/srp/managers/util/LobbyKit\.java" id="LongComment"/>
     <suppress files="com/fx/srp/managers/util/LobbyKit\.java" id="MultiLineComment"/>
-    <suppress files="com/fx/srp/managers/util/PlayerStateStore\.java" checks="^com\.puppycrawl\..*\.(LineLength)Check$"/>
-    <suppress files="com/fx/srp/managers/util/PlayerStateStore\.java" id="LongComment"/>
-    <suppress files="com/fx/srp/managers/util/PlayerStateStore\.java" id="MultiLineComment"/>
     <suppress files="com/fx/srp/managers/util/RunStore\.java" checks="^com\.puppycrawl\..*\.(CyclomaticComplexity|LineLength|MethodLength)Check$"/>
     <suppress files="com/fx/srp/managers/util/RunStore\.java" id="LongComment"/>
     <suppress files="com/fx/srp/managers/util/RunStore\.java" id="MultiLineComment"/>
-    <suppress files="com/fx/srp/managers/util/SeedManager\.java" checks="^com\.puppycrawl\..*\.(AvoidStarImport|ClassFanOutComplexity|CyclomaticComplexity|FileLength|LambdaBodyLength|LineLength)Check$"/>
+    <suppress files="com/fx/srp/managers/util/SeedManager\.java" checks="^com\.puppycrawl\..*\.(AvoidStarImport|CyclomaticComplexity|FileLength|LambdaBodyLength|LineLength)Check$"/>
     <suppress files="com/fx/srp/managers/util/SeedManager\.java" id="CommentedOutCode"/>
     <suppress files="com/fx/srp/managers/util/SeedManager\.java" id="LongComment"/>
     <suppress files="com/fx/srp/managers/util/SeedManager\.java" id="MultiLineComment"/>
@@ -114,7 +110,6 @@
     <suppress files="com/fx/srp/managers/util/WorldManager\.java" checks="^com\.puppycrawl\..*\.(FileLength|ParameterNumber)Check$"/>
     <suppress files="com/fx/srp/managers/util/WorldManager\.java" id="LongComment"/>
     <suppress files="com/fx/srp/managers/util/WorldManager\.java" id="MultiLineComment"/>
-    <suppress files="com/fx/srp/menu/MenuChannel\.java" checks="^com\.puppycrawl\..*\.(LineLength)Check$"/>
     <suppress files="com/fx/srp/menu/MenuChannel\.java" id="LongComment"/>
     <suppress files="com/fx/srp/menu/MenuChannel\.java" id="MultiLineComment"/>
     <suppress files="com/fx/srp/menu/MenuSnapshot\.java" checks="^com\.puppycrawl\..*\.(CyclomaticComplexity|FileLength|LineLength|MethodLength)Check$"/>

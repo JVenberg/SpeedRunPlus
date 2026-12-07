@@ -1,6 +1,7 @@
 package com.fx.srp.managers.util;
 
-import com.fx.srp.config.ConfigHandler;
+import com.fx.srp.util.Chat;
+import com.fx.srp.config.Settings;
 import com.fx.srp.model.EyeThrow;
 import com.fx.srp.model.TriangulationResult;
 import com.fx.srp.model.player.Speedrunner;
@@ -8,7 +9,6 @@ import com.fx.srp.util.triangulation.AssistedProbabilisticTriangulation;
 import com.fx.srp.util.triangulation.DeterministicTriangulation;
 import com.fx.srp.util.triangulation.ProbabilisticTriangulation;
 import com.fx.srp.util.triangulation.TriangulationStrategy;
-import lombok.NoArgsConstructor;
 import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 import org.bukkit.util.Vector;
@@ -23,10 +23,13 @@ import java.util.Locale;
  * triangulate the stronghold with various levels of assistance and variance.
  * <p>
  */
-@NoArgsConstructor
 public class TriangulationManager {
 
-    private final ConfigHandler configHandler = ConfigHandler.getInstance();
+    private final Settings settings;
+
+    public TriangulationManager(Settings settings) {
+        this.settings = settings;
+    }
 
     /**
      * Perform assisted triangulation.
@@ -55,7 +58,7 @@ public class TriangulationManager {
 
         // On failed triangulation
         if (triangulationResult == null){
-            player.sendMessage(ChatColor.RED + "Triangulation failed! Try moving more blocks between throws!");
+            Chat.error(player, "Triangulation failed! Try moving more blocks between throws!");
             return;
         }
 
@@ -74,10 +77,10 @@ public class TriangulationManager {
     }
 
     public void resetTriangulation(Player player, List<EyeThrow> eyeThrows) {
-        if (!configHandler.isAssistedTriangulation()) return;
+        if (!settings.assistedTriangulation) return;
 
         eyeThrows.clear();
-        player.sendMessage(ChatColor.YELLOW + "Triangulation has reset! Throw an Eye of Ender to start triangulation!");
+        Chat.info(player, "Triangulation has reset! Throw an Eye of Ender to start triangulation!");
     }
 
     /**
@@ -88,13 +91,13 @@ public class TriangulationManager {
     }
 
     public void sendFirstEyeMessage(Player player){
-        if (!configHandler.isAssistedTriangulation()) return;
+        if (!settings.assistedTriangulation) return;
 
         TriangulationStrategy triangulationStrategy = getTriangulationStrategy();
         if (triangulationStrategy == null) return;
 
         // Send the help message
-        player.sendMessage(ChatColor.YELLOW + triangulationStrategy.getFirstEyeMessage());
+        Chat.info(player, triangulationStrategy.getFirstEyeMessage());
     }
 
     /**
@@ -105,12 +108,12 @@ public class TriangulationManager {
     }
 
     public void sendRecalculationMessage(Player player){
-        player.sendMessage(ChatColor.YELLOW + "Recalculating the stronghold location...");
+        Chat.info(player, "Recalculating the stronghold location...");
     }
 
     private TriangulationStrategy getTriangulationStrategy() {
         // Get the configured triangulation strategy
-        String strategy = configHandler.getAssistedTriangulationStrategy();
+        String strategy = settings.triangulationStrategy;
 
         // Triangulate using the specified strategy
         switch (strategy.toUpperCase(Locale.ROOT)) {

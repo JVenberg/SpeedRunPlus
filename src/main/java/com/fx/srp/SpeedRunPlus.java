@@ -3,7 +3,7 @@ package com.fx.srp;
 import cloud.commandframework.CommandManager;
 import cloud.commandframework.bukkit.BukkitCommandManager;
 import cloud.commandframework.execution.CommandExecutionCoordinator;
-import cloud.commandframework.paper.PaperCommandManager;
+import com.fx.srp.config.Settings;
 import com.fx.srp.listeners.CommandListener;
 import com.fx.srp.listeners.PlayerEventListener;
 import com.fx.srp.listeners.PracticeListener;
@@ -33,7 +33,7 @@ public class SpeedRunPlus extends JavaPlugin {
 
     private final Logger logger = Bukkit.getLogger();
 
-    // Managers
+    @Getter private Settings settings;
     @Getter private GameManager gameManager;
 
     // External plugin APIs
@@ -46,8 +46,8 @@ public class SpeedRunPlus extends JavaPlugin {
      */
     @Override
     public void onEnable() {
-        // Add the default config file
         saveDefaultConfig();
+        settings = new Settings(getConfig(), logger);
 
         // Load 3rd party plugin dependencies
         loadDependencies();
@@ -93,36 +93,12 @@ public class SpeedRunPlus extends JavaPlugin {
     @SuppressWarnings("PMD.AvoidCatchingGenericException")
     private void initializeCloudCommands(GameManager gameManager) {
         try {
-            // Create the Cloud command manager
-            CommandManager<CommandSender> commandManager;
-
-            // Initialize the CommandManager based on platform
-            if (isPaper()) {
-                PaperCommandManager<CommandSender> paperCommandManager = new PaperCommandManager<>(
-                        this,
-                        CommandExecutionCoordinator.simpleCoordinator(),
-                        Function.identity(),
-                        Function.identity()
-                );
-
-                // Enable Brigadier (tab completion)
-                paperCommandManager.registerBrigadier();
-
-                // Enable async completions
-                paperCommandManager.registerAsynchronousCompletions();
-
-                commandManager = paperCommandManager;
-            }
-            else {
-                commandManager = new BukkitCommandManager<>(
-                        this,
-                        CommandExecutionCoordinator.simpleCoordinator(),
-                        Function.identity(),
-                        Function.identity()
-                );
-            }
-
-            // Register commands
+            CommandManager<CommandSender> commandManager = new BukkitCommandManager<>(
+                    this,
+                    CommandExecutionCoordinator.simpleCoordinator(),
+                    Function.identity(),
+                    Function.identity()
+            );
             CommandRegistry.registerCommands(commandManager, gameManager);
             hub.registerCommands(commandManager);
 
@@ -153,18 +129,9 @@ public class SpeedRunPlus extends JavaPlugin {
 
     private void registerListeners() {
         Bukkit.getPluginManager().registerEvents(new PlayerEventListener(gameManager), this);
-        Bukkit.getPluginManager().registerEvents(new WorldEventListener(gameManager), this);
+        Bukkit.getPluginManager().registerEvents(new WorldEventListener(gameManager, settings), this);
         Bukkit.getPluginManager().registerEvents(new CommandListener(gameManager), this);
         Bukkit.getPluginManager().registerEvents(new PracticeListener(gameManager.getPracticeManager()), this);
         Bukkit.getPluginManager().registerEvents(hub.getListener(), this);
-    }
-
-    private boolean isPaper() {
-        try {
-            Class.forName("io.papermc.paper.threadedregions.RegionizedServer");
-            return true;
-        } catch (ClassNotFoundException ignored) {
-            return false;
-        }
     }
 }

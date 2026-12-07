@@ -1,5 +1,8 @@
 package com.fx.srp.managers.practice;
 
+import com.fx.srp.util.Chat;
+import com.fx.srp.util.YamlStore;
+import com.fx.srp.util.Tasks;
 import com.fx.srp.SpeedRunPlus;
 import com.fx.srp.managers.practice.PracticeGrounds.State;
 import com.fx.srp.managers.practice.PracticeGrounds.Waiter;
@@ -25,9 +28,7 @@ import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -71,7 +72,7 @@ public class PracticeSets {
     private final SpeedRunPlus plugin;
     private final MVWorldManager mvWorldManager;
     private final MultiverseNetherPortals portalManager;
-    private final File file;
+    private final YamlStore store;
     // practice.yml didn't parse, so it is left alone and no stored set is deleted
     private final boolean readOnly;
     // Only a file with every top level key can call a set folder orphaned
@@ -99,7 +100,8 @@ public class PracticeSets {
         this.portalManager = plugin.getPortalManager();
         this.ownerOf = ownerOf;
         this.hooks = hooks;
-        this.file = new File(plugin.getDataFolder(), "practice.yml");
+        this.store = new YamlStore(plugin.getDataFolder(), "practice.yml");
+        File file = store.file();
         YamlConfiguration yaml = new YamlConfiguration();
         boolean parsed = true;
         if (file.exists()) {
@@ -143,9 +145,9 @@ public class PracticeSets {
     }
 
     private void setAside(String message, Exception error) {
-        File broken = new File(file.getParentFile(), "practice.yml.broken");
+        File broken = new File(store.file().getParentFile(), "practice.yml.broken");
         try {
-            Files.copy(file.toPath(), broken.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            Files.copy(store.file().toPath(), broken.toPath(), StandardCopyOption.REPLACE_EXISTING);
             plugin.getLogger().log(Level.SEVERE, message + ". A copy is in practice.yml.broken.", error);
         } catch (IOException e) {
             plugin.getLogger().log(Level.SEVERE, message + ". It could not be copied to practice.yml.broken.", error);
@@ -166,7 +168,7 @@ public class PracticeSets {
                 pendingDeletes.add(id);
                 continue;
             }
-            PracticeGrounds set = new PracticeGrounds(plugin, id, owner, entry.getString("owner-name", "?"),
+            PracticeGrounds set = new PracticeGrounds(id, owner, entry.getString("owner-name", "?"),
                     entry.getLong("seed"), entry.getLong("created", now));
             set.setLastUsed(entry.getLong("last-used", now));
             set.setOverworldHalf(entry.getDouble("overworld-half", 0));
@@ -286,7 +288,7 @@ public class PracticeSets {
             return true;
         }
         if (!reserveSlot()) {
-            requester.sendMessage(ChatColor.RED + fullMessage(set != null));
+            Chat.error(requester, fullMessage(set != null));
             return false;
         }
         if (set == null) set = create(owner, nameOf(owner, requester), seed, false);
@@ -338,7 +340,7 @@ public class PracticeSets {
         if (set.bossBar == null) set.bossBar = Bukkit.createBossBar("", BarColor.GREEN, BarStyle.SEGMENTED_10);
         set.bossBar.addPlayer(player);
         updateBar(set);
-        player.sendMessage(ChatColor.YELLOW + waitingMessage(set));
+        Chat.info(player, waitingMessage(set));
     }
 
     /** Stops waiting on any set for a player who left. */
@@ -413,7 +415,7 @@ public class PracticeSets {
     PracticeGrounds create(UUID owner, String ownerName, Long seed, boolean rebuild) {
         String id = newId();
         long now = System.currentTimeMillis();
-        PracticeGrounds set = new PracticeGrounds(plugin, id, owner, ownerName, seed != null ? seed : random.nextLong(), now);
+        PracticeGrounds set = new PracticeGrounds(id, owner, ownerName, seed != null ? seed : random.nextLong(), now);
         set.setState(rebuild ? State.REBUILDING : State.QUEUED);
         byOwner.put(owner, set);
         byId.put(id, set);
@@ -457,7 +459,7 @@ public class PracticeSets {
                     set.link(portalManager);
                     Location spawn = set.overworld().getSpawnLocation();
                     PracticeGrounds.loadAround(set.overworld(), spawn.getBlockX() >> 4, spawn.getBlockZ() >> 4, 1)
-                            .whenComplete((ignored, error) -> sync(done));
+                            .whenComplete((ignored, error) -> Tasks.run(done));
                 })
                 .step("ready", () -> ready(set))
                 .onFailure(error -> failed(set, fresh));
@@ -504,7 +506,7 @@ public class PracticeSets {
         waiting.forEach(waiter -> {
             Player player = Bukkit.getPlayer(waiter.player);
             if (player == null) return;
-            if (message != null) player.sendMessage(ChatColor.RED + message);
+            if (message != null) Chat.error(player, message);
             waiter.dropped.run();
         });
     }
@@ -520,7 +522,7 @@ public class PracticeSets {
         set.setState(State.UNLOADING);
         set.slotReleased = evicted;
         hooks.releasing(set);
-        later(DRAIN_TICKS, () -> unloadWorlds(set));
+        Tasks.later(() -> unloadWorlds(set), DRAIN_TICKS);
     }
 
     private void unloadWorlds(PracticeGrounds set) {
@@ -532,7 +534,7 @@ public class PracticeSets {
         job.step("done", () -> unloaded(set)).onFailure(error -> {
             set.job = null;
             plugin.getLogger().warning("Practice set " + set.getId() + " did not unload; trying again in " + SWEEP_TICKS / 20 + " s");
-            later(SWEEP_TICKS, () -> unloadWorlds(set));
+            Tasks.later(() -> unloadWorlds(set), SWEEP_TICKS);
         }).submit();
         refreshBars();
     }
@@ -572,7 +574,7 @@ public class PracticeSets {
         hooks.releasing(set);
         hooks.forgetting(set);
         save();
-        if (set.isAnyLoaded()) later(DRAIN_TICKS, () -> purge(set.getId()));
+        if (set.isAnyLoaded()) Tasks.later(() -> purge(set.getId()), DRAIN_TICKS);
         else purge(set.getId());
     }
 
@@ -606,7 +608,7 @@ public class PracticeSets {
         names.forEach(name -> job.step("unload " + name, () -> ops.unload(name, false)));
         job.step("unlink", () -> unlink(id))
                 .async("folders", done -> {
-                    ops.deleteFolders(names).whenComplete((ok, error) -> sync(() -> {
+                    ops.deleteFolders(names).whenComplete((ok, error) -> Tasks.run(() -> {
                         purging.remove(id);
                         if (Boolean.TRUE.equals(ok)) {
                             byId.remove(id);
@@ -737,7 +739,7 @@ public class PracticeSets {
         deleteOrphanFolders();
         expire(System.currentTimeMillis());
         save();
-        sweepTask = Bukkit.getScheduler().runTaskTimer(plugin, this::sweep, SWEEP_TICKS, SWEEP_TICKS);
+        sweepTask = Tasks.every(this::sweep, SWEEP_TICKS, SWEEP_TICKS);
         long stored = byId.values().stream().filter(set -> set.getState() != State.DELETING).count();
         plugin.getLogger().info("Practice sets: " + stored + " stored, " + pendingDeletes.size()
                 + " to delete, up to " + settings.getMaxLoadedSets() + " loaded at once");
@@ -788,7 +790,7 @@ public class PracticeSets {
                 boolean empty = links == null || links.getKeys(false).isEmpty();
                 if (empty && worlds.getConfigurationSection(name) != null
                         && worlds.getConfigurationSection(name).getKeys(false).stream().allMatch("portalgoesto"::equals)) {
-                    worlds.set(name, null);
+                    YamlStore.remove(worlds, name);
                     changed = true;
                 }
             }
@@ -879,29 +881,15 @@ public class PracticeSets {
         }
         out.set("pending-deletes", new ArrayList<>(pendingDeletes));
         String text = out.saveToString();
-        if (text.equals(lastSaved)) return;
-        Path target = file.toPath();
-        Path temp = target.resolveSibling("practice.yml.tmp");
-        try {
-            Files.createDirectories(target.getParent());
-            Files.write(temp, text.getBytes(StandardCharsets.UTF_8));
-            try {
-                Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } catch (AtomicMoveNotSupportedException e) {
-                Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
-            }
-            lastSaved = text;
-        } catch (IOException e) {
-            plugin.getLogger().log(Level.WARNING, "Could not save practice.yml", e);
-        }
+        if (!text.equals(lastSaved) && store.write(text)) lastSaved = text;
     }
 
     // Edits made while the server runs apply at the next start, so they are kept
     private ConfigurationSection currentSettings() {
-        if (!file.exists()) return knownSettings;
-        YamlConfiguration current = new YamlConfiguration();
+        YamlConfiguration current;
+        if (!store.exists()) return knownSettings;
         try {
-            current.load(file);
+            current = store.parse();
         } catch (IOException | InvalidConfigurationException e) {
             setAside("practice.yml stopped parsing, so it is written again with the last settings that did", e);
             lastSaved = null;
@@ -915,14 +903,6 @@ public class PracticeSets {
     /* ==========================================================
      *                      Helpers
      * ========================================================== */
-
-    private void sync(Runnable task) {
-        if (plugin.isEnabled()) Bukkit.getScheduler().runTask(plugin, task);
-    }
-
-    private void later(long ticks, Runnable task) {
-        if (plugin.isEnabled()) Bukkit.getScheduler().runTaskLater(plugin, task, ticks);
-    }
 
     private static String nameOf(UUID uuid, Player fallback) {
         Player online = Bukkit.getPlayer(uuid);

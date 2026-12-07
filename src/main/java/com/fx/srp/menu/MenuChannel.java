@@ -1,5 +1,6 @@
 package com.fx.srp.menu;
 
+import com.fx.srp.util.Tasks;
 import com.fx.srp.SpeedRunPlus;
 import com.fx.srp.managers.GameManager;
 import com.google.gson.JsonObject;
@@ -49,29 +50,29 @@ public class MenuChannel implements PluginMessageListener, Listener {
         messenger.registerOutgoingPluginChannel(plugin, STATE);
         messenger.registerIncomingPluginChannel(plugin, QUERY, this);
         Bukkit.getPluginManager().registerEvents(this, plugin);
-        Bukkit.getScheduler().runTaskTimer(plugin, this::pushChanges, PUSH_INTERVAL_TICKS, PUSH_INTERVAL_TICKS);
+        Tasks.every(this::pushChanges, PUSH_INTERVAL_TICKS, PUSH_INTERVAL_TICKS);
     }
 
     @Override
     public void onPluginMessageReceived(String channel, Player player, byte[] message) {
-        if (QUERY.equals(channel)) onMainThread(() -> send(player, true));
+        if (QUERY.equals(channel)) Tasks.onMainThread(() -> send(player, true));
     }
 
     @EventHandler
     public void onRegister(PlayerRegisterChannelEvent event) {
-        if (STATE.equals(event.getChannel())) onMainThread(() -> send(event.getPlayer(), true));
+        if (STATE.equals(event.getChannel())) Tasks.onMainThread(() -> send(event.getPlayer(), true));
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onWorldChange(PlayerChangedWorldEvent event) {
         Player player = event.getPlayer();
-        Bukkit.getScheduler().runTask(plugin, () -> send(player, false));
+        Tasks.run(() -> send(player, false));
     }
 
     // Commands change other players' menus too, such as a reset vote or a party invite
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onCommand(PlayerCommandPreprocessEvent event) {
-        if (event.getMessage().regionMatches(true, 0, "/srp", 0, 4)) Bukkit.getScheduler().runTask(plugin, this::pushChanges);
+        if (event.getMessage().regionMatches(true, 0, "/srp", 0, 4)) Tasks.run(this::pushChanges);
     }
 
     @EventHandler
@@ -91,10 +92,5 @@ public class MenuChannel implements PluginMessageListener, Listener {
         lastSent.put(player.getUniqueId(), key);
         snapshot.addLiveFields(player, json);
         player.sendPluginMessage(plugin, STATE, json.toString().getBytes(StandardCharsets.UTF_8));
-    }
-
-    private void onMainThread(Runnable task) {
-        if (Bukkit.isPrimaryThread()) task.run();
-        else Bukkit.getScheduler().runTask(plugin, task);
     }
 }

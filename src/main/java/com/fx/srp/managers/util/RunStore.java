@@ -1,5 +1,6 @@
 package com.fx.srp.managers.util;
 
+import com.fx.srp.util.YamlStore;
 import com.fx.srp.SpeedRunPlus;
 import com.fx.srp.commands.GameMode;
 import com.fx.srp.model.player.RunSnapshot;
@@ -15,10 +16,6 @@ import org.bukkit.World;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 
-import java.io.File;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -37,10 +34,10 @@ public class RunStore {
     private static final String RUNS = "runs";
 
     private final Logger logger = Bukkit.getLogger();
-    private final File file;
+    private final YamlStore store;
 
     public RunStore(SpeedRunPlus plugin) {
-        this.file = new File(plugin.getDataFolder(), "saved-runs.yml");
+        this.store = new YamlStore(plugin.getDataFolder(), "saved-runs.yml");
     }
 
     /** A run as it was saved. */
@@ -95,11 +92,7 @@ public class RunStore {
      */
     public void save(Collection<Speedrun> runs, SplitManager splitManager) {
         if (runs.isEmpty()) {
-            try {
-                Files.deleteIfExists(file.toPath());
-            } catch (IOException e) {
-                logger.warning("[SRP] Failed to delete " + file.getName() + ": " + e.getMessage());
-            }
+            store.delete();
             return;
         }
 
@@ -151,14 +144,7 @@ public class RunStore {
             yaml.set(path + ".waypoints", waypoints);
         }
 
-        File tmp = new File(file.getParentFile(), file.getName() + ".tmp");
-        try {
-            Files.createDirectories(file.getParentFile().toPath());
-            yaml.save(tmp);
-            Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (IOException e) {
-            logger.warning("[SRP] Failed to save runs: " + e.getMessage());
-        }
+        store.save(yaml);
     }
 
     /**
@@ -168,8 +154,8 @@ public class RunStore {
      */
     public List<SavedRun> load() {
         List<SavedRun> runs = new ArrayList<>();
-        if (!file.exists()) return runs;
-        YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file);
+        if (!store.exists()) return runs;
+        YamlConfiguration yaml = store.read();
         if (System.currentTimeMillis() - yaml.getLong("saved-at") > MAX_AGE_MS) {
             logger.info("[SRP] Saved runs are over a week old, discarding them");
             return runs;

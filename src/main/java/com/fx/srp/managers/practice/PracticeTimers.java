@@ -1,5 +1,8 @@
 package com.fx.srp.managers.practice;
 
+import com.fx.srp.util.Chat;
+import com.fx.srp.util.YamlStore;
+import com.fx.srp.util.Tasks;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -18,7 +21,6 @@ import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
 
-import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -78,7 +80,7 @@ public class PracticeTimers {
     }
 
     private final Plugin plugin;
-    private final File recordsFile;
+    private final YamlStore recordsFile;
     private final YamlConfiguration records = new YamlConfiguration();
     /** Off when practice-pbs.yml couldn't be read, so saving never overwrites it. */
     private boolean recordsWritable = true;
@@ -88,18 +90,18 @@ public class PracticeTimers {
 
     public PracticeTimers(Plugin plugin) {
         this.plugin = plugin;
-        this.recordsFile = new File(plugin.getDataFolder(), "practice-pbs.yml");
+        this.recordsFile = new YamlStore(plugin.getDataFolder(), "practice-pbs.yml");
         if (loadRecords()) migrateRecords();
     }
 
     private boolean loadRecords() {
         if (!recordsFile.exists()) return true;
         try {
-            records.load(recordsFile);
+            records.load(recordsFile.file());
             return true;
         } catch (IOException | InvalidConfigurationException e) {
             recordsWritable = false;
-            plugin.getLogger().log(Level.SEVERE, "Could not read " + recordsFile
+            plugin.getLogger().log(Level.SEVERE, "Could not read " + recordsFile.file()
                     + ". Practice PBs are kept in memory only until it is fixed, and the file is left as it is.", e);
             return false;
         }
@@ -112,7 +114,7 @@ public class PracticeTimers {
             ConfigurationSection section = records.getConfigurationSection(uuid);
             if (section == null) continue;
             for (String key : section.getKeys(false)) {
-                if (key.startsWith("bastion") || key.equals("fortress")) section.set(key, null);
+                if (key.startsWith("bastion") || key.equals("fortress")) YamlStore.remove(section, key);
             }
         }
         records.set("format", RECORDS_FORMAT);
@@ -132,8 +134,8 @@ public class PracticeTimers {
         if (team != null) team.members.add(player.getUniqueId());
         int baseline = goal.getItem() == null ? 0 : held(player, goal.getItem());
         timers.put(player.getUniqueId(), new Timer(goal, key, label, player.getLocation(), target, baseline, team));
-        player.sendMessage(ChatColor.GRAY + "Timer: " + goal.summary() + ". It starts when you move.");
-        if (ticker == null) ticker = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 2L, 2L);
+        Chat.hint(player, "Timer: " + goal.summary() + ". It starts when you move.");
+        if (ticker == null) ticker = Tasks.every(this::tick, 2L, 2L);
     }
 
     /** Drops the player's timer, telling them why if {@code reason} is given. */
@@ -141,7 +143,7 @@ public class PracticeTimers {
         Timer timer = timers.remove(player.getUniqueId());
         if (timer == null) return;
         leaveTeam(player.getUniqueId(), timer);
-        if (reason != null && timer.startedAt > 0) player.sendMessage(ChatColor.GRAY + "Timer stopped: " + reason + ".");
+        if (reason != null && timer.startedAt > 0) Chat.hint(player, "Timer stopped: " + reason + ".");
         player.sendActionBar("");
     }
 
@@ -240,7 +242,7 @@ public class PracticeTimers {
     public void checkItemsSoon(Player player) {
         Timer timer = timers.get(player.getUniqueId());
         if (timer == null || timer.goal.getItem() == null) return;
-        Bukkit.getScheduler().runTask(plugin, () -> checkItems(player));
+        Tasks.run(() -> checkItems(player));
     }
 
     private void checkItems(Player player) {
@@ -265,7 +267,7 @@ public class PracticeTimers {
 
     private void split(Player player, Timer timer) {
         timer.split = System.currentTimeMillis() - timer.startedAt;
-        player.sendMessage(ChatColor.GRAY + "Split, " + timer.goal.getSplit() + ": " + ChatColor.WHITE + format(timer.split));
+        Chat.hint(player, "Split, " + timer.goal.getSplit() + ": " + ChatColor.WHITE + format(timer.split));
         player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.8f, 1.5f);
     }
 
@@ -288,7 +290,7 @@ public class PracticeTimers {
         String split = timer.split >= 0 ? ChatColor.GRAY + "  split " + format(timer.split) : "";
         String teamTime = teamTime(timer, now);
         player.sendTitle(ChatColor.GREEN + format(time), pb, 5, 50, 15);
-        player.sendMessage(ChatColor.GREEN + timer.label + ": " + ChatColor.WHITE + format(time) + "  " + pb + split + teamTime);
+        Chat.success(player, timer.label + ": " + ChatColor.WHITE + format(time) + "  " + pb + split + teamTime);
         player.playSound(player.getLocation(), record ? Sound.UI_TOAST_CHALLENGE_COMPLETE : Sound.ENTITY_PLAYER_LEVELUP, 1f, 1f);
         player.sendActionBar("");
         if (timer.team == null) return;
@@ -330,12 +332,12 @@ public class PracticeTimers {
     public void sendRecords(Player player) {
         ConfigurationSection section = records.getConfigurationSection(player.getUniqueId().toString());
         if (section == null || section.getKeys(false).isEmpty()) {
-            player.sendMessage(ChatColor.GRAY + "No practice PBs yet. A /srp practice tp starts a timer.");
+            Chat.hint(player, "No practice PBs yet. A /srp practice tp starts a timer.");
             return;
         }
-        player.sendMessage(ChatColor.GREEN + "Practice PBs:");
+        Chat.success(player, "Practice PBs:");
         section.getKeys(false).stream().sorted().forEach(key ->
-                player.sendMessage(ChatColor.YELLOW + "  " + key.replace('-', ' ') + ChatColor.WHITE + " " + format(section.getLong(key))));
+                Chat.info(player, "  " + key.replace('-', ' ') + ChatColor.WHITE + " " + format(section.getLong(key))));
     }
 
     private void tick() {
@@ -360,7 +362,7 @@ public class PracticeTimers {
             long elapsed = now - timer.startedAt;
             if (elapsed > MAX_RUN_MS) {
                 player.sendActionBar("");
-                player.sendMessage(ChatColor.GRAY + "Timer stopped after 30 minutes.");
+                Chat.hint(player, "Timer stopped after 30 minutes.");
                 leaveTeam(entry.getKey(), timer);
                 return true;
             }
@@ -386,10 +388,6 @@ public class PracticeTimers {
 
     private void saveRecords() {
         if (!recordsWritable) return;
-        try {
-            records.save(recordsFile);
-        } catch (IOException e) {
-            plugin.getLogger().log(Level.WARNING, "Could not save practice-pbs.yml", e);
-        }
+        recordsFile.save(records);
     }
 }

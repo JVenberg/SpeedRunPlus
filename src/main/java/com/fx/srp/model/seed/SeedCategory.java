@@ -6,6 +6,7 @@ import lombok.Getter;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * Represents a category of seeds used for controlled or filtered world generation.
@@ -75,6 +76,13 @@ public class SeedCategory {
         public Optional<SeedType> op() {
             if (isOp()) return Optional.of(this);
             return Arrays.stream(values()).filter(type -> type.name().equals(name() + OP_SUFFIX)).findFirst();
+        }
+
+        /** A filtered type picked with equal chance among the OP or the plain ones. */
+        public static SeedType anyFiltered(boolean op) {
+            SeedType[] types = Arrays.stream(values()).filter(type -> type.isFiltered() && type.isOp() == op)
+                    .toArray(SeedType[]::new);
+            return types[ThreadLocalRandom.current().nextInt(types.length)];
         }
 
         /**

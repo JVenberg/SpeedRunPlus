@@ -1,5 +1,6 @@
 package com.fx.srp.managers.practice;
 
+import com.fx.srp.util.Tasks;
 import com.onarandombox.MultiverseCore.api.MVWorldManager;
 import com.onarandombox.MultiverseCore.api.MultiverseWorld;
 import com.onarandombox.MultiverseNetherPortals.MultiverseNetherPortals;
@@ -20,7 +21,6 @@ import org.bukkit.WorldBorder;
 import org.bukkit.block.Block;
 import org.bukkit.boss.BossBar;
 import org.bukkit.entity.Player;
-import org.bukkit.plugin.Plugin;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -59,7 +59,6 @@ public class PracticeGrounds {
         }
     }
 
-    private final Plugin plugin;
     @Getter private final String id;
     @Getter private final long seed;
     @Getter private final long created;
@@ -81,8 +80,7 @@ public class PracticeGrounds {
     private final List<UUID> worldIds = new ArrayList<>();
     private Location entry;
 
-    PracticeGrounds(Plugin plugin, String id, UUID owner, String ownerName, long seed, long created) {
-        this.plugin = plugin;
+    PracticeGrounds(String id, UUID owner, String ownerName, long seed, long created) {
         this.id = id;
         this.owner = owner;
         this.ownerName = ownerName;
@@ -203,8 +201,7 @@ public class PracticeGrounds {
         if (world == null) return;
         Location spawn = world.getSpawnLocation();
         loadAround(world, spawn.getBlockX() >> 4, spawn.getBlockZ() >> 4, 1).whenComplete((ignored, error) -> {
-            if (!plugin.isEnabled()) return;
-            Bukkit.getScheduler().runTask(plugin, () -> {
+            Tasks.run(() -> {
                 if (isReady() && world.equals(overworld())) callback.accept(entry());
             });
         });

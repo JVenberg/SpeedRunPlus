@@ -1,7 +1,9 @@
 package com.fx.srp.managers.gamemodes;
 
+import com.fx.srp.util.Chat;
+import com.fx.srp.util.Tasks;
 import com.fx.srp.SpeedRunPlus;
-import com.fx.srp.config.ConfigHandler;
+import com.fx.srp.config.Settings;
 import com.fx.srp.managers.GameManager;
 import com.fx.srp.managers.util.SplitManager;
 import com.fx.srp.managers.util.WorldFreezer;
@@ -12,7 +14,6 @@ import com.fx.srp.model.seed.SeedTypeDisplay;
 import com.fx.srp.util.ui.Bearing;
 import com.fx.srp.util.ui.SidebarView;
 import com.fx.srp.util.ui.TimerUtil;
-import lombok.AllArgsConstructor;
 import net.md_5.bungee.api.chat.ClickEvent;
 import net.md_5.bungee.api.chat.ComponentBuilder;
 import net.md_5.bungee.api.chat.HoverEvent;
@@ -49,16 +50,22 @@ import java.util.UUID;
  *
  * @param <T> the specific type of {@link Speedrun} this manager handles
  */
-@AllArgsConstructor
 public abstract class GameModeManager<T extends Speedrun> implements IGameModeManager {
 
-    protected final ConfigHandler configHandler = ConfigHandler.getInstance();
+    protected final Settings settings;
     protected final SpeedRunPlus plugin;
 
     protected final GameManager gameManager;
     protected final WorldManager worldManager;
 
     private static final int RESUME_COUNTDOWN_SECONDS = 3;
+
+    protected GameModeManager(SpeedRunPlus plugin, GameManager gameManager, WorldManager worldManager) {
+        this.settings = plugin.getSettings();
+        this.plugin = plugin;
+        this.gameManager = gameManager;
+        this.worldManager = worldManager;
+    }
 
     @Override
     public void abort(@NonNull Speedrun run, CommandSender sender, String reason) {
@@ -102,7 +109,7 @@ public abstract class GameModeManager<T extends Speedrun> implements IGameModeMa
         run.setState(Speedrun.State.COUNTDOWN);
         setWorldsFrozen(run, true);
         // Delay slightly to let the world load
-        Bukkit.getScheduler().runTaskLater(plugin, () -> start(run, players), 20L);
+        Tasks.later(() -> start(run, players), 20L);
     }
 
     private void start(T run, Collection<Speedrunner> players) {
@@ -110,7 +117,7 @@ public abstract class GameModeManager<T extends Speedrun> implements IGameModeMa
         run.initializeTimers();
 
         new BukkitRunnable() {
-            /* default */ int seconds = configHandler.getTimerCountdown();
+            /* default */ int seconds = settings.countdownSeconds;
 
             @Override
             public void run() {
@@ -145,7 +152,7 @@ public abstract class GameModeManager<T extends Speedrun> implements IGameModeMa
                 // Start text (title) and unfreeze
                 players.forEach(p -> {
                     p.getPlayer().sendTitle(ChatColor.GREEN + "GO!", "", 0, 40, 20);
-                    Bukkit.getScheduler().runTaskLater(plugin, () -> p.getPlayer().resetTitle(), 40L);
+                    Tasks.later(() -> p.getPlayer().resetTitle(), 40L);
                     p.unfreeze();
                 });
                 sendSeed(run, players);
@@ -202,7 +209,7 @@ public abstract class GameModeManager<T extends Speedrun> implements IGameModeMa
         worldManager.createWorldsForPlayers(List.of(player), seed, sets -> {
             WorldManager.WorldSet newWorldSet = sets.get(uuid);
 
-            Bukkit.getScheduler().runTask(plugin, () -> {
+            Tasks.run(() -> {
                 // Teleport- and reset state of player
                 player.teleport(newWorldSet.getSpawn());
                 speedrunner.resetState();
@@ -210,7 +217,7 @@ public abstract class GameModeManager<T extends Speedrun> implements IGameModeMa
                 // Unfreeze player & display title
                 speedrunner.unfreeze();
                 player.sendTitle(ChatColor.GREEN + "GO!", "", 0, 40, 20);
-                Bukkit.getScheduler().runTaskLater(plugin, player::resetTitle, 40L);
+                Tasks.later(player::resetTitle, 40L);
 
                 TimerUtil.createTimer(List.of(player), speedrunner.getStopWatch());
 
@@ -245,7 +252,7 @@ public abstract class GameModeManager<T extends Speedrun> implements IGameModeMa
         if (tracksSplits()) renderSidebar(run);
         gameManager.getSplitManager().stopTracking(run);
 
-        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+        Tasks.later(() -> {
             // Perform cleanup
             cleanupAfterRun(run, () ->
                     worldManager.deleteWorldsForPlayers(run.getSpeedrunners(), () -> {})
@@ -276,7 +283,7 @@ public abstract class GameModeManager<T extends Speedrun> implements IGameModeMa
         onWorldsDeleted.run();
 
         // Restore player states
-        Bukkit.getScheduler().runTask(plugin, () -> speedRunners.forEach(speedRunner -> {
+        Tasks.run(() -> speedRunners.forEach(speedRunner -> {
             speedRunner.restoreState();
             speedRunner.unfreeze();
         }));
@@ -294,8 +301,8 @@ public abstract class GameModeManager<T extends Speedrun> implements IGameModeMa
      * @param timeoutHandler the action to execute on timeout
      */
     protected void scheduleTimeoutTask(Speedrun run, Runnable timeoutHandler) {
-        long ticks = Math.max(0L, configHandler.getMaxRunTime() - run.getStopWatch().getTime()) / 50L;
-        BukkitTask task = Bukkit.getScheduler().runTaskLater(plugin, () -> {
+        long ticks = Math.max(0L, settings.maxRunTimeMs - run.getStopWatch().getTime()) / 50L;
+        BukkitTask task = Tasks.later(() -> {
             if (run.getState() == Speedrun.State.RUNNING) {
                 timeoutHandler.run();
             }
@@ -313,7 +320,7 @@ public abstract class GameModeManager<T extends Speedrun> implements IGameModeMa
      * @param tickAction the action to execute each tick
      */
     protected void scheduleRepeatingTickTask(T run, Consumer<T> tickAction) {
-        BukkitTask task = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+        BukkitTask task = Tasks.every(() -> {
             if (run.isInProgress()) {
                 tickAction.accept(run);
             }},
@@ -344,7 +351,7 @@ public abstract class GameModeManager<T extends Speedrun> implements IGameModeMa
             return;
         }
         if (run.getState() != Speedrun.State.RUNNING) {
-            by.sendMessage(ChatColor.RED + (run.getState() == Speedrun.State.PAUSED
+            Chat.error(by, (run.getState() == Speedrun.State.PAUSED
                     ? "The run is already paused." : "The run has not started yet."));
             return;
         }
@@ -392,7 +399,7 @@ public abstract class GameModeManager<T extends Speedrun> implements IGameModeMa
         run.setResumeTask(null);
         run.getOnlinePlayers().forEach(player -> {
             player.resetTitle();
-            if (message != null) player.sendMessage(ChatColor.YELLOW + message);
+            if (message != null) Chat.info(player, message);
         });
     }
 
@@ -407,17 +414,17 @@ public abstract class GameModeManager<T extends Speedrun> implements IGameModeMa
     @Override
     public void resume(Speedrun run, Player by) {
         if (run.getState() != Speedrun.State.PAUSED) {
-            by.sendMessage(ChatColor.RED + "The run is not paused.");
+            Chat.error(by, "The run is not paused.");
             return;
         }
         if (run.getResumeTask() != null) {
-            by.sendMessage(ChatColor.RED + "The run is already resuming.");
+            Chat.error(by, "The run is already resuming.");
             return;
         }
         int offline = run.getSpeedrunners().size() - run.getOnlineSpeedrunners().size();
         String without = offline > 0 ? " without " + offline + " offline " + (offline == 1 ? "player" : "players") : "";
         run.getOnlinePlayers().forEach(player ->
-                player.sendMessage(ChatColor.YELLOW + by.getName() + " is resuming the run" + without + "."));
+                Chat.info(player, by.getName() + " is resuming the run" + without + "."));
 
         run.setResumeTask(new BukkitRunnable() {
             /* default */ int seconds = RESUME_COUNTDOWN_SECONDS;
@@ -466,7 +473,7 @@ public abstract class GameModeManager<T extends Speedrun> implements IGameModeMa
             return;
         }
         run.getOnlinePlayers().stream().filter(player -> !player.equals(leaver)).forEach(player ->
-                player.sendMessage(ChatColor.GRAY + leaver.getName() + ChatColor.YELLOW + " left the game. Their spot in the run is saved."));
+                Chat.hint(player, leaver.getName() + ChatColor.YELLOW + " left the game. Their spot in the run is saved."));
     }
 
     @Override

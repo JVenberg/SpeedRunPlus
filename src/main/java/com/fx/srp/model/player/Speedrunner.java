@@ -9,16 +9,12 @@ import lombok.Setter;
 import org.apache.commons.lang.time.StopWatch;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
-import org.bukkit.advancement.Advancement;
-import org.bukkit.advancement.AdvancementProgress;
 import org.bukkit.entity.Player;
-import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Represents a player participating in a speedrun, tracking their state,
@@ -32,13 +28,6 @@ public class Speedrunner {
     // Null or stale while the player is offline
     private Player player;
 
-    // Saved pre-speedrun state
-    @Setter private ItemStack[] savedInventory;
-    @Setter private ItemStack[] savedArmor;
-    @Setter private Map<Advancement, Set<String>> savedAdvancements;
-    @Setter private int savedLevel;
-    @Setter private float savedExp;
-    @Setter private GameMode savedGameMode;
     private boolean playerFreeze;
 
     // In-run state kept while the run is stopped; applied when the player is back in it
@@ -150,20 +139,6 @@ public class Speedrunner {
     }
 
     /**
-     * Captures the player's current state (inventory, armor, level, experience,
-     * game mode, and advancements) to allow later restoration.
-     */
-    public void captureState(){
-        // Save the player state
-        setSavedGameMode(player.getGameMode());
-        setSavedInventory(clonePlayerInventory(player));
-        setSavedArmor(clonePlayerArmor(player));
-        setSavedLevel(getPlayerLevel(player));
-        setSavedExp(getExp(player));
-        setSavedAdvancements(clonePlayerAdvancements(player));
-    }
-
-    /**
      * Resets the player's state to a neutral baseline:
      * <ul>
      *     <li>GameMode set to SURVIVAL</li>
@@ -172,10 +147,10 @@ public class Speedrunner {
      *     <li>Inventory cleared</li>
      *     <li>Advancements revoked</li>
      * </ul>
-     * Prepares the player for a fresh speedrun attempt. The captured state is saved to disk first.
+     * Prepares the player for a fresh speedrun attempt, marking them for the lobby kit.
      */
     public void resetState(){
-        PlayerStateStore.getInstance().save(this);
+        PlayerStateStore.mark(player);
         clearState();
     }
 
@@ -188,15 +163,12 @@ public class Speedrunner {
         player.setScoreboard(Bukkit.getScoreboardManager().getNewScoreboard());
     }
 
-    /**
-     * Sends the player back to the lobby: run advancements revoked, then the lobby kit.
-     * If the player has logged out, their saved state stays on disk and is cleared when they next join.
-     */
+    /** Revokes run advancements and gives the lobby kit; offline players are cleared on join. */
     public void restoreState(){
         if (!isOnline()) return;
         LobbyKit.clearAdvancements(player);
         LobbyKit.apply(player);
-        PlayerStateStore.getInstance().delete(player.getUniqueId());
+        PlayerStateStore.clear(player.getUniqueId());
     }
 
     /** Whether this player object is the current login, not a disconnected one. */
@@ -207,33 +179,6 @@ public class Speedrunner {
     /* ==========================================================
      *                       HELPERS
      * ========================================================== */
-    private ItemStack[] clonePlayerArmor(Player player) {
-        return player.getInventory().getArmorContents().clone();
-    }
-
-    private ItemStack[] clonePlayerInventory(Player player){
-        return player.getInventory().getContents().clone();
-    }
-
-    private int getPlayerLevel(Player player){
-        return player.getLevel();
-    }
-
-    private float getExp(Player player){
-        return player.getExp();
-    }
-
-    private Map<Advancement, Set<String>> clonePlayerAdvancements(Player player){
-        Map<Advancement, Set<String>> advancements = new ConcurrentHashMap<>();
-        Bukkit.getServer().advancementIterator().forEachRemaining(advancement -> {
-            AdvancementProgress progress = player.getAdvancementProgress(advancement);
-            if (!progress.getAwardedCriteria().isEmpty()) {
-                advancements.put(advancement, new HashSet<>(progress.getAwardedCriteria()));
-            }
-        });
-        return advancements;
-    }
-
     private void resetPlayerStats(Player player){
         // Set survival
         player.setGameMode(GameMode.SURVIVAL);

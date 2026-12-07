@@ -1,7 +1,8 @@
 package com.fx.srp.managers.util;
 
+import com.fx.srp.util.Tasks;
 import com.fx.srp.SpeedRunPlus;
-import com.fx.srp.config.ConfigHandler;
+import com.fx.srp.config.Settings;
 import com.fx.srp.util.time.TimeFormatter;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -27,15 +28,11 @@ import java.util.stream.Collectors;
  *
  * <p>This manager tracks completed runs, stores them in a file, sorts them by completion
  * time, and updates an in-game podium using Armor Stands to display player heads and times.</p>
- *
- * <p>The leaderboard stores a maximum of 10 entries and automatically updates the
- * podium positions in the configured world.</p>
  */
 public class LeaderboardManager {
 
     private final Logger logger = Bukkit.getLogger();
-    private final ConfigHandler configHandler = ConfigHandler.getInstance();
-    private final SpeedRunPlus plugin;
+    private final Settings settings;
 
     private final File dataFile;
     private final List<RunEntry> leaderboard = new ArrayList<>();
@@ -70,7 +67,7 @@ public class LeaderboardManager {
      * @param plugin the main plugin instance
      */
     public LeaderboardManager(SpeedRunPlus plugin) {
-        this.plugin = plugin;
+        this.settings = plugin.getSettings();
         this.dataFile = new File(plugin.getDataFolder(), "leaderboard.yml");
         loadLeaderboard();
         updatePodium();
@@ -145,10 +142,10 @@ public class LeaderboardManager {
         }
 
         clearPodium();
-        List<Location> locations = new ArrayList<>(configHandler.getPodiumPositions().values());
-        World world = configHandler.getPodiumWorld();
+        List<Location> locations = settings.podiumPositions;
+        World world = Bukkit.getWorld(settings.podiumWorld);
 
-        Bukkit.getScheduler().runTask(plugin, () -> {
+        Tasks.run(() -> {
             int count = Math.min(leaderboard.size(), locations.size());
             for (int i = 0; i < count; i++) {
                 createPodiumEntry(leaderboard.get(i), locations.get(i), world);
@@ -158,8 +155,8 @@ public class LeaderboardManager {
 
     private void sortLeaderboard() {
         leaderboard.sort(Comparator.comparingLong(e -> e.time));
-        if (leaderboard.size() > configHandler.getLeaderboardMaxEntries()) {
-            leaderboard.subList(configHandler.getLeaderboardMaxEntries(), leaderboard.size()).clear();
+        if (leaderboard.size() > settings.podiumMax) {
+            leaderboard.subList(settings.podiumMax, leaderboard.size()).clear();
         }
     }
 
@@ -184,7 +181,7 @@ public class LeaderboardManager {
     }
 
     private void clearPodium() {
-        World world = configHandler.getPodiumWorld();
+        World world = Bukkit.getWorld(settings.podiumWorld);
         if (world == null) return;
 
         // Remove the armor stands tagged with the podium tag from the podium world
@@ -207,7 +204,7 @@ public class LeaderboardManager {
                 "spr_podium_time"
         );
 
-        World world = configHandler.getPodiumWorld();
+        World world = Bukkit.getWorld(settings.podiumWorld);
 
         // Remove the armor stands tagged with the old/legacy podium tags from the podium world
         int removalCount = 0;

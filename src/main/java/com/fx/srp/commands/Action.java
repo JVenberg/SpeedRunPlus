@@ -1,5 +1,6 @@
 package com.fx.srp.commands;
 
+import com.fx.srp.util.Chat;
 import cloud.commandframework.arguments.CommandArgument;
 import cloud.commandframework.arguments.standard.EnumArgument;
 import cloud.commandframework.arguments.standard.StringArgument;
@@ -10,7 +11,6 @@ import com.fx.srp.managers.gamemodes.CoopManager;
 import com.fx.srp.model.seed.SeedCategory;
 import com.fx.srp.util.ui.SidebarView;
 import lombok.Getter;
-import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -123,7 +123,7 @@ public enum Action {
         Optional<SeedCategory.SeedType> seedType = words.stream().findFirst().flatMap(word ->
                 Arrays.stream(SeedCategory.SeedType.values()).filter(type -> type.name().equalsIgnoreCase(word)).findFirst());
         if (words.size() > 1 || (!words.isEmpty() && seedType.isEmpty())) {
-            sender.sendMessage(ChatColor.RED + "Unknown seed type: " + String.join(" ", words) + ". " + SEED_TYPES_HINT);
+            Chat.error(sender, "Unknown seed type: " + String.join(" ", words) + ". " + SEED_TYPES_HINT);
             return;
         }
         if (gameManager.refusesNewRun(sender, gameMode)) return;

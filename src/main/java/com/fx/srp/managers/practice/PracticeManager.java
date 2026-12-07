@@ -1,5 +1,7 @@
 package com.fx.srp.managers.practice;
 
+import com.fx.srp.util.Chat;
+import com.fx.srp.util.Tasks;
 import com.fx.srp.SpeedRunPlus;
 import com.fx.srp.managers.GameManager;
 import com.fx.srp.managers.util.LobbyKit;
@@ -63,7 +65,6 @@ public class PracticeManager {
     public static final String NO_KIT = "no-kit";
     public static final String SOLO = "solo";
 
-    private final SpeedRunPlus plugin;
     private final GameManager gameManager;
     @Getter private final PracticeSets sets;
     private final FeatureLocator locator;
@@ -73,7 +74,7 @@ public class PracticeManager {
     private final NamespacedKey returnKey;
     private final NamespacedKey advancementsKey;
 
-    private final TriangulationManager triangulation = new TriangulationManager();
+    private final TriangulationManager triangulation;
 
     private final Map<UUID, Search> searches = new HashMap<>();
     private final Map<UUID, Start> lastStarts = new HashMap<>();
@@ -152,7 +153,7 @@ public class PracticeManager {
     }
 
     public PracticeManager(SpeedRunPlus plugin, GameManager gameManager) {
-        this.plugin = plugin;
+        this.triangulation = new TriangulationManager(plugin.getSettings());
         this.gameManager = gameManager;
         this.locator = new FeatureLocator(plugin);
         this.timers = new PracticeTimers(plugin);
@@ -237,11 +238,11 @@ public class PracticeManager {
     /** Sends a player in practice back to the lobby. */
     public void leave(Player player) {
         if (!isInGrounds(player)) {
-            player.sendMessage(ChatColor.RED + "You're not in your practice worlds.");
+            Chat.error(player, "You're not in your practice worlds.");
             return;
         }
         player.teleport(GameManager.lobbySpawn());
-        player.sendMessage(ChatColor.YELLOW + "Back in the lobby.");
+        Chat.info(player, "Back in the lobby.");
     }
 
     /** Sends the player, and their party unless {@code solo}, near a fresh structure. */
@@ -267,19 +268,19 @@ public class PracticeManager {
         World world = start == null || !start.landing.isWorldLoaded() ? null : start.landing.getWorld();
         Optional<PracticeGrounds> set = sets.byWorld(world).filter(found -> sets.resolves(player, found));
         if (start == null || set.isEmpty() || !sets.isCurrent(world)) {
-            player.sendMessage(ChatColor.YELLOW + "Nothing to retry yet. " + ChatColor.GRAY
+            Chat.info(player, "Nothing to retry yet. " + ChatColor.GRAY
                     + "Retry takes you back to where your last /srp practice tp put you.");
             return;
         }
         Search search = startSearch(player, solo);
         search.setId = set.get().getId();
         Location landing = start.landing;
-        PracticeGrounds.loadAround(world, landing.getBlockX() >> 4, landing.getBlockZ() >> 4, 1).whenComplete((ignored, error) -> sync(() -> {
+        PracticeGrounds.loadAround(world, landing.getBlockX() >> 4, landing.getBlockZ() >> 4, 1).whenComplete((ignored, error) -> Tasks.run(() -> {
             if (search.cancelled || !sets.isCurrent(world)) return;
             List<Player> movers = claim(search, set.get());
             if (movers.isEmpty()) return;
             if (error != null) {
-                movers.forEach(member -> member.sendMessage(ChatColor.RED + "The start took too long to load. Try again."));
+                movers.forEach(member -> Chat.error(member, "The start took too long to load. Try again."));
                 return;
             }
             begin(set.get(), movers, start, search.initiator, ChatColor.GREEN + "Retry: " + ChatColor.WHITE + start.label + ".");
@@ -289,29 +290,29 @@ public class PracticeManager {
     /** Replaces the player's inventory with a speedrun kit. */
     public void giveKit(Player player, String kitId) {
         if (!isInGrounds(player)) {
-            player.sendMessage(ChatColor.RED + "Kits only work in your practice worlds: /srp practice");
+            Chat.error(player, "Kits only work in your practice worlds: /srp practice");
             return;
         }
         Optional<PracticeKit> kit = PracticeKit.byId(kitId);
         if (kit.isEmpty()) {
-            player.sendMessage(ChatColor.RED + "Unknown kit: " + kitId + ". Try " + Arrays.stream(PracticeKit.values())
+            Chat.error(player, "Unknown kit: " + kitId + ". Try " + Arrays.stream(PracticeKit.values())
                     .map(PracticeKit::id).collect(Collectors.joining(", ")) + ".");
             return;
         }
         kit.get().give(player);
-        player.sendMessage(ChatColor.GREEN + "Kit for " + kit.get().getDescription() + ".");
+        Chat.success(player, "Kit for " + kit.get().getDescription() + ".");
     }
 
     /** Pulls the party here; with a timer going, they join the attempt. */
     public void bringParty(Player player) {
         Optional<PracticeGrounds> set = sets.byWorld(player.getWorld()).filter(found -> sets.resolves(player, found));
         if (set.isEmpty() || !set.get().isReady()) {
-            player.sendMessage(ChatColor.RED + "Go to your practice worlds first: /srp practice");
+            Chat.error(player, "Go to your practice worlds first: /srp practice");
             return;
         }
         List<UUID> party = gameManager.partyOf(player).orElse(List.of());
         if (party.size() <= 1) {
-            player.sendMessage(ChatColor.RED + "You're not in a coop party. Invite friends with /srp coop request <name>.");
+            Chat.error(player, "You're not in a coop party. Invite friends with /srp coop request <name>.");
             return;
         }
         List<String> brought = new ArrayList<>();
@@ -334,20 +335,20 @@ public class PracticeManager {
             member.teleport(here);
             brought.add(member.getName());
             if (team.isEmpty()) {
-                member.sendMessage(ChatColor.GRAY + player.getName() + ChatColor.YELLOW + " brought you to their practice spot.");
+                Chat.hint(member, player.getName() + ChatColor.YELLOW + " brought you to their practice spot.");
                 continue;
             }
             String kit = equip(member, start);
             lastStarts.put(uuid, start);
             eyeThrows.remove(uuid);
-            member.sendMessage(ChatColor.GRAY + player.getName() + ChatColor.YELLOW + " brought you into their "
+            Chat.hint(member, player.getName() + ChatColor.YELLOW + " brought you into their "
                     + start.label + " attempt. " + kit);
             timers.arm(member, start.feature.getGoal(), start.key, start.label, start.target, team.get());
         }
         String joined = team.isPresent() ? " into your " + start.label + " attempt" : "";
-        if (!brought.isEmpty()) player.sendMessage(ChatColor.GREEN + "Brought " + String.join(", ", brought) + joined + ".");
-        if (!skipped.isEmpty()) player.sendMessage(ChatColor.GRAY + "Busy, so not brought: " + String.join(", ", skipped) + ".");
-        if (brought.isEmpty() && skipped.isEmpty()) player.sendMessage(ChatColor.GRAY + "Nobody from your party is online.");
+        if (!brought.isEmpty()) Chat.success(player, "Brought " + String.join(", ", brought) + joined + ".");
+        if (!skipped.isEmpty()) Chat.hint(player, "Busy, so not brought: " + String.join(", ", skipped) + ".");
+        if (brought.isEmpty() && skipped.isEmpty()) Chat.hint(player, "Nobody from your party is online.");
     }
 
     /** Shows the player's practice personal bests. */
@@ -358,7 +359,7 @@ public class PracticeManager {
     /** Rebuilds under the old name that older clients still send. */
     public void reset(Player player, String answer) {
         if (answer != null) {
-            player.sendMessage(ChatColor.YELLOW + "Votes are gone: anyone in your party can rebuild your practice worlds with "
+            Chat.info(player, "Votes are gone: anyone in your party can rebuild your practice worlds with "
                     + ChatColor.WHITE + "/srp practice rebuild" + ChatColor.YELLOW + ", and others inside get a few seconds to cancel.");
             return;
         }
@@ -378,21 +379,21 @@ public class PracticeManager {
         }
         PracticeGrounds set = found.get();
         if (rebuilds.containsKey(set.getId())) {
-            player.sendMessage(ChatColor.RED + "A rebuild is already counting down. " + ChatColor.GRAY + "/srp practice rebuild cancel stops it.");
+            Chat.error(player, "A rebuild is already counting down. " + ChatColor.GRAY + "/srp practice rebuild cancel stops it.");
             return;
         }
         if (set.getState() != PracticeGrounds.State.READY && set.getState() != PracticeGrounds.State.UNLOADED) {
-            player.sendMessage(ChatColor.RED + "Your practice worlds are busy (" + sets.status(set) + "). Try again when they're ready.");
+            Chat.error(player, "Your practice worlds are busy (" + sets.status(set) + "). Try again when they're ready.");
             return;
         }
         long wait = lastRebuild.getOrDefault(set.getOwner(), 0L) + sets.getSettings().getRebuildCooldownSeconds() * 1000L
                 - System.currentTimeMillis();
         if (wait > 0) {
-            player.sendMessage(ChatColor.RED + "Your practice worlds were just rebuilt. Try again in " + (wait + 999) / 1000 + " seconds.");
+            Chat.error(player, "Your practice worlds were just rebuilt. Try again in " + (wait + 999) / 1000 + " seconds.");
             return;
         }
         if (set.getState() == PracticeGrounds.State.UNLOADED && !sets.reserveSlot()) {
-            player.sendMessage(ChatColor.RED + sets.fullMessage(true));
+            Chat.error(player, sets.fullMessage(true));
             return;
         }
         List<Player> others = set.players().stream().filter(other -> other != player).collect(Collectors.toList());
@@ -402,7 +403,7 @@ public class PracticeManager {
             return;
         }
         PendingRebuild pending = new PendingRebuild(player.getUniqueId(), seed, System.currentTimeMillis() + delay * 1000L);
-        pending.task = Bukkit.getScheduler().runTaskLater(plugin, () -> {
+        pending.task = Tasks.later(() -> {
             if (rebuilds.remove(set.getId(), pending) && set.isReady()) doRebuild(set, pending.seed, pending.requester);
         }, delay * 20L);
         rebuilds.put(set.getId(), pending);
@@ -417,11 +418,11 @@ public class PracticeManager {
         Optional<PracticeGrounds> set = sets.forPlayer(player);
         PendingRebuild pending = set.map(found -> rebuilds.remove(found.getId())).orElse(null);
         if (pending == null) {
-            player.sendMessage(ChatColor.RED + "There's no rebuild to cancel.");
+            Chat.error(player, "There's no rebuild to cancel.");
             return;
         }
         pending.task.cancel();
-        rebuildAudience(set.get()).forEach(member -> member.sendMessage(ChatColor.GRAY + player.getName()
+        rebuildAudience(set.get()).forEach(member -> Chat.hint(member, player.getName()
                 + ChatColor.YELLOW + " cancelled the rebuild."));
     }
 
@@ -446,7 +447,7 @@ public class PracticeManager {
             sets.whenReady(fresh, player, set -> set.entry(entry -> {
                 if (!player.isOnline() || !canEnter(player) || !sets.resolves(player, set)) return;
                 moveAlive(player, entry);
-                player.sendMessage(ChatColor.GREEN + "New practice worlds are ready. " + ChatColor.GRAY + "Seed " + set.getSeed() + ".");
+                Chat.success(player, "New practice worlds are ready. " + ChatColor.GRAY + "Seed " + set.getSeed() + ".");
             }), () -> { });
         }));
     }
@@ -465,15 +466,15 @@ public class PracticeManager {
         Optional<PracticeGrounds> set = sets.forPlayer(player);
         String slots = sets.used() + "/" + sets.getSettings().getMaxLoadedSets();
         if (set.isEmpty()) {
-            player.sendMessage(ChatColor.YELLOW + "You have no practice worlds yet. " + ChatColor.GRAY + "/srp practice builds them. Slots in use: " + slots + ".");
+            Chat.info(player, "You have no practice worlds yet. " + ChatColor.GRAY + "/srp practice builds them. Slots in use: " + slots + ".");
             return;
         }
         PracticeGrounds found = set.get();
         String owner = found.getOwner().equals(player.getUniqueId()) ? "yours" : found.getOwnerName() + "'s";
-        player.sendMessage(ChatColor.GREEN + "Practice worlds " + found.getId() + ChatColor.WHITE + " (" + owner + "): "
+        Chat.success(player, "Practice worlds " + found.getId() + ChatColor.WHITE + " (" + owner + "): "
                 + describe(sets.status(found)) + ", seed " + found.getSeed()
                 + (found.getOverworldHalf() > 0 ? ", border " + (int) found.getOverworldHalf() + " blocks out" : "") + ".");
-        player.sendMessage(ChatColor.GRAY + "Slots in use: " + slots + ". Empty worlds unload after "
+        Chat.hint(player, "Slots in use: " + slots + ". Empty worlds unload after "
                 + duration(sets.getSettings().getUnloadAfterSeconds()) + " and are deleted after "
                 + sets.getSettings().getDeleteAfterHours() + " h unused.");
     }
@@ -502,7 +503,7 @@ public class PracticeManager {
         long now = System.currentTimeMillis();
         for (PracticeGrounds set : all) {
             String players = set.players().stream().map(Player::getName).collect(Collectors.joining(", "));
-            sender.sendMessage(ChatColor.YELLOW + set.getId() + ChatColor.WHITE + " " + set.getOwnerName() + ": " + set.getState().name().toLowerCase(Locale.ROOT)
+            Chat.info(sender, set.getId() + ChatColor.WHITE + " " + set.getOwnerName() + ": " + set.getState().name().toLowerCase(Locale.ROOT)
                     + ", used " + duration((int) ((now - set.getLastUsed()) / 1000)) + " ago"
                     + (players.isEmpty() ? "" : ", inside: " + players));
         }
@@ -511,29 +512,29 @@ public class PracticeManager {
     public void adminUnload(CommandSender sender, String id) {
         Optional<PracticeGrounds> set = sets.byId(id);
         if (set.isEmpty() || set.get().getState() != PracticeGrounds.State.READY) {
-            sender.sendMessage(ChatColor.RED + "No loaded practice set " + id + ".");
+            Chat.error(sender, "No loaded practice set " + id + ".");
             return;
         }
         set.get().players().forEach(player -> {
             moveAlive(player, GameManager.lobbySpawn());
-            player.sendMessage(ChatColor.YELLOW + "An admin unloaded your practice worlds. They load again when you go back in.");
+            Chat.info(player, "An admin unloaded your practice worlds. They load again when you go back in.");
         });
         sets.unload(set.get(), false);
-        sender.sendMessage(ChatColor.GREEN + "Unloading practice set " + id + ".");
+        Chat.success(sender, "Unloading practice set " + id + ".");
     }
 
     public void adminDelete(CommandSender sender, String id) {
         Optional<PracticeGrounds> set = sets.byId(id).filter(found -> found.getState() != PracticeGrounds.State.DELETING);
         if (set.isEmpty()) {
-            sender.sendMessage(ChatColor.RED + "No practice set " + id + ".");
+            Chat.error(sender, "No practice set " + id + ".");
             return;
         }
         set.get().players().forEach(player -> {
             moveAlive(player, GameManager.lobbySpawn());
-            player.sendMessage(ChatColor.YELLOW + "An admin deleted your practice worlds.");
+            Chat.info(player, "An admin deleted your practice worlds.");
         });
         sets.delete(set.get(), "deleted by " + sender.getName());
-        sender.sendMessage(ChatColor.GREEN + "Deleting practice set " + id + ".");
+        Chat.success(sender, "Deleting practice set " + id + ".");
     }
 
     /* ==========================================================
@@ -553,7 +554,7 @@ public class PracticeManager {
             if (!isInGrounds(player)) return;
             sets.byWorld(player.getWorld()).ifPresent(left::add);
             player.teleport(GameManager.lobbySpawn());
-            player.sendMessage(ChatColor.YELLOW + "You left your practice worlds for your run.");
+            Chat.info(player, "You left your practice worlds for your run.");
         });
         left.forEach(sets::releasedForRun);
     }
@@ -579,7 +580,7 @@ public class PracticeManager {
         PersistentDataContainer data = player.getPersistentDataContainer();
         if (isInGrounds(player)) {
             data.remove(returnKey);
-            player.sendMessage(ChatColor.YELLOW + "You're in your practice worlds. " + ChatColor.GRAY
+            Chat.info(player, "You're in your practice worlds. " + ChatColor.GRAY
                     + "/srp practice for the menu, /srp practice leave for the lobby.");
             return true;
         }
@@ -631,7 +632,7 @@ public class PracticeManager {
                 ready.entry(entry -> arrive(player, entry));
                 return;
             }
-            PracticeGrounds.loadAround(world, to.getBlockX() >> 4, to.getBlockZ() >> 4, 1).whenComplete((ignored, error) -> sync(() -> {
+            PracticeGrounds.loadAround(world, to.getBlockX() >> 4, to.getBlockZ() >> 4, 1).whenComplete((ignored, error) -> Tasks.run(() -> {
                 if (ready.isReady()) arrive(player, to);
                 else giveUp.run();
             }));
@@ -640,7 +641,7 @@ public class PracticeManager {
             returning.remove(uuid);
             return false;
         }
-        player.sendMessage(ChatColor.YELLOW + "Taking you back to your practice worlds...");
+        Chat.info(player, "Taking you back to your practice worlds...");
         return true;
     }
 
@@ -654,7 +655,7 @@ public class PracticeManager {
         player.teleport(to);
         returning.remove(uuid);
         player.getPersistentDataContainer().remove(returnKey);
-        player.sendMessage(ChatColor.GREEN + "Back in your practice worlds.");
+        Chat.success(player, "Back in your practice worlds.");
     }
 
     private void rememberReturn(Player player) {
@@ -689,7 +690,7 @@ public class PracticeManager {
         boolean practicing = own.isPresent() && own.get().contains(joiner.getWorld());
         if (practicing && sets.forOwner(leader).isEmpty()) {
             sets.transferOwner(own.get(), leader);
-            Optional.ofNullable(Bukkit.getPlayer(leader)).ifPresent(p -> p.sendMessage(ChatColor.GRAY + joiner.getName()
+            Optional.ofNullable(Bukkit.getPlayer(leader)).ifPresent(p -> Chat.hint(p, joiner.getName()
                     + ChatColor.YELLOW + "'s practice worlds are now your party's: /srp practice"));
             return;
         }
@@ -698,7 +699,7 @@ public class PracticeManager {
         Optional<PracticeGrounds> partySet = sets.forOwner(leader).filter(PracticeGrounds::isReady);
         if (lead != null && partySet.isPresent() && partySet.get().contains(lead.getWorld()) && !lead.isDead()) {
             moveAlive(joiner, lead.getLocation());
-            joiner.sendMessage(ChatColor.YELLOW + "You joined " + lead.getName() + " in your party's practice worlds. "
+            Chat.info(joiner, "You joined " + lead.getName() + " in your party's practice worlds. "
                     + ChatColor.GRAY + "Your own are kept for when you practice alone.");
             return;
         }
@@ -812,7 +813,7 @@ public class PracticeManager {
             return;
         }
         event.setCancelled(true);
-        event.getPlayer().sendMessage(ChatColor.RED + "That portal doesn't lead anywhere in your practice worlds.");
+        Chat.error(event.getPlayer(), "That portal doesn't lead anywhere in your practice worlds.");
     }
 
     // Where vanilla would send the player, but in this set's worlds
@@ -872,19 +873,16 @@ public class PracticeManager {
 
     private boolean refuses(Player player) {
         if (gameManager.isInRun(player)) {
-            player.sendMessage(ChatColor.RED + "You're in a run. Stop or finish it before practicing.");
+            Chat.error(player, "You're in a run. Stop or finish it before practicing.");
             return true;
         }
         if (!isInGrounds(player) && !isInLobby(player)) {
-            player.sendMessage(ChatColor.RED + "Practice starts from the lobby.");
+            Chat.error(player, "Practice starts from the lobby.");
             return true;
         }
         return false;
     }
 
-    private void sync(Runnable task) {
-        if (plugin.isEnabled()) Bukkit.getScheduler().runTask(plugin, task);
-    }
 
     // A player on the death screen can't be teleported, and would keep a world from unloading
     private static void moveAlive(Player player, Location to) {
@@ -915,7 +913,7 @@ public class PracticeManager {
         player.setGameMode(GameMode.SURVIVAL);
         player.setScoreboard(Bukkit.getScoreboardManager().getMainScoreboard());
         // Multiverse applies the world's game mode a tick after a world change
-        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+        Tasks.later(() -> {
             if (player.isOnline() && isInGrounds(player)) player.setGameMode(GameMode.SURVIVAL);
         }, 5L);
     }
@@ -945,13 +943,13 @@ public class PracticeManager {
         World landWorld = feature.isNether() ? set.nether() : set.overworld();
         String what = choice.type != null ? choice.type.id() + " bastion"
                 : feature.isHunt() ? "stronghold and a start far from it" : feature.getDisplayName();
-        members(search).forEach(member -> member.sendMessage(ChatColor.GRAY + "Looking for a " + what + "..."));
+        members(search).forEach(member -> Chat.hint(member, "Looking for a " + what + "..."));
         search.job = locator.locate(world, landWorld, feature, choice.type, (result, error) -> {
             if (search.cancelled || !sets.isCurrent(world) || !sets.isCurrent(landWorld)) return;
             List<Player> movers = claim(search, set);
             if (movers.isEmpty()) return;
             if (error != null) {
-                movers.forEach(member -> member.sendMessage(ChatColor.RED + error));
+                movers.forEach(member -> Chat.error(member, error));
                 return;
             }
             Start start = new Start(feature, result.getLanding(), result.getTarget(), result.getBastionType(), choice.noKit);
@@ -976,12 +974,12 @@ public class PracticeManager {
 
     private void teleportToEnd(Search search, PracticeGrounds set, boolean noKit) {
         World end = set.end();
-        PracticeGrounds.loadAround(end, 6, 0, 1).whenComplete((ignored, error) -> sync(() -> {
+        PracticeGrounds.loadAround(end, 6, 0, 1).whenComplete((ignored, error) -> Tasks.run(() -> {
             if (search.cancelled || !sets.isCurrent(end)) return;
             List<Player> movers = claim(search, set);
             if (movers.isEmpty()) return;
             if (error != null) {
-                movers.forEach(member -> member.sendMessage(ChatColor.RED + "The End took too long to load. Try again."));
+                movers.forEach(member -> Chat.error(member, "The End took too long to load. Try again."));
                 return;
             }
             Start start = new Start(PracticeFeature.END, new Location(end, 100.5, 49, 0.5, 90f, 0f), null, null, noKit);
@@ -1050,13 +1048,13 @@ public class PracticeManager {
 
     private void bringDragonBack(World end) {
         // The fight only knows whether the dragon is dead once a player has been nearby for a moment
-        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+        Tasks.later(() -> {
             DragonBattle battle = end.getEnderDragonBattle();
             if (battle == null || !sets.isCurrent(end) || end.getPlayers().isEmpty()) return;
             if (battle.hasBeenPreviouslyKilled() && battle.getEnderDragon() == null
                     && end.getEntitiesByClass(EnderDragon.class).isEmpty()
                     && battle.getRespawnPhase() == DragonBattle.RespawnPhase.NONE && respawnDragon(end, battle)) {
-                end.getPlayers().forEach(p -> p.sendMessage(ChatColor.YELLOW + "The dragon is coming back."));
+                end.getPlayers().forEach(p -> Chat.info(p, "The dragon is coming back."));
             }
         }, 100L);
     }
@@ -1105,7 +1103,7 @@ public class PracticeManager {
             if (eligible(member)) join(search, member);
             else busy.add(member.getName());
         }
-        if (!busy.isEmpty()) player.sendMessage(ChatColor.GRAY + "Busy, so not coming along: " + String.join(", ", busy) + ".");
+        if (!busy.isEmpty()) Chat.hint(player, "Busy, so not coming along: " + String.join(", ", busy) + ".");
         return search;
     }
 
@@ -1141,8 +1139,8 @@ public class PracticeManager {
     private static void tellParty(Player leader, List<Player> movers, String what) {
         List<String> others = movers.stream().filter(member -> member != leader).map(Player::getName).collect(Collectors.toList());
         if (others.isEmpty()) return;
-        movers.stream().filter(member -> member != leader).forEach(member -> member.sendMessage(ChatColor.GRAY + leader.getName() + what));
-        leader.sendMessage(ChatColor.GRAY + "Took " + String.join(", ", others) + " along.");
+        movers.stream().filter(member -> member != leader).forEach(member -> Chat.hint(member, leader.getName() + what));
+        Chat.hint(leader, "Took " + String.join(", ", others) + " along.");
     }
 
     private Optional<Choice> parse(Player player, String first, List<String> options) {
@@ -1151,12 +1149,12 @@ public class PracticeManager {
         words.addAll(options);
         Optional<String> place = words.stream().filter(word -> !isFlag(word)).findFirst();
         if (place.isEmpty()) {
-            player.sendMessage(ChatColor.RED + "Where to? Try " + String.join(", ", featureSuggestions()) + ".");
+            Chat.error(player, "Where to? Try " + String.join(", ", featureSuggestions()) + ".");
             return Optional.empty();
         }
         Optional<PracticeFeature> feature = PracticeFeature.byId(place.get());
         if (feature.isEmpty()) {
-            player.sendMessage(ChatColor.RED + "Unknown place: " + place.get() + ". Try " + String.join(", ", featureSuggestions()) + ".");
+            Chat.error(player, "Unknown place: " + place.get() + ". Try " + String.join(", ", featureSuggestions()) + ".");
             return Optional.empty();
         }
         Choice choice = new Choice(feature.get());
@@ -1175,10 +1173,10 @@ public class PracticeManager {
             } else if (choice.feature == PracticeFeature.STRONGHOLD && (word.equals("blind") || word.equals("nether"))) {
                 choice.feature = PracticeFeature.BLIND;
             } else if (type.isPresent()) {
-                player.sendMessage(ChatColor.RED + "Only bastions take a type: treasure, bridge, hoglin or housing.");
+                Chat.error(player, "Only bastions take a type: treasure, bridge, hoglin or housing.");
                 return Optional.empty();
             } else {
-                player.sendMessage(ChatColor.RED + "Unknown option: " + option + ". Add "
+                Chat.error(player, "Unknown option: " + option + ". Add "
                         + String.join(", ", optionSuggestions(place.get(), List.of())) + ".");
                 return Optional.empty();
             }
@@ -1225,7 +1223,7 @@ public class PracticeManager {
 
     private void sendMenu(Player player) {
         String id = sets.byWorld(player.getWorld()).map(set -> " " + set.getId()).orElse("");
-        player.sendMessage(ChatColor.GREEN + "Practice worlds" + id + ChatColor.WHITE
+        Chat.success(player, "Practice worlds" + id + ChatColor.WHITE
                 + ": natural worlds for you and your party, walled in by the world border.");
         TextComponent places = new TextComponent(ChatColor.YELLOW + "Go to: ");
         Arrays.stream(PracticeFeature.values()).forEach(feature -> {
@@ -1241,7 +1239,7 @@ public class PracticeManager {
             bastions.addExtra(" ");
         });
         player.spigot().sendMessage(bastions);
-        player.sendMessage(ChatColor.GRAY + "Teleports bring your party and swap in the matching kit. Add "
+        Chat.hint(player, "Teleports bring your party and swap in the matching kit. Add "
                 + ChatColor.WHITE + SOLO + ChatColor.GRAY + " to go alone, or " + ChatColor.WHITE + NO_KIT
                 + ChatColor.GRAY + " to keep your inventory.");
         TextComponent kits = new TextComponent(ChatColor.YELLOW + "Kits: ");

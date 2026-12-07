@@ -1,11 +1,11 @@
 package com.fx.srp.listeners;
 
+import com.fx.srp.util.Chat;
 import com.fx.srp.commands.Action;
 import com.fx.srp.commands.GameMode;
 import com.fx.srp.managers.GameManager;
 import com.fx.srp.model.run.Speedrun;
 import lombok.AllArgsConstructor;
-import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -143,6 +143,6 @@ public class CommandListener implements Listener {
 
     private void block(PlayerCommandPreprocessEvent event, Player player, String reason) {
         event.setCancelled(true);
-        player.sendMessage(ChatColor.RED + reason);
+        Chat.error(player, reason);
     }
 }

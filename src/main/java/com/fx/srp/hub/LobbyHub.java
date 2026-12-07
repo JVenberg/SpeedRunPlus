@@ -1,5 +1,8 @@
 package com.fx.srp.hub;
 
+import com.fx.srp.util.Chat;
+import com.fx.srp.util.YamlStore;
+import com.fx.srp.util.Tasks;
 import cloud.commandframework.CommandManager;
 import cloud.commandframework.keys.SimpleCloudKey;
 import cloud.commandframework.permission.PredicatePermission;
@@ -13,7 +16,6 @@ import com.fx.srp.managers.practice.PracticeTimers;
 import com.onarandombox.MultiverseCore.api.MVWorldManager;
 import com.onarandombox.MultiverseCore.api.MultiverseWorld;
 import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
 import org.bukkit.Chunk;
 import org.bukkit.GameRule;
 import org.bukkit.HeightMap;
@@ -36,8 +38,6 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.scheduler.BukkitTask;
 
-import java.io.File;
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -47,7 +47,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.logging.Level;
 import java.util.stream.Collectors;
 
 /**
@@ -71,7 +70,7 @@ public final class LobbyHub {
     private final Map<String, BlockData> blockData = new HashMap<>();
     private final NamespacedKey stationKey;
     private final NamespacedKey labelKey;
-    private final File file;
+    private final YamlStore file;
     private final YamlConfiguration saved;
     private final HubListener listener;
     private final List<ArmorStand> labels = new ArrayList<>();
@@ -85,8 +84,8 @@ public final class LobbyHub {
         this.worlds = worlds;
         this.stationKey = new NamespacedKey(plugin, "hub_station");
         this.labelKey = new NamespacedKey(plugin, "hub_label");
-        this.file = new File(plugin.getDataFolder(), "hub.yml");
-        this.saved = YamlConfiguration.loadConfiguration(file);
+        this.file = new YamlStore(plugin.getDataFolder(), "hub.yml");
+        this.saved = file.read();
         for (HubSign sign : HubSign.values()) {
             if (sign.action != HubLayout.Action.NONE) sign.mounts.forEach(mount -> stations.put(mount.pos, sign));
         }
@@ -102,7 +101,7 @@ public final class LobbyHub {
         if (!plugin.getConfig().getBoolean("hub.enabled", true)) return;
         origin = savedOrigin();
         gameManager.getPracticeManager().getTimers().onRecord(this::refreshRecords);
-        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+        Tasks.later(() -> {
             if (origin.isPresent() && saved.getInt("version") == VERSION) activate();
             else rebuild(Bukkit.getConsoleSender());
         }, 40L);
@@ -118,7 +117,7 @@ public final class LobbyHub {
     /** Clears the hub's volume and builds it again, over the next few seconds. */
     public void rebuild(CommandSender sender) {
         if (build.isPresent()) {
-            sender.sendMessage(ChatColor.RED + "The hub is already being built.");
+            Chat.error(sender, "The hub is already being built.");
             return;
         }
         World world = lobby();
@@ -127,7 +126,7 @@ public final class LobbyHub {
         Build job = new Build(sender, steps(at));
         build = Optional.of(job);
         job.runTaskTimer(plugin, 1L, 1L);
-        sender.sendMessage(ChatColor.YELLOW + "Building the lobby hub at " + at.getBlockX() + ", " + at.getBlockY() + ", " + at.getBlockZ() + "...");
+        Chat.info(sender, "Building the lobby hub at " + at.getBlockX() + ", " + at.getBlockY() + ", " + at.getBlockZ() + "...");
     }
 
     public void registerCommands(CommandManager<CommandSender> manager) {
@@ -316,7 +315,7 @@ public final class LobbyHub {
         String seconds = String.format(Locale.ROOT, "%.1f", (System.currentTimeMillis() - job.startedAt) / 1000.0);
         plugin.getLogger().info("Hub v" + VERSION + " built at " + at.getBlockX() + "," + at.getBlockY() + "," + at.getBlockZ()
                 + " in " + seconds + "s: " + job.changed + " blocks changed, cleared " + describe(job.cleared));
-        job.sender.sendMessage(ChatColor.GREEN + "Lobby hub built in " + seconds + "s (" + job.changed + " blocks changed).");
+        Chat.success(job.sender, "Lobby hub built in " + seconds + "s (" + job.changed + " blocks changed).");
     }
 
     // Multiverse sends first-time players to its own spawn, not the vanilla one
@@ -351,11 +350,7 @@ public final class LobbyHub {
         saved.set("origin.x", at.getBlockX());
         saved.set("origin.y", at.getBlockY());
         saved.set("origin.z", at.getBlockZ());
-        try {
-            saved.save(file);
-        } catch (IOException e) {
-            plugin.getLogger().log(Level.WARNING, "Could not save hub.yml", e);
-        }
+        file.save(saved);
     }
 
     /* ==========================================================
@@ -368,7 +363,7 @@ public final class LobbyHub {
         refreshRecords();
         listener.refreshParkourTop();
         refresher.ifPresent(BukkitTask::cancel);
-        refresher = Optional.of(Bukkit.getScheduler().runTaskTimer(plugin, this::refresh, REFRESH_TICKS, REFRESH_TICKS));
+        refresher = Optional.of(Tasks.every(this::refresh, REFRESH_TICKS, REFRESH_TICKS));
     }
 
     private void refresh() {

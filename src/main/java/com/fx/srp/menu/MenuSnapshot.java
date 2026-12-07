@@ -2,7 +2,6 @@ package com.fx.srp.menu;
 
 import com.fx.srp.commands.Action;
 import com.fx.srp.commands.GameMode;
-import com.fx.srp.config.ConfigHandler;
 import com.fx.srp.managers.GameManager;
 import com.fx.srp.managers.gamemodes.CoopManager;
 import com.fx.srp.managers.gamemodes.MultiplayerGameModeManager;
@@ -75,7 +74,6 @@ public class MenuSnapshot {
 
     private final GameManager gameManager;
     private final PracticeManager practice;
-    private final ConfigHandler config = ConfigHandler.getInstance();
 
     public MenuSnapshot(GameManager gameManager) {
         this.gameManager = gameManager;
@@ -455,7 +453,7 @@ public class MenuSnapshot {
      * ========================================================== */
     private JsonArray seeds() {
         JsonArray seeds = new JsonArray();
-        seeds.add(seed("", "Default", config.isFilteredSeeds(), config.isFilteredSeeds()
+        seeds.add(seed("", "Default", gameManager.getSeedManager().isFiltered(), gameManager.getSeedManager().isFiltered()
                 ? "One of the filtered types, picked by the server's weights" : "A plain random seed"));
         SEED_TYPES.forEach(type -> seeds.add(seed(type.name().toLowerCase(Locale.ROOT), seedName(type),
                 type == SeedType.RANDOM || type.op().isPresent(), SEED_HINTS.get(type))));

@@ -1,5 +1,6 @@
 package com.fx.srp.managers.gamemodes;
 
+import com.fx.srp.util.Chat;
 import com.fx.srp.SpeedRunPlus;
 import com.fx.srp.managers.GameManager;
 import com.fx.srp.managers.util.WorldManager;
@@ -64,20 +65,19 @@ public class SoloManager extends GameModeManager<SoloSpeedrun> {
     public void start(Player player, SeedCategory.SeedType seedType, boolean op) {
         // If already in a speedrun
         if (gameManager.isInRun(player)) {
-            player.sendMessage(ChatColor.RED + "You are already in a speedrun!");
+            Chat.error(player, "You are already in a speedrun!");
             return;
         }
 
         StopWatch stopWatch = new StopWatch();
         Speedrunner runner = new Speedrunner(player, stopWatch);
-        runner.captureState();
 
         SoloSpeedrun soloSpeedrun = new SoloSpeedrun(GameMode.SOLO, runner, stopWatch, null);
         gameManager.registerRun(soloSpeedrun);
 
         initializeRun(soloSpeedrun);
 
-        player.sendMessage(ChatColor.YELLOW + "Creating the world...");
+        Chat.info(player, "Creating the world...");
         worldManager.createWorldsForPlayers(List.of(player), seedType, op, player::sendMessage, sets -> {
             // Get the set of worlds (overworld, nether, end)
             WorldManager.WorldSet worldSet = sets.get(player.getUniqueId());
@@ -118,14 +118,14 @@ public class SoloManager extends GameModeManager<SoloSpeedrun> {
         // If not already in a speedrun
         Optional<Speedrun> optional = gameManager.getActiveRun(player);
         if (optional.isEmpty()) {
-            player.sendMessage(ChatColor.RED + "You are not in a speedrun!");
+            Chat.error(player, "You are not in a speedrun!");
             return;
         }
 
         // Get the run
         SoloSpeedrun soloSpeedrun = (SoloSpeedrun) optional.get();
         if (soloSpeedrun.getState() != Speedrun.State.RUNNING) {
-            player.sendMessage(ChatColor.RED + (soloSpeedrun.getState() == Speedrun.State.PAUSED
+            Chat.error(player, (soloSpeedrun.getState() == Speedrun.State.PAUSED
                     ? "Resume the run before resetting it." : "Wait for the run to start before resetting it."));
             return;
         }
@@ -137,7 +137,7 @@ public class SoloManager extends GameModeManager<SoloSpeedrun> {
         // Get the seed of the existing world
         Long seed = soloSpeedrun.getSeed();
 
-        player.sendMessage(ChatColor.YELLOW + "Resetting the world...");
+        Chat.info(player, "Resetting the world...");
         Speedrunner speedrunner = soloSpeedrun.getSpeedrunners().get(0);
 
         recreateWorldsForReset(speedrunner, seed, () -> soloSpeedrun.setState(Speedrun.State.RUNNING));
@@ -159,7 +159,7 @@ public class SoloManager extends GameModeManager<SoloSpeedrun> {
         // If not already in a speedrun
         Optional<Speedrun> optional = gameManager.getActiveRun(winner);
         if (optional.isEmpty()) {
-            winner.sendMessage(ChatColor.RED + "You are not in a speedrun!");
+            Chat.error(winner, "You are not in a speedrun!");
             return;
         }
 

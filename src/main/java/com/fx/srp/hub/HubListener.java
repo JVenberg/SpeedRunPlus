@@ -1,5 +1,8 @@
 package com.fx.srp.hub;
 
+import com.fx.srp.util.Chat;
+import com.fx.srp.util.YamlStore;
+import com.fx.srp.util.Tasks;
 import com.fx.srp.commands.GameMode;
 import com.fx.srp.hub.HubLayout.HubSign;
 import com.fx.srp.hub.HubLayout.Pos;
@@ -41,8 +44,6 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
-import java.io.File;
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -52,7 +53,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.logging.Level;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -66,13 +66,12 @@ public final class HubListener implements Listener {
     private static final int MAX_INVITES = 12;
     private static final List<String> SEED_TYPES = List.of("village", "temple", "shipwreck", "ruined_portal", "mapless", "random");
 
-    private final JavaPlugin plugin;
     private final GameManager gameManager;
     private final LobbyHub hub;
     private final HubLayout layout;
     private final Map<UUID, Long> lastClick = new HashMap<>();
     private final Map<UUID, Attempt> attempts = new HashMap<>();
-    private final File parkourFile;
+    private final YamlStore parkourFile;
     private final YamlConfiguration parkourTimes;
     private final BukkitTask ticker;
 
@@ -92,13 +91,12 @@ public final class HubListener implements Listener {
     }
 
     HubListener(JavaPlugin plugin, GameManager gameManager, LobbyHub hub, HubLayout layout) {
-        this.plugin = plugin;
         this.gameManager = gameManager;
         this.hub = hub;
         this.layout = layout;
-        this.parkourFile = new File(plugin.getDataFolder(), "parkour.yml");
-        this.parkourTimes = YamlConfiguration.loadConfiguration(parkourFile);
-        this.ticker = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 2L, 2L);
+        this.parkourFile = new YamlStore(plugin.getDataFolder(), "parkour.yml");
+        this.parkourTimes = parkourFile.read();
+        this.ticker = Tasks.every(this::tick, 2L, 2L);
     }
 
     void shutdown() {
@@ -142,7 +140,7 @@ public final class HubListener implements Listener {
     }
 
     private void soloMenu(Player player) {
-        player.sendMessage(ChatColor.GREEN + "" + ChatColor.BOLD + "Solo run" + ChatColor.GRAY + ": you against the dragon. Pick a seed:");
+        Chat.success(player, "" + ChatColor.BOLD + "Solo run" + ChatColor.GRAY + ": you against the dragon. Pick a seed:");
         List<BaseComponent> buttons = new ArrayList<>();
         buttons.add(button("Default", "/srp solo start", ChatColor.GREEN));
         SEED_TYPES.forEach(type -> buttons.add(button(title(type), "/srp solo start " + type, ChatColor.GREEN)));
@@ -154,15 +152,15 @@ public final class HubListener implements Listener {
         sendIncoming(player, GameMode.COOP);
         Optional<List<UUID>> party = gameManager.partyOf(player);
         party.ifPresentOrElse(members -> sendParty(player, members),
-                () -> player.sendMessage(ChatColor.GRAY + "You're not in a party. Invite someone:"));
+                () -> Chat.hint(player, "You're not in a party. Invite someone:"));
         sendInvites(player, GameMode.COOP, party.orElse(List.of()));
     }
 
     private void battleMenu(Player player) {
-        player.sendMessage(ChatColor.RED + "" + ChatColor.BOLD + "Battle" + ChatColor.GRAY
+        Chat.error(player, "" + ChatColor.BOLD + "Battle" + ChatColor.GRAY
                 + ": race one player on the same seed, each in your own world. First to kill the dragon wins.");
         sendIncoming(player, GameMode.BATTLE);
-        player.sendMessage(ChatColor.GRAY + "Challenge someone:");
+        Chat.hint(player, "Challenge someone:");
         sendInvites(player, GameMode.BATTLE, List.of());
     }
 
@@ -173,13 +171,13 @@ public final class HubListener implements Listener {
         if (members.get(0).equals(player.getUniqueId())) buttons.add(button("Start the run", "/srp coop start", ChatColor.GREEN));
         buttons.add(button("Leave the party", "/srp coop leave", ChatColor.RED));
         sendRow(player, buttons);
-        player.sendMessage(ChatColor.GRAY + "Invite more:");
+        Chat.hint(player, "Invite more:");
     }
 
     private void sendIncoming(Player player, GameMode mode) {
         String id = mode.name().toLowerCase(Locale.ROOT);
         manager(mode).incomingRequest(player.getUniqueId()).ifPresent(request -> {
-            player.sendMessage(ChatColor.YELLOW + name(request.getPlayerUUID()) + " invited you to " + id + ":");
+            Chat.info(player, name(request.getPlayerUUID()) + " invited you to " + id + ":");
             sendRow(player, List.of(button("Accept", "/srp " + id + " accept", ChatColor.GREEN),
                     button("Decline", "/srp " + id + " decline", ChatColor.RED)));
         });
@@ -193,7 +191,7 @@ public final class HubListener implements Listener {
                 .limit(MAX_INVITES)
                 .map(other -> button(other.getName(), "/srp " + id + " request " + other.getName(), ChatColor.AQUA))
                 .collect(Collectors.toList());
-        if (buttons.isEmpty()) player.sendMessage(ChatColor.GRAY + "  No one else is free right now.");
+        if (buttons.isEmpty()) Chat.hint(player, "  No one else is free right now.");
         else sendRow(player, buttons);
     }
 
@@ -322,7 +320,7 @@ public final class HubListener implements Listener {
 
     void quitParkour(Player player) {
         if (attempts.containsKey(player.getUniqueId())) cancel(player, "Parkour cancelled.");
-        else player.sendMessage(ChatColor.GRAY + "You're not on the parkour.");
+        else Chat.hint(player, "You're not on the parkour.");
     }
 
     private boolean inParkour(Pos pos) {
@@ -341,7 +339,7 @@ public final class HubListener implements Listener {
 
     private void start(Player player) {
         if (gameManager.isInRun(player) || player.isFlying() || player.getGameMode() == org.bukkit.GameMode.CREATIVE) {
-            player.sendMessage(ChatColor.RED + "Parkour needs you on foot, out of creative.");
+            Chat.error(player, "Parkour needs you on foot, out of creative.");
             return;
         }
         attempts.put(player.getUniqueId(), new Attempt(System.currentTimeMillis(), 0));
@@ -358,7 +356,7 @@ public final class HubListener implements Listener {
     private void finish(Player player, Attempt attempt) {
         int checkpoints = layout.plates.size() - 2;
         if (attempt.reached < checkpoints) {
-            player.sendMessage(ChatColor.RED + "Reach every checkpoint first (" + attempt.reached + "/" + checkpoints + ").");
+            Chat.error(player, "Reach every checkpoint first (" + attempt.reached + "/" + checkpoints + ").");
             return;
         }
         attempts.remove(player.getUniqueId());
@@ -382,7 +380,7 @@ public final class HubListener implements Listener {
     private void cancel(Player player, String why) {
         attempts.remove(player.getUniqueId());
         player.sendActionBar(" ");
-        player.sendMessage(ChatColor.GRAY + why);
+        Chat.hint(player, why);
     }
 
     private void tick() {
@@ -404,11 +402,7 @@ public final class HubListener implements Listener {
         if (time >= best) return false;
         parkourTimes.set(path + ".name", player.getName());
         parkourTimes.set(path + ".best", time);
-        try {
-            parkourTimes.save(parkourFile);
-        } catch (IOException e) {
-            plugin.getLogger().log(Level.WARNING, "Could not save parkour.yml", e);
-        }
+        parkourFile.save(parkourTimes);
         return true;
     }
 
@@ -417,7 +411,7 @@ public final class HubListener implements Listener {
         player.sendMessage(ChatColor.AQUA + "Your parkour best: " + ChatColor.WHITE + (best > 0 ? PracticeTimers.format(best) : "none yet"));
         List<Map.Entry<String, Long>> top = topTimes();
         for (int i = 0; i < top.size(); i++) {
-            player.sendMessage(ChatColor.GRAY + "  " + (i + 1) + ". " + ChatColor.WHITE + top.get(i).getKey() + " "
+            Chat.hint(player, "  " + (i + 1) + ". " + ChatColor.WHITE + top.get(i).getKey() + " "
                     + ChatColor.GREEN + PracticeTimers.format(top.get(i).getValue()));
         }
     }

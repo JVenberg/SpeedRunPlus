@@ -1,6 +1,6 @@
 {
   "name": "Co-op Speedrun 1.16.1",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "minecraft": "1.16.1",
   "fabric": "0.18.4",
   "mods": [
@@ -35,9 +35,9 @@
     {
       "id": "srp-client",
       "name": "SpeedRunPlus Client",
-      "filename": "srp-client-1.5.0.jar",
-      "url": "https://github.com/JVenberg/SpeedRunPlus/releases/download/client-pack/srp-client-1.5.0.jar",
-      "sha256": "98181cf3c6527079fbb0974d01ac99e24db21e8108c45091c786d708e1f441ea"
+      "filename": "srp-client-1.6.0.jar",
+      "url": "https://github.com/JVenberg/SpeedRunPlus/releases/download/client-pack/srp-client-1.6.0.jar",
+      "sha256": "7ba2ecfb2d3be12ef38d470f2cc5262b86e25c768c4ce871771faa938ea788b6"
     }
   ]
 }

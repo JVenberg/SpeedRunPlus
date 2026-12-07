@@ -24,6 +24,7 @@ class Bot {
     this.chat = [];
     this.titles = [];
     this.coded = [];
+    this.json = [];
     this.actionbar = [];
     this.states = [];
     raw.on('message', (message, position) => {
@@ -32,6 +33,7 @@ class Bot {
       else if (!/joined the game|left the game/.test(text)) {
         this.chat.push(text);
         this.coded.push(message.toMotd());
+        this.json.push(message.json);
       }
     });
     raw.on('title', text => this.titles.push(plain(text)));
@@ -51,6 +53,11 @@ class Bot {
   /** Chat lines after the mark with their § colour codes. */
   codedSince(mark) {
     return this.coded.slice(mark);
+  }
+
+  /** Raw chat components after the mark, for checking click and hover events. */
+  jsonSince(mark) {
+    return this.json.slice(mark);
   }
 
   say(text) {

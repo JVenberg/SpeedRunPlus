@@ -73,6 +73,7 @@ public class CommandListener implements Listener {
 
         // Partially parse the command
         String[] parts = event.getMessage().substring(1).split(" ", 4);
+        if (isTriangulationReset(parts)) return;
 
         // If not a valid SRP command allowed during runs, block it
         if (parts.length < 3 || !"srp".equalsIgnoreCase(parts[0]) || !isValid(parts[1], parts[2])) {
@@ -128,6 +129,12 @@ public class CommandListener implements Listener {
         if (parts.length != 2) return false;
         return "help".equalsIgnoreCase(parts[1])
                 || Arrays.stream(Mode.values()).anyMatch(mode -> mode.name().equalsIgnoreCase(parts[1]));
+    }
+
+    // The reset button in triangulation messages has to work mid-run
+    private static boolean isTriangulationReset(String[] parts) {
+        return parts.length >= 3 && "srp".equalsIgnoreCase(parts[0])
+                && "triangulation".equalsIgnoreCase(parts[1]) && "reset".equalsIgnoreCase(parts[2]);
     }
 
     private boolean isValid(String gameModePart, String actionPart) {

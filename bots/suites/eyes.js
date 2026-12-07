@@ -2,6 +2,8 @@
 const flows = require('../lib/flows');
 
 const AFK = /inactive/;
+const clicks = component => [component?.clickEvent?.value, ...(component?.extra || []).flatMap(clicks)]
+  .filter(Boolean);
 // Numbers, signs and ratings depend on where the eyes land
 const digits = line => line.replace(/-?\d+/g, '#').replace(/\(\w+( - [^)]*)?\)/g, '(<rating>)');
 
@@ -27,8 +29,11 @@ module.exports = async t => {
   t.rcon('execute as Ey1 at Ey1 run tp Ey1 ~300 ~ ~');
   t.rcon('execute as Ey1 at Ey1 run spreadplayers ~ ~ 0 1 false Ey1');
   await t.sleep(3000);
+  const fromSecond = bot.mark();
   const second = await throwEye(t, bot);
   check.has(second, /Stronghold located|Triangulation failed/, 'a second throw from elsewhere triangulates', second.join(' | '));
+  check.ok(bot.jsonSince(fromSecond).flatMap(clicks).includes('/srp triangulation reset'),
+    'the triangulation result has a reset button');
   t.rcon('execute as Ey1 at Ey1 run tp Ey1 ~ ~ ~300');
   t.rcon('execute as Ey1 at Ey1 run spreadplayers ~ ~ 0 1 false Ey1');
   await t.sleep(3000);

@@ -1036,7 +1036,8 @@ public class GameManager {
                     + white + " - Build a coop party");
             sender.sendMessage(yellow + "/srp practice [solo]" + white + " - Go to your party's own practice worlds, built on first use; your party comes along");
             sender.sendMessage(yellow + "/srp practice tp <place> [no-kit] [solo]" + white + " - Take your party near a fresh structure, with kits and timers ("
-                    + yellow + "tp bastion treasure" + white + ", " + yellow + "tp stronghold hunt" + white + ", " + yellow + "tp stronghold blind" + white + ")");
+                    + yellow + "tp bastion treasure" + white + ", " + yellow + "tp stronghold inside" + white + ", "
+                    + yellow + "tp stronghold hunt" + white + ", " + yellow + "tp stronghold blind" + white + ")");
             sender.sendMessage(yellow + "/srp practice retry [solo]" + white + ", " + yellow + "kit <kit>" + white + ", " + yellow + "bring" + white + ", "
                     + yellow + "pb" + white + ", " + yellow + "leave" + white + " - Back to the last start, and the rest");
             sender.sendMessage(yellow + "/srp practice rebuild [seed]" + white + " - New practice worlds for your party; "

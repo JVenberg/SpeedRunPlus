@@ -17,6 +17,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.util.Vector;
 
 import java.io.File;
 import java.io.IOException;
@@ -37,9 +38,13 @@ public class PracticeTimers {
     private static final long MAX_RUN_MS = 30L * 60 * 1000;
     private static final double STRUCTURE_RANGE = 128;
     // Stronghold tops sit at least ten blocks under sea level
-    private static final int STRONGHOLD_TOP = 60;
+    static final int STRONGHOLD_TOP = 60;
+    // The portal room's inside, measured from its middle
+    private static final double ROOM_HALF_LENGTH = 7;
+    private static final double ROOM_HALF_WIDTH = 4.5;
+    private static final double ROOM_HALF_HEIGHT = 3;
     private static final int RECORDS_FORMAT = 2;
-    private static final Set<Material> STRONGHOLD_BLOCKS = EnumSet.of(
+    static final Set<Material> STRONGHOLD_BLOCKS = EnumSet.of(
             Material.STONE_BRICKS, Material.MOSSY_STONE_BRICKS, Material.CRACKED_STONE_BRICKS, Material.CHISELED_STONE_BRICKS,
             Material.INFESTED_STONE_BRICKS, Material.INFESTED_MOSSY_STONE_BRICKS, Material.INFESTED_CRACKED_STONE_BRICKS,
             Material.INFESTED_CHISELED_STONE_BRICKS, Material.STONE_BRICK_STAIRS, Material.STONE_BRICK_SLAB,
@@ -217,7 +222,20 @@ public class PracticeTimers {
         } else if (timer.goal == PracticeGoal.HUNT && to.getWorld().getEnvironment() == World.Environment.NORMAL
                 && to.getBlockY() <= STRONGHOLD_TOP && (STRONGHOLD_BLOCKS.contains(below) || STRONGHOLD_BLOCKS.contains(feet))) {
             split(player, timer);
+        } else if (timer.goal == PracticeGoal.ROOM && inPortalRoom(to, timer.target)) {
+            complete(player);
         }
+    }
+
+    // The room target sits in its middle, looking towards its door
+    private static boolean inPortalRoom(Location at, Location room) {
+        Vector door = room.getDirection();
+        double dx = at.getX() - room.getX();
+        double dz = at.getZ() - room.getZ();
+        double along = dx * door.getX() + dz * door.getZ();
+        double across = dx * door.getZ() - dz * door.getX();
+        return Math.abs(along) <= ROOM_HALF_LENGTH && Math.abs(across) <= ROOM_HALF_WIDTH
+                && Math.abs(at.getY() - room.getY()) <= ROOM_HALF_HEIGHT;
     }
 
     private static void start(Timer timer) {

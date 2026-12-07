@@ -19,6 +19,8 @@ public enum PracticeFeature {
     BASTION("bastion", "bastion", StructureType.BASTION_REMNANT, true, 30, 80, 27, PracticeGoal.BASTION, PracticeKit.BASTION),
     FORTRESS("fortress", "fortress", StructureType.NETHER_FORTRESS, true, 30, 80, 27, PracticeGoal.BLAZE_ROD, PracticeKit.FORTRESS),
     STRONGHOLD("stronghold", "stronghold", StructureType.STRONGHOLD, false, 10, 40, 32, PracticeGoal.END, PracticeKit.STRONGHOLD),
+    // Distances are blocks between the landing and the portal room
+    INSIDE("stronghold inside", "portal room", StructureType.STRONGHOLD, false, 30, 112, 32, PracticeGoal.ROOM, PracticeKit.STRONGHOLD),
     HUNT("stronghold hunt", "stronghold hunt", StructureType.STRONGHOLD, false, 700, 1500, 32, PracticeGoal.HUNT, PracticeKit.STRONGHOLD),
     // Distances are overworld blocks between the stronghold and the landing's portal exit
     BLIND("stronghold blind", "blind travel", StructureType.STRONGHOLD, true, 900, 2400, 32, PracticeGoal.HUNT, PracticeKit.BLIND),

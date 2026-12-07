@@ -60,6 +60,11 @@ public final class LobbyKit {
                     + CMD + "tp stronghold blind" + TEXT + ": get there from the nether.\n\n"
                     + "Bastion: get 12 pearls. Fortress: get 6 rods.\n\n"
                     + "Add " + CMD + "solo" + TEXT + " to go alone, " + CMD + "no-kit" + TEXT + " to keep your stuff.",
+            "§lPortal room§r\n\n"
+                    + CMD + "tp stronghold inside" + TEXT + ": start inside a stronghold, at least 30 blocks from the"
+                    + " portal room.\n\n"
+                    + "Find the room with the pie chart (" + CMD + "Shift+F3" + TEXT
+                    + "): its spawner shows under blockentities.",
             "§lPractice, again§r\n\n"
                     + CMD + "/srp practice retry" + TEXT + " goes back to the last start, fresh kit and timer.\n\n"
                     + CMD + "bring" + TEXT + " pulls your party to you.\n\n"

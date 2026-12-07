@@ -57,7 +57,7 @@ import java.util.stream.Collectors;
 public final class LobbyHub {
 
     /** Bump when the layout changes, so servers rebuild on their next start. */
-    static final int VERSION = 1;
+    static final int VERSION = 2;
 
     private static final long BUDGET_NANOS = 8_000_000L;
     private static final int FOUNDATION_DEPTH = 8;

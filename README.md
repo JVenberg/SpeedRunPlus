@@ -354,6 +354,26 @@ Below is a brief overview of permissions, but be sure to see the `plugin.yml` fo
 | `srp.practice` | Allows the player to use practice worlds          | _True_  |
 | `srp.admin`  | Allows the player to use all administrator commands | _False_ |
 
+## 🧱 Building and testing
+
+The build needs JDK 21 or newer for its lint plugins (Checkstyle, Error Prone, NullAway, PMD); the plugin itself targets Java 11. Multiverse is not in a Maven repository, so put the Multiverse-Core 4.3.16 and Multiverse-NetherPortals 4.2.3 jars in `libs/` (ignored by git) and install them once. Without a local JDK, the alias runs Maven in Docker:
+
+```
+alias mvn='docker run --rm -v "$PWD":/src -v srp-m2:/root/.m2 -w /src maven:3.9-eclipse-temurin-21 mvn'
+mvn -B install:install-file -Dfile=libs/Multiverse-Core-4.3.16.jar -DgroupId=com.github.Multiverse -DartifactId=Multiverse-Core -Dversion=4.3.16 -Dpackaging=jar
+mvn -B install:install-file -Dfile=libs/Multiverse-NetherPortals-4.2.3.jar -DgroupId=com.github.Multiverse -DartifactId=Multiverse-NetherPortals -Dversion=4.2.3 -Dpackaging=jar
+mvn -B clean verify
+```
+
+`verify` compiles, runs the unit tests and fails on any lint finding. The jar lands at `target/srp-local.jar`.
+
+End-to-end tests drive bots against a throwaway Paper 1.16.1 server in Docker, with the Multiverse jars from `libs/`:
+
+1. `cd bots && npm ci`
+2. From the repository root, `node bots/run.js` runs every suite; `--only battle,coop` picks suites, `--update` rewrites the expected output in `bots/fixtures/` (review the diff), `--keep` leaves the server running and `--reuse` runs against it next time.
+
+Set `SRP_BOTS_CONTAINER`, `SRP_BOTS_PORT` and `SRP_BOTS_DIR` to run a second copy alongside another, and `SRP_JAR` or `SRP_LIBS` to test other jars.
+
 ## 🤝 Support & Contact
 
 If you encounter issues, have suggestions, or want to request new features, please use the official issue tracker on:

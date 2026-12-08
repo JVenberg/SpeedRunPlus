@@ -2,6 +2,8 @@
 
 [packwiz](https://packwiz.infra.link) metadata for the Prism instance in the `client-pack` release. Before every launch the instance runs `packwiz-installer-bootstrap.jar` against `pack.toml` on this branch (`packwiz`), which downloads any mod that changed and removes the old jar.
 
+The zip bundles `packwiz-installer.jar` (v0.5.14) beside the bootstrap, and the pre-launch command passes `--bootstrap-no-update`, so launches never call the GitHub API (60 requests an hour per network without a login; past that, a fresh install could not start). To move to a newer packwiz-installer, replace the jar in the zip and re-upload it.
+
 `pack.json` is the source; `pack.toml`, `index.toml` and `mods/` are generated from it.
 
 ## Releasing a new srp-client

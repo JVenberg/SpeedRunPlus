@@ -39,6 +39,7 @@ public final class Parties {
     private final RunPause pause;
     private final Invites invites;
     private final Invites battles;
+    private final PartyBattle battle;
     private final List<PartyListener> listeners = new CopyOnWriteArrayList<>();
     // Party leader to the members who accepted, in join order
     private final Map<UUID, Set<UUID>> byLeader = new ConcurrentHashMap<>();
@@ -49,6 +50,7 @@ public final class Parties {
         this.pause = pause;
         this.invites = new Invites(Mode.COOP, inviteTimeoutMs, true, runs::isActive);
         this.battles = new Invites(Mode.BATTLE, inviteTimeoutMs, false, runs::isActive);
+        this.battle = new PartyBattle(runs, flow, this);
     }
 
     public void listen(PartyListener listener) {
@@ -62,6 +64,11 @@ public final class Parties {
             case BATTLE: return Optional.of(battles);
             default: return Optional.empty();
         }
+    }
+
+    /** Battles for a whole party, started by its leader. */
+    public PartyBattle battle() {
+        return battle;
     }
 
     /** Invites a player to a coop party, or challenges them to a battle. */

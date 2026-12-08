@@ -1,0 +1,8 @@
+{
+  "noParty": [
+    "Start a party first with /srp coop request <player>"
+  ],
+  "notLeader": [
+    "Only Pb1 can start the battle"
+  ]
+}

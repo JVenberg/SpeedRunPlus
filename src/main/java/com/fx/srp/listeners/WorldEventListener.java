@@ -21,13 +21,14 @@ import org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason;
 import org.bukkit.event.entity.ExplosionPrimeEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.world.ChunkLoadEvent;
+import org.bukkit.event.world.WorldInitEvent;
 
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.Optional;
 import java.util.Set;
 
-/** Wins runs at the end's exit portal, and keeps frozen run worlds' mobs still. */
+/** Wins runs at the end's exit portal, freezes paused run worlds' mobs, skips spawn chunks. */
 public final class WorldEventListener implements Listener {
 
     private static final Set<SpawnReason> BLOCKED_WHILE_PAUSED = EnumSet.of(SpawnReason.NATURAL, SpawnReason.SPAWNER,
@@ -40,7 +41,7 @@ public final class WorldEventListener implements Listener {
         this.game = game;
     }
 
-    /** A runner stepping into their end's exit portal wins a running run. */
+    /** A runner entering their end's exit portal wins the run, or takes a battle place. */
     @EventHandler(priority = EventPriority.HIGH)
     public void onPlayerTeleport(PlayerTeleportEvent event) {
         Player player = event.getPlayer();
@@ -49,7 +50,14 @@ public final class WorldEventListener implements Listener {
         if (runner.isEmpty() || !runner.get().getWorldSet().getEnd().getName().equals(from)) return;
         if (event.getFrom().getBlock().getType() != Material.END_PORTAL) return;
         event.setCancelled(true);
-        game.runs().active(player).filter(run -> run.getPhase() == Phase.RUNNING).ifPresent(run -> win(run, player));
+        game.runs().active(player).filter(run -> run.getPhase() == Phase.RUNNING)
+                .filter(run -> run.getStandings().isRacing(player.getUniqueId())).ifPresent(run -> win(run, player));
+    }
+
+    /** Run worlds keep no spawn chunks loaded, so their creation generates none. */
+    @EventHandler
+    public void onWorldInit(WorldInitEvent event) {
+        if (game.worlds().isRunWorldName(event.getWorld().getName())) event.getWorld().setKeepSpawnInMemory(false);
     }
 
     /** Mobs in chunks that load later follow their run's pause. */

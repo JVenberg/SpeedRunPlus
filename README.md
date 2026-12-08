@@ -13,7 +13,7 @@ game modes to your server. **SpeedRun+** manages isolated, temporary worlds when
 of quality of life utilities such as: In-game timers, AFK detection, leaderboards, filtered seeds, and more. Game modes include:
 
 - **Solo** - A classic single-player speedrun where you aim to defeat the Ender Dragon in the shortest time possible.
-- **Battles** - A head-to-head race between two players in identical worlds. Each player rushes to defeat the Ender Dragon first — the first to do so wins the match.
+- **Battles** - A race in identical worlds, each player in their own: challenge one player to a 1v1, or start a battle for your whole party. The first to defeat the Ender Dragon wins; in battles of three or more, the rest keep racing for places.
 - **Co-op** - A cooperative speedrun for up to two players sharing the same world. The run ends when the team defeats the Ender Dragon together.
 
 With more coming!
@@ -88,8 +88,15 @@ For additional info and help, see the subsections below or use the `/srp help` c
 | `/srp battle request [player]` | Challenge a player to a battle (1v1) speedrun                          |
 | `/srp battle accept`           | Accept a challenge and start the battle speedrun                       |
 | `/srp battle decline`          | Decline a request to a battle speedrun                                 |
+| `/srp battle start [seed type]` | Party leader: battle the whole party on one seed (up to `max-players`) |
 | `/srp battle reset`            | Reset the player's world in the current speedrun battle                |
-| `/srp battle surrender`        | Surrender and stop the battle speedrun - awarding the opponent the win |
+| `/srp battle surrender`        | Surrender: in a 1v1 the opponent wins; in a bigger battle you are out  |
+
+A party battle takes the same seed words as `/srp coop start` and needs every member online and in the lobby. Each
+dragon kill takes the next place: the finisher sees their place and time and goes back to the lobby while the rest race
+on. Surrendering, leaving or idling puts a racer out. If nobody has finished and only one racer is left, they win at
+once. When everyone has finished or is out, or time runs out, every racer gets the final standings: places with times,
+then DNFs. The sidebar shows the standings during the race, and a two-player battle plays like a 1v1.
 
 #### 🫂 **Co-op**
 
@@ -225,8 +232,8 @@ game-rules:
       SHIPWRECK: 2
       RUINED_PORTAL: 1
 
-  # Maximum number of players allowed to speedrun simultaneously
-  # Used it to limit the toll on the server's resources
+  # Most players in one battle; each battler gets their own worlds
+  # Use it to limit the toll on the server's resources
   max-players: 4
 
   # Maximum duration of a speedrun in minutes

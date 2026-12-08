@@ -32,7 +32,9 @@ help:
     - "&e/srp battle request <player>&f - Challenge a player to a battle"
     - "&e/srp battle accept&f - Accept a request to battle"
     - "&e/srp battle decline&f - Decline a request to battle"
+    - "&e/srp battle start [seed type]&f - Battle your whole party, each in your own worlds on one seed (leader)"
     - "&e/srp battle surrender&f (or &estop&f) - Surrender the battle speedrun"
+    - "&fIn a party battle of 3 or more, each dragon kill takes the next place and the rest race on. Leaving or surrendering puts you out."
   coop:
     - "&e/srp coop request <player>&f - Invite a player to your coop party"
     - "&e/srp coop accept&f - Join the party that invited you"
@@ -51,6 +53,7 @@ help:
     - "&fDisconnecting mid-run keeps your spot and pauses the run; rejoin to pick up where you left off."
   seeds:
     - "&fSeed types: village, temple, shipwreck, ruined_portal, mapless, random (any of those), or unfiltered (a plain random seed). With no type, one of the five is picked by weight. Add op for a stricter filter, e.g. start village op: the bastion is within 32 blocks instead of 96, and the fortress within 112 of it instead of 256. Mapless op also brings spawn and a ravine closer and guarantees 2 TNT; shipwreck op brings the ravine closer. ruined_portal has no op version."
+  views:
     - "&fSidebar views: full, compact (last and next split), coords (teammates and waypoints), timer, off."
   footer:
     - "&a==========================="
@@ -77,6 +80,7 @@ guide:
   - "&lSeed types&r\n\n&2/srp start village&0\n\nvillage, temple, shipwreck, ruined_portal or mapless. No type picks one for you.\n\n&2random&0: any of those\n&2unfiltered&0: any seed\n&2op&0: bastion and fortress much closer in the Nether."
   - "&lDuring a run&r\n\n&2/srp pause&0\n&2/srp resume&0\n&2/srp wp <name>&0 marks a waypoint\n&2/srp here&0 shares your spot\n&2/srp view&0 sidebar\n&2/srp pb&0 best times\n&2/srp leave&0 quits a coop run"
   - "&lDone for now?&r\n\n&2/srp stop&0 saves the run and brings everyone here.\n\n&2/srp resume&0 takes you all back, paused. Resume again to start the clock.\n\n&2/srp surrender&0 ends the run for good."
+  - "&lBattle&r\n\nRace on one seed, each in your own worlds.\n\n1v1: &2/srp battle\nrequest <name>&0\n\nParty: the leader types &2/srp battle start&0. Each dragon kill takes the next place."
   - "&lPractice&r\n\n&2/srp practice&0 takes you and your party to your own survival worlds, walled off.\n\n&2tp bastion&0, &2fortress&0, &2village&0 and more take the party near a fresh one, with kits and timers."
   - "&lPractice drills&r\n\n&2tp stronghold hunt&0: find it with eyes.\n&2tp stronghold blind&0: get there from the nether.\n\nBastion: get 12 pearls. Fortress: get 6 rods.\n\nAdd &2solo&0 to go alone, &2no-kit&0 to keep your stuff."
   - "&lPortal room&r\n\n&2tp stronghold inside&0: start inside a stronghold, at least 30 blocks from the portal room.\n\nFind the room with the pie chart (&2Shift+F3&0): its spawner shows under blockentities."

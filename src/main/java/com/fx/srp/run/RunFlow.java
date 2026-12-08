@@ -11,7 +11,6 @@ import com.fx.srp.model.seed.SeedTypeDisplay;
 import com.fx.srp.util.Buttons;
 import com.fx.srp.util.Chat;
 import com.fx.srp.util.Tasks;
-import com.fx.srp.util.time.TimeFormatter;
 import com.fx.srp.util.ui.TimerUtil;
 import net.md_5.bungee.api.chat.TextComponent;
 import org.bukkit.ChatColor;
@@ -22,24 +21,26 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
-/** Takes a run from world creation through the countdown to its win, abort or timeout. */
+/** Takes a run from world creation through the countdown; {@link RunEnd} ends it. */
 public final class RunFlow {
 
     public static final String NOT_IN_RUN = "You are not in a speedrun!";
     private static final String GO = ChatColor.GREEN + "GO!";
-    private static final long WIN_DELAY_TICKS = 200L;
 
     private final Runs runs;
     private final WorldManager worlds;
     private final Settings settings;
     private final Sidebar sidebar;
+    private final RunEnd end;
 
     public RunFlow(Runs runs, WorldManager worlds, Settings settings, Sidebar sidebar) {
         this.runs = runs;
         this.worlds = worlds;
         this.settings = settings;
         this.sidebar = sidebar;
+        this.end = new RunEnd(runs, worlds, sidebar);
     }
 
     /** Starts a solo run for a player who is not in one. */
@@ -64,16 +65,39 @@ public final class RunFlow {
                 sets -> begin(run, sets));
     }
 
-    /** Creates fresh worlds for each battler, then counts the battle in. */
+    /** Creates fresh worlds on one seed for each battler, then counts the battle in. */
     public void launchBattle(Run run) {
-        create(run);
-        worlds.createWorldsForPlayers(run.getOnlinePlayers(), sets -> begin(run, sets));
+        if (admitsBattle(run)) worlds.createWorldsForPlayers(run.getOnlinePlayers(), sets -> begin(run, sets));
+    }
+
+    /** A party battle on a seed of the leader's pick, told to every racer. */
+    public void launchBattle(Run run, SeedPick pick) {
+        if (!admitsBattle(run)) return;
+        worlds.createWorldsForPlayers(run.getOnlinePlayers(), pick,
+                message -> run.getOnlinePlayers().forEach(player -> player.sendMessage(message)),
+                sets -> begin(run, sets));
+    }
+
+    /** Why the server refuses a battle of this many racers, if it does. */
+    public Optional<String> battleSizeRefusal(int racers) {
+        return racers <= settings.maxPlayers ? Optional.empty()
+                : Optional.of("Battles are limited to " + settings.maxPlayers + " players, and yours has " + racers);
+    }
+
+    private boolean admitsBattle(Run run) {
+        Optional<String> refusal = battleSizeRefusal(run.getRunners().size());
+        refusal.ifPresentOrElse(reason -> run.getOnlinePlayers().forEach(player -> Chat.error(player, reason)),
+                () -> create(run));
+        return refusal.isEmpty();
     }
 
     /** Hands each runner their new worlds, or the leader's, and counts the run in. */
     public void begin(Run run, Map<UUID, WorldManager.WorldSet> sets) {
         WorldManager.WorldSet shared = Objects.requireNonNull(sets.get(run.getLeader().getUuid()));
         run.getRunners().forEach(runner -> runner.setWorldSet(sets.getOrDefault(runner.getUuid(), shared)));
+        // Battlers who left while the worlds were made leave their sets behind
+        worlds.deleteWorldSets(sets.values().stream().filter(set -> run.getRunners().stream()
+                .noneMatch(runner -> set.equals(runner.getWorldSet()))).collect(Collectors.toList()), () -> { });
         if (run.getPhase() != Phase.CREATING) {
             worlds.deleteWorldsForPlayers(run.worldOwners(), () -> { });
             return;
@@ -120,7 +144,7 @@ public final class RunFlow {
         scheduleTimeout(run);
     }
 
-    private static void showGo(Player player) {
+    static void showGo(Player player) {
         player.sendTitle(GO, "", 0, 40, 20);
         Tasks.later(player::resetTitle, 40L);
     }
@@ -152,122 +176,28 @@ public final class RunFlow {
         }, ticks));
     }
 
-    /** Gives the player fresh worlds on the same seed; a solo run must be running. */
-    public void reset(Player player, Mode mode) {
-        UUID uuid = player.getUniqueId();
-        Optional<Run> found = runs.active(player).filter(run -> run.getMode() == mode);
-        Optional<Speedrunner> runner = found.flatMap(run -> run.getRunner(uuid));
-        if (found.isEmpty() || runner.isEmpty()) {
-            Chat.error(player, NOT_IN_RUN);
-            return;
-        }
-        Run run = found.get();
-        if (mode == Mode.BATTLE) {
-            Chat.info(player, "Resetting the world...");
-            renew(run, runner.get(), () -> { });
-            return;
-        }
-        if (run.getPhase() != Phase.RUNNING) {
-            Chat.error(player, run.getPhase().isPaused()
-                    ? "Resume the run before resetting it." : "Wait for the run to start before resetting it.");
-            return;
-        }
-        run.getWaypoints().clear();
-        run.setPhase(Phase.CREATING);
-        Chat.info(player, "Resetting the world...");
-        renew(run, runner.get(), () -> run.setPhase(Phase.RUNNING));
-    }
-
-    private void renew(Run run, Speedrunner runner, Runnable after) {
-        Player player = runner.getPlayer();
-        runner.freeze();
-        worlds.recreateWorlds(List.of(player), runner.getWorldSet(), sets -> {
-            WorldManager.WorldSet fresh = Objects.requireNonNull(sets.get(player.getUniqueId()));
-            Tasks.run(() -> moveInto(run, runner, fresh, after));
-        });
-    }
-
-    private void moveInto(Run run, Speedrunner runner, WorldManager.WorldSet fresh, Runnable after) {
-        Player player = runner.getPlayer();
-        player.teleport(fresh.getSpawn());
-        runner.resetState();
-        runner.unfreeze();
-        showGo(player);
-        TimerUtil.createTimer(List.of(player), run.getClock());
-        worlds.deleteWorldsForPlayers(List.of(runner), () -> {
-            runner.setWorldSet(fresh);
-            after.run();
-        });
-    }
-
-    /** Ends the run as a win, showing everyone the time; a battle's other runner lost. */
+    /** Shows the winner their time; a duel's other racer lost; bigger battles race for places. */
     public void win(Run run, Player winner) {
-        run.setPhase(Phase.FINISHED);
-        String time = ChatColor.ITALIC + "" + ChatColor.GRAY
-                + new TimeFormatter(run.getClock().elapsedMs()).withHours().withSuperscriptMs().format();
-        run.getOnlinePlayers().forEach(player -> {
-            if (run.getMode() == Mode.BATTLE && !player.equals(winner)) {
-                player.sendTitle(ChatColor.RED + "You lost! ",
-                        ChatColor.GRAY + winner.getName() + ChatColor.RED + " won with a time of: " + time,
-                        10, 140, 20);
-            } else {
-                player.sendTitle(ChatColor.GREEN + "You won! ", ChatColor.GREEN + "With a time of: " + time,
-                        10, 140, 20);
-            }
-        });
-        finish(run, WIN_DELAY_TICKS);
+        end.win(run, winner);
     }
 
     /** Ends the run without a winner; an empty reason gives none. */
     public void abort(Run run, String reason) {
-        end(run, "", reason);
+        end.abort(run, reason);
     }
 
     /** Aborts the run and frees its runners at once. */
     public void abortNow(Run run, String reason) {
-        abort(run, reason);
-        runs.remove(run);
+        end.abortNow(run, reason);
     }
 
-    /** Forfeits the run and frees its runners at once. */
+    /** Forfeits the run, freeing its runners at once if it ended. */
     public void forfeitNow(Run run, Player by, String reason) {
-        forfeit(run, by, reason);
-        runs.remove(run);
+        end.forfeitNow(run, by, reason);
     }
 
-    /** Ends the run because a player gave up or left; a battle's opponent wins. */
+    /** Ends the run because a player gave up or left; a battler is out instead. */
     public void forfeit(Run run, Player by, String reason) {
-        UUID uuid = by.getUniqueId();
-        boolean battler = run.getMode() == Mode.BATTLE && run.getRunner(uuid).isPresent();
-        Optional<Speedrunner> opponent = battler ? run.opponentOf(uuid) : Optional.empty();
-        if (opponent.isPresent()) win(run, opponent.get().getPlayer());
-        else end(run, " by: " + ChatColor.WHITE + by.getName(), reason);
-    }
-
-    private void end(Run run, String by, String reason) {
-        String message = ChatColor.RED + "Your run has been aborted" + by
-                + (reason.isEmpty() ? "!" : ChatColor.RED + ", reason: " + ChatColor.WHITE + reason);
-        run.getOnlinePlayers().forEach(player -> player.sendMessage(message));
-        finish(run, 0L);
-    }
-
-    private void finish(Run run, long delayTicks) {
-        run.setPhase(Phase.FINISHED);
-        sidebar.close(run);
-        Tasks.later(() -> cleanUp(run), delayTicks);
-    }
-
-    private void cleanUp(Run run) {
-        run.getClock().pause();
-        run.cancelAll();
-        List<Speedrunner> runners = run.getRunners();
-        runners.forEach(Speedrunner::freeze);
-        worlds.deleteWorldsForPlayers(run.worldOwners(), () -> { });
-        Tasks.run(() -> runners.forEach(runner -> {
-            runner.restoreState();
-            runner.unfreeze();
-        }));
-        runs.remove(run);
-        runs.save();
+        end.forfeit(run, by, reason);
     }
 }

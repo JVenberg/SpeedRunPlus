@@ -1,0 +1,24 @@
+{
+  "Pb1": [
+    "Pb3 is out (disconnected). 2 still racing.",
+    "Pb2 is out (surrendered). 1 still racing.",
+    "Pb1 takes 1st place with a time of <t>.",
+    "Final standings",
+    "1st Pb1 <t>",
+    "DNF Pb3",
+    "DNF Pb2"
+  ],
+  "Pb2": [
+    "Pb3 is out (disconnected). 2 still racing.",
+    "Pb2 is out (surrendered). 1 still racing.",
+    "Pb1 takes 1st place with a time of <t>.",
+    "Final standings",
+    "1st Pb1 <t>",
+    "DNF Pb3",
+    "DNF Pb2"
+  ],
+  "titles": [
+    "You won! ",
+    "With a time of: <t>"
+  ]
+}

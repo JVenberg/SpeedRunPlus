@@ -1,0 +1,113 @@
+{
+  "v": 1,
+  "where": "lobby",
+  "modes": [
+    "solo",
+    "coop",
+    "battle"
+  ],
+  "actions": [
+    "start.solo",
+    "pb.solo",
+    "request.coop",
+    "leave",
+    "here",
+    "pb.coop",
+    "start.coop",
+    "request.battle",
+    "start.battle",
+    "practice"
+  ],
+  "party": {
+    "leader": "Pb1",
+    "youLead": true,
+    "members": [
+      {
+        "name": "Pb1",
+        "online": true
+      },
+      {
+        "name": "Pb2",
+        "online": true
+      },
+      {
+        "name": "Pb3",
+        "online": true
+      }
+    ]
+  },
+  "incoming": [],
+  "outgoing": [],
+  "invite": {
+    "coop": [],
+    "battle": [
+      {
+        "name": "Pb2"
+      },
+      {
+        "name": "Pb3"
+      }
+    ]
+  },
+  "seeds": [
+    {
+      "id": "",
+      "name": "Default",
+      "op": false,
+      "hint": "A plain random seed"
+    },
+    {
+      "id": "village",
+      "name": "Village",
+      "op": true,
+      "hint": "A village near spawn"
+    },
+    {
+      "id": "temple",
+      "name": "Temple",
+      "op": true,
+      "hint": "A desert temple near spawn"
+    },
+    {
+      "id": "shipwreck",
+      "name": "Shipwreck",
+      "op": true,
+      "hint": "A shipwreck near spawn"
+    },
+    {
+      "id": "ruined_portal",
+      "name": "Ruined portal",
+      "op": false,
+      "hint": "A ruined portal near spawn"
+    },
+    {
+      "id": "mapless",
+      "name": "Mapless",
+      "op": true,
+      "hint": "Buried treasure you can find without a map"
+    },
+    {
+      "id": "random",
+      "name": "Random",
+      "op": true,
+      "hint": "Any of the five filtered types"
+    },
+    {
+      "id": "unfiltered",
+      "name": "Unfiltered",
+      "op": false,
+      "hint": "A plain random seed"
+    }
+  ],
+  "practice": {
+    "players": [],
+    "noKit": true,
+    "set": {
+      "status": "none"
+    },
+    "slots": {
+      "used": 0,
+      "max": 3
+    }
+  }
+}

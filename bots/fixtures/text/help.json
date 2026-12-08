@@ -83,7 +83,10 @@
     "§e/srp battle request <player>§f - Challenge a player to a battle",
     "§e/srp battle accept§f - Accept a request to battle",
     "§e/srp battle decline§f - Decline a request to battle",
+    "§e/srp battle start [seed type]§f - Battle your whole party, each in your own worlds on one seed (leader)",
     "§e/srp battle surrender§f (or §estop§f) - Surrender the battle speedrun",
+    "§fIn a party battle of 3 or more, each dragon kill takes the next place and the rest race on. Leaving or surrendering puts you out.",
+    "§fSeed types: village, temple, shipwreck, ruined_portal, mapless, random (any of those), or unfiltered (a plain random seed). With no type, one of the five is picked by weight. Add op for a stricter filter, e.g. start village op: the bastion is within 32 blocks instead of 96, and the fortress within 112 of it instead of 256. Mapless op also brings spawn and a ravine closer and guarantees 2 TNT; shipwreck op brings the ravine closer. ruined_portal has no op version.",
     "§a==========================="
   ]
 }

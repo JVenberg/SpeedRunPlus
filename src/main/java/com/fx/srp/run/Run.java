@@ -33,6 +33,7 @@ public final class Run {
     private final List<Speedrunner> runners;
     private final Map<String, Location> waypoints = new LinkedHashMap<>();
     private final Map<Job, BukkitTask> jobs = new EnumMap<>(Job.class);
+    private final Standings standings;
     private Phase phase = Phase.CREATING;
 
     /** The first runner leads a coop party or is the battle challenger. */
@@ -41,6 +42,7 @@ public final class Run {
         this.clock = clock;
         this.leader = runners.get(0);
         this.runners = new CopyOnWriteArrayList<>(runners);
+        this.standings = new Standings(runners);
     }
 
     public Mode getMode() {
@@ -68,6 +70,16 @@ public final class Run {
         return mode.keepsPlace() && isInProgress();
     }
 
+    /** Who finished a battle where, who is out, and who still races. */
+    public Standings getStandings() {
+        return standings;
+    }
+
+    /** Battles of three or more race for places; duels end at the first finish. */
+    public boolean racesForPlaces() {
+        return mode == Mode.BATTLE && standings.size() > 2;
+    }
+
     /** Named waypoints shared by everyone in the run, in the order they were set. */
     public Map<String, Location> getWaypoints() {
         return waypoints;
@@ -91,11 +103,6 @@ public final class Run {
 
     public Optional<Speedrunner> getRunner(UUID uuid) {
         return runners.stream().filter(runner -> runner.getUuid().equals(uuid)).findFirst();
-    }
-
-    /** The other runner of a battle. */
-    public Optional<Speedrunner> opponentOf(UUID uuid) {
-        return runners.stream().filter(runner -> !runner.getUuid().equals(uuid)).findFirst();
     }
 
     /** Drops a runner, keeping the last one so the run's worlds can still be deleted. */

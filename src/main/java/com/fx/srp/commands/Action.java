@@ -34,8 +34,8 @@ import static com.fx.srp.core.Mode.SOLO;
 /** What players do in a mode, typed as {@code /srp <mode> <action>}. */
 public enum Action {
 
-    START(EnumSet.of(SOLO, COOP), Action::start, Args.TYPE, Args.VARIANT),
-    RESET(EnumSet.of(SOLO, BATTLE), (game, player, mode, values) -> game.flow().reset(player, mode)),
+    START(EnumSet.allOf(Mode.class), Action::start, Args.TYPE, Args.VARIANT),
+    RESET(EnumSet.of(SOLO, BATTLE), (game, player, mode, values) -> game.resets().reset(player, mode)),
     STOP(EnumSet.allOf(Mode.class), (game, player, mode, values) -> game.shelf().stop(player)),
     SURRENDER(EnumSet.allOf(Mode.class), (game, player, mode, values) -> game.shelf().surrender(player)),
     REQUEST(EnumSet.of(COOP, BATTLE), (game, player, mode, values) ->
@@ -129,8 +129,11 @@ public enum Action {
         }
         if (game.shelf().refusesNewRun(player, mode)) return;
         SeedPick pick = type.map(found -> SeedPick.of(found, op)).orElseGet(() -> SeedPick.weighted(op));
-        if (mode == COOP) game.parties().start(player, pick);
-        else game.flow().startSolo(player, pick);
+        switch (mode) {
+            case COOP: game.parties().start(player, pick); break;
+            case BATTLE: game.parties().battle().start(player, pick); break;
+            default: game.flow().startSolo(player, pick);
+        }
     }
 
     private static void personalBest(Game game, Player player, Mode mode) {

@@ -12,6 +12,7 @@ import com.fx.srp.managers.util.TriangulationManager;
 import com.fx.srp.managers.util.WorldManager;
 import com.fx.srp.model.player.Speedrunner;
 import com.fx.srp.party.Parties;
+import com.fx.srp.run.Resets;
 import com.fx.srp.run.Restarts;
 import com.fx.srp.run.Run;
 import com.fx.srp.run.RunFlow;
@@ -42,6 +43,7 @@ public final class Game {
     private final Runs runs;
     private final Sidebar sidebar;
     private final RunFlow flow;
+    private final Resets resets;
     private final RunPause pause;
     private final Parties parties;
     private final Shelf shelf;
@@ -62,6 +64,7 @@ public final class Game {
         runs = new Runs(this::save);
         sidebar = new Sidebar(splits);
         flow = new RunFlow(runs, worlds, settings, sidebar);
+        resets = new Resets(runs, worlds);
         pause = new RunPause(runs, flow, splits, afk);
         parties = new Parties(runs, flow, pause, settings.maxRequestTimeMs);
         shelf = new Shelf(runs, flow, pause, parties);
@@ -136,6 +139,10 @@ public final class Game {
 
     public RunFlow flow() {
         return flow;
+    }
+
+    public Resets resets() {
+        return resets;
     }
 
     public RunPause pause() {

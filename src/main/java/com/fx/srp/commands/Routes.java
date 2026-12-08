@@ -56,12 +56,13 @@ public final class Routes {
         return routes;
     }
 
-    private static Route.Handler help(String section, boolean disconnect, boolean seeds) {
+    private static Route.Handler help(String section, boolean disconnect, boolean views) {
         return (sender, values) -> {
             List<String> lines = new ArrayList<>(Text.lines("help.header"));
             lines.addAll(Text.lines("help." + section));
             if (disconnect) lines.addAll(Text.lines("help.disconnect"));
-            if (seeds) lines.addAll(Text.lines("help.seeds"));
+            lines.addAll(Text.lines("help.seeds"));
+            if (views) lines.addAll(Text.lines("help.views"));
             lines.addAll(Text.lines("help.footer"));
             lines.forEach(sender::sendMessage);
         };

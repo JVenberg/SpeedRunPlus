@@ -1,0 +1,40 @@
+{
+  "Pb1": [
+    "Pb2 is out (surrendered). 2 still racing.",
+    "Pb1 takes 1st place with a time of <t>. 1 still racing.",
+    "Pb3 takes 2nd place with a time of <t>.",
+    "Final standings",
+    "1st Pb1 <t>",
+    "2nd Pb3 <t>",
+    "DNF Pb2"
+  ],
+  "Pb2": [
+    "Pb2 is out (surrendered). 2 still racing.",
+    "Pb1 takes 1st place with a time of <t>. 1 still racing.",
+    "Pb3 takes 2nd place with a time of <t>.",
+    "Final standings",
+    "1st Pb1 <t>",
+    "2nd Pb3 <t>",
+    "DNF Pb2"
+  ],
+  "Pb3": [
+    "Pb2 is out (surrendered). 2 still racing.",
+    "Pb1 takes 1st place with a time of <t>. 1 still racing.",
+    "Pb3 takes 2nd place with a time of <t>.",
+    "Final standings",
+    "1st Pb1 <t>",
+    "2nd Pb3 <t>",
+    "DNF Pb2"
+  ],
+  "titles": [
+    [
+      "You won! ",
+      "With a time of: <t>"
+    ],
+    [],
+    [
+      "You placed 2nd",
+      "With a time of: <t>"
+    ]
+  ]
+}

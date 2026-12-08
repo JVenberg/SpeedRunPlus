@@ -92,19 +92,20 @@ public final class RunPause {
                 leaver.getName() + ChatColor.YELLOW + " left the game. Their spot in the run is saved."));
     }
 
-    /** A leaver quits coop runs; battles go to their opponent and solo runs end. */
+    /** A leaver quits coop runs, is out of battles, and ends solo runs. */
     public void leave(Run run, Player player) {
         switch (run.getMode()) {
             case COOP: leaveCoop(run, player); break;
-            case BATTLE: flow.forfeit(run, player, "Your opponent has left the game!"); break;
+            case BATTLE: flow.forfeit(run, player, "disconnected"); break;
             default: flow.abort(run, "");
         }
     }
 
-    /** Checks runners for idleness until no run is active; idle runs pause and battles end. */
+    /** Watches runners for idleness: idle runs pause, duels end, and idle battlers are out. */
     public void watchIdle() {
         afk.startAfkChecker(this::unpausedRunners, player -> runs.active(player).ifPresent(run -> {
             if (run.holdsPlace()) pause(run, player.getName() + " has been idle, so the run is paused.");
+            else if (run.racesForPlaces()) flow.forfeitNow(run, player, "AFK");
             else flow.abortNow(run, "AFK");
         }));
     }

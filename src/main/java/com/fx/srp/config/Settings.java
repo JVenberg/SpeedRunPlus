@@ -29,6 +29,7 @@ public final class Settings {
     public final int podiumMax;
     public final String podiumWorld;
     public final List<Location> podiumPositions;
+    public final int maxPlayers;
     public final long maxRunTimeMs;
     public final long maxRequestTimeMs;
     public final boolean assistedTriangulation;
@@ -48,6 +49,7 @@ public final class Settings {
         podiumMax = config.getInt("podium.max", 10);
         podiumWorld = text(config, "podium.world", text(config, "main-overworld", "world"));
         podiumPositions = section(config, "podium.positions").map(this::positions).orElse(List.of());
+        maxPlayers = config.getInt("game-rules.max-players", 4);
         maxRunTimeMs = config.getLong("game-rules.max-time-minutes", 30) * 60 * 1000;
         maxRequestTimeMs = config.getLong("game-rules.max-request-seconds", 30) * 1000;
         String triangulation = "game-rules.assisted-triangulation.";

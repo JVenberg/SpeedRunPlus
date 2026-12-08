@@ -1,0 +1,62 @@
+{
+  "v": 1,
+  "where": "running",
+  "modes": [
+    "solo",
+    "coop",
+    "battle"
+  ],
+  "actions": [
+    "surrender",
+    "reset"
+  ],
+  "run": {
+    "mode": "battle",
+    "members": [
+      {
+        "name": "Pb1",
+        "online": true
+      },
+      {
+        "name": "Pb3",
+        "online": true
+      }
+    ],
+    "seedType": "Unfiltered",
+    "standings": [
+      {
+        "name": "Pb1",
+        "place": 1,
+        "time": "<time>"
+      },
+      {
+        "name": "Pb3"
+      },
+      {
+        "name": "Pb2",
+        "out": true
+      }
+    ],
+    "waypoints": [],
+    "maxWaypoints": 6,
+    "maxWaypointName": 16
+  },
+  "party": {
+    "leader": "Pb1",
+    "youLead": false,
+    "members": [
+      {
+        "name": "Pb1",
+        "online": true
+      },
+      {
+        "name": "Pb2",
+        "online": true
+      },
+      {
+        "name": "Pb3",
+        "online": true
+      }
+    ]
+  }
+}

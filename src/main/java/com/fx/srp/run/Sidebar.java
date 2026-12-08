@@ -50,18 +50,27 @@ public final class Sidebar {
         splits.stopTracking(run);
     }
 
-    /** Redraws the sidebar of everyone online in a run that tracks splits. */
+    /** Redraws the sidebars of a run that tracks splits or races for places. */
     public void render(Run run) {
+        if (run.racesForPlaces()) {
+            List<String> lines = standings(run);
+            run.getOnlinePlayers().stream().filter(this::shows).forEach(viewer -> TimerUtil.setLines(viewer, lines));
+        }
         if (!run.getMode().tracksSplits()) return;
         List<String> full = splits.sidebarLines(run, false);
         List<String> compact = splits.sidebarLines(run, true);
         run.getOnlinePlayers().forEach(viewer -> draw(run, viewer, full, compact));
     }
 
+    private boolean shows(Player viewer) {
+        boolean shown = viewOf(viewer) != SidebarView.OFF;
+        TimerUtil.setVisible(viewer, shown);
+        return shown;
+    }
+
     private void draw(Run run, Player viewer, List<String> full, List<String> compact) {
+        if (!shows(viewer)) return;
         SidebarView view = viewOf(viewer);
-        TimerUtil.setVisible(viewer, view != SidebarView.OFF);
-        if (view == SidebarView.OFF) return;
 
         List<String> places = view.showsTeammates() ? places(run, viewer, view.showsCoords()) : List.of();
         List<String> lines = new ArrayList<>();
@@ -84,6 +93,20 @@ public final class Sidebar {
         run.getWaypoints().forEach((name, location) -> places.add(ChatColor.GOLD + "◆ " + name + " "
                 + Bearing.describe(viewer, location, withCoords)));
         return places;
+    }
+
+    // Places and times of finishers, then where each racer is, then who is out
+    private static List<String> standings(Run run) {
+        return run.getStandings().entries().stream().limit(TimerUtil.MAX_LINES).map(entry -> {
+            if (entry.isPlaced()) {
+                return ChatColor.GOLD + Standings.ordinal(entry.place) + " " + ChatColor.WHITE + entry.name + " "
+                        + ChatColor.GRAY + entry.time();
+            }
+            if (entry.isOut()) return ChatColor.DARK_GRAY + entry.name + " out";
+            String where = run.getRunner(entry.uuid).filter(Speedrunner::isOnline)
+                    .map(racer -> Bearing.dimensionName(racer.getPlayer().getWorld())).orElse("offline");
+            return ChatColor.AQUA + entry.name + " " + ChatColor.GRAY + where;
+        }).collect(Collectors.toList());
     }
 
     private static String mateLine(Player viewer, Speedrunner mate, boolean withCoords) {

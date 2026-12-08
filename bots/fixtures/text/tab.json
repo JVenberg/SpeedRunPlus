@@ -59,6 +59,7 @@
     "decline",
     "request",
     "reset",
+    "start",
     "stop",
     "surrender"
   ],

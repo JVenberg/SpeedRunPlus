@@ -15,6 +15,7 @@ import com.fx.srp.party.Invite;
 import com.fx.srp.party.Invites;
 import com.fx.srp.party.Parties;
 import com.fx.srp.run.Run;
+import com.fx.srp.run.Standings;
 import com.fx.srp.run.Waypoints;
 import com.fx.srp.model.seed.SeedCategory.SeedType;
 import com.fx.srp.util.time.TimeFormatter;
@@ -190,7 +191,17 @@ public class MenuSnapshot {
                 else blocked.put("start.coop", reason);
             });
         }
-        if (modes.contains(Mode.BATTLE)) actions.add("request.battle");
+        if (modes.contains(Mode.BATTLE)) {
+            actions.add("request.battle");
+            battleStart(player, actions, blocked);
+        }
+    }
+
+    // Only a party leader can start a battle for the whole party
+    private void battleStart(Player player, Set<String> actions, Map<String, String> blocked) {
+        if (coop().partyOf(player).filter(party -> party.get(0).equals(player.getUniqueId())).isEmpty()) return;
+        coop().battle().blocker(player).ifPresentOrElse(reason -> blocked.put("start.battle", reason),
+                () -> actions.add("start.battle"));
     }
 
     private String coopStartBlocker(List<UUID> party, boolean leads) {
@@ -345,6 +356,7 @@ public class MenuSnapshot {
         if (Set.of("paused", "resuming", "stopped").contains(where)) {
             json.addProperty("time", new TimeFormatter(run.getClock().elapsedMs()).withHours().format());
         }
+        if (run.racesForPlaces()) json.add("standings", standings(run.getStandings()));
         if (run.isInProgress() && run.getPhase() != Phase.STOPPED) {
             JsonArray waypoints = new JsonArray();
             run.getWaypoints().forEach((name, location) -> {
@@ -358,6 +370,21 @@ public class MenuSnapshot {
             json.addProperty("maxWaypointName", Waypoints.MAX_NAME);
         }
         return json;
+    }
+
+    private static JsonArray standings(Standings standings) {
+        JsonArray entries = new JsonArray();
+        standings.entries().forEach(entry -> {
+            JsonObject json = new JsonObject();
+            json.addProperty("name", entry.name);
+            if (entry.isPlaced()) {
+                json.addProperty("place", entry.place);
+                json.addProperty("time", entry.time());
+            }
+            if (entry.isOut()) json.addProperty("out", true);
+            entries.add(json);
+        });
+        return entries;
     }
 
     private JsonObject party(List<UUID> party, UUID viewer) {

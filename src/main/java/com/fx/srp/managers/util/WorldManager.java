@@ -23,11 +23,14 @@ import org.bukkit.util.Consumer;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 
 /**
  * Handles creation, management, and deletion of speedrun worlds for players.
@@ -46,6 +49,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * </ul>
  */
 public class WorldManager {
+
+    private static final long SET_GAP_TICKS = 40L;
 
     private final Settings settings;
     private final SpeedRunPlus plugin;
@@ -206,10 +211,13 @@ public class WorldManager {
         Map<UUID, WorldSet> sets = new ConcurrentHashMap<>();
         AtomicInteger done = new AtomicInteger(0);
         int total = players.size();
-        String seedString = seed != null ? String.valueOf(seed) : null;
+        // One random seed when none is given, so every player in a battle shares it
+        String seedString = String.valueOf(seed != null ? seed : ThreadLocalRandom.current().nextLong());
+        long delay = 0L;
 
+        // Ticks between sets let the server catch up on chunk and light work
         for (Player player : players) {
-            Tasks.run(() -> {
+            Tasks.later(() -> {
                 WorldSet set = createWorldSet(player, seedString, seedType);
 
                 Tasks.run(() -> {
@@ -219,7 +227,8 @@ public class WorldManager {
                         callback.accept(sets);
                     }
                 });
-            });
+            }, delay);
+            delay += SET_GAP_TICKS;
         }
     }
 
@@ -230,39 +239,11 @@ public class WorldManager {
         String netherName = getWorldName(settings.netherPrefix + uuid);
         String endName = getWorldName(settings.endPrefix + uuid);
 
-        // Overworld
-        mvWorldManager.addWorld(
-                overworldName,
-                World.Environment.NORMAL,
-                seed,
-                WorldType.NORMAL,
-                true,
-                null
-        );
-        MultiverseWorld overworld = mvWorldManager.getMVWorld(overworldName);
-
-        // Nether
-        mvWorldManager.addWorld(
-                netherName,
-                World.Environment.NETHER,
-                seed,
-                WorldType.NORMAL,
-                true,
-                null
-        );
-        MultiverseWorld nether = mvWorldManager.getMVWorld(netherName);
+        MultiverseWorld overworld = addRunWorld(overworldName, World.Environment.NORMAL, seed, true);
+        // Nobody spawns in the nether, so skip Multiverse's synchronous spawn search
+        MultiverseWorld nether = addRunWorld(netherName, World.Environment.NETHER, seed, false);
         nether.setRespawnToWorld(overworldName);
-
-        // End
-        mvWorldManager.addWorld(
-                endName,
-                World.Environment.THE_END,
-                seed,
-                WorldType.NORMAL,
-                true,
-                null
-        );
-        MultiverseWorld end = mvWorldManager.getMVWorld(endName);
+        MultiverseWorld end = addRunWorld(endName, World.Environment.THE_END, seed, true);
         end.setRespawnToWorld(overworldName);
 
         // Link the three world
@@ -271,21 +252,35 @@ public class WorldManager {
         return new WorldSet(overworld, nether, end, seedType);
     }
 
+    // No spawn chunks: generating them while other worlds are created can deadlock 1.16.1 worldgen
+    private MultiverseWorld addRunWorld(String name, World.Environment environment, String seed, boolean adjustSpawn) {
+        mvWorldManager.addWorld(name, environment, seed, WorldType.NORMAL, true, null, adjustSpawn);
+        MultiverseWorld world = mvWorldManager.getMVWorld(name);
+        world.setKeepSpawnInMemory(false);
+        return world;
+    }
+
     /* ==========================================================
      *                  WORLD DELETION (N PLAYERS)
      * ========================================================== */
     /**
-     * Deletes the world sets for multiple speedrunners.
+     * Deletes the speedrunners' world sets, each shared set once and skipping runners without one.
      *
      * @param speedrunners The speedrunners whose worlds are to be deleted.
      * @param callback     Callback invoked after all worlds are deleted.
      */
     public void deleteWorldsForPlayers(Collection<Speedrunner> speedrunners, Runnable callback) {
-        AtomicInteger done = new AtomicInteger(0);
-        int total = speedrunners.size();
+        deleteWorldSets(speedrunners.stream().map(Speedrunner::getWorldSet).filter(Objects::nonNull).distinct()
+                .collect(Collectors.toList()), callback);
+    }
 
-        speedrunners.forEach(speedrunner -> Tasks.run(() -> {
-            deleteWorldSet(speedrunner);
+    /** Deletes world sets, then runs the callback once all of them are gone. */
+    public void deleteWorldSets(Collection<WorldSet> worldSets, Runnable callback) {
+        AtomicInteger done = new AtomicInteger(0);
+        int total = worldSets.size();
+
+        worldSets.forEach(worldSet -> Tasks.run(() -> {
+            deleteWorldSet(worldSet);
 
             Tasks.run(() -> {
                 if (done.incrementAndGet() == total) {
@@ -295,10 +290,7 @@ public class WorldManager {
         }));
     }
 
-    private void deleteWorldSet(Speedrunner speedrunner) {
-        // Get the player's worlds
-        WorldSet worldSet = speedrunner.getWorldSet();
-
+    private void deleteWorldSet(WorldSet worldSet) {
         // Get world names
         String overworldName = worldSet.overworld.getName();
         String netherName =worldSet.nether.getName();
@@ -313,30 +305,29 @@ public class WorldManager {
     }
 
     private void cleanupLeftoverSrpWorlds(Set<String> keep) {
-        String owPrefix = settings.overworldPrefix;
-        String netherPrefix = settings.netherPrefix;
-        String endPrefix = settings.endPrefix;
-
         mvWorldManager.getMVWorlds().forEach(world -> {
             String name = world.getName();
 
-            if (keep.contains(name) || PracticeGrounds.isPracticeName(name)) return;
-
-            if (name.startsWith(owPrefix) ||
-                    name.startsWith(netherPrefix) ||
-                    name.startsWith(endPrefix)) {
-
+            if (!keep.contains(name) && isRunWorldName(name)) {
                 Bukkit.getLogger().info("[SRP] Removing leftover world: " + name);
                 mvWorldManager.deleteWorld(name);
             }
         });
     }
 
+    /** Whether a world is named like a run world; practice worlds never are. */
+    public boolean isRunWorldName(String name) {
+        return !PracticeGrounds.isPracticeName(name) && runPrefixes().stream().anyMatch(name::startsWith);
+    }
+
+    private List<String> runPrefixes() {
+        return List.of(settings.overworldPrefix, settings.netherPrefix, settings.endPrefix);
+    }
+
     // Run cleanup tells practice worlds apart by name only
     private void warnIfPrefixesOverlap() {
         String practice = PracticeGrounds.PREFIX;
-        for (String prefix : List.of(settings.overworldPrefix, settings.netherPrefix,
-                settings.endPrefix)) {
+        for (String prefix : runPrefixes()) {
             if (practice.startsWith(prefix) || prefix.startsWith(practice)) {
                 plugin.getLogger().severe("The world prefix \"" + prefix + "\" overlaps the practice worlds (\""
                         + practice + "\"). Choose a prefix that does not.");

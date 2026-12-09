@@ -130,6 +130,7 @@ party's worlds and keeps yours for when you practice alone; leaving a party send
 | `/srp practice tp bastion [type]`           | Teleport near a bastion, optionally `treasure`, `bridge`, `hoglin` or `housing`               |
 | `/srp practice tp stronghold hunt`          | Land 700 to 1500 blocks from a stronghold with 12 eyes; split at the stronghold, done in the End |
 | `/srp practice tp stronghold blind`         | Land in the nether far from a stronghold with eyes, obsidian and flint and steel             |
+| `/srp practice tp mapless`                  | Land 16 to 48 blocks from a buried treasure, facing a random way, to find it with the F3 pie chart |
 | `/srp practice tp stronghold inside`        | Start in a stronghold's starter staircase, where its eyes lead, to practice the F3 pie chart |
 | `/srp practice retry [solo]`                | Back to the exact start of your last teleport, with a fresh kit and timer                    |
 | `/srp practice kit <kit>`                   | Get a `portal`, `bastion`, `fortress`, `stronghold`, `blind` or `end` kit                     |
@@ -144,8 +145,8 @@ party's worlds and keeps yours for when you practice alone; leaving a party send
 `tp`. Nether teleports always put a gold helmet on anyone not wearing gold; an old helmet goes into your inventory, or
 your ender chest when that's full. Goals: portal spots end when you light a nether portal, bastions when you've gained
 12 ender pearls (split on entering the bastion), fortresses when you've gained 6 blaze rods (split on the first),
-strongholds when you enter the End, `stronghold inside` when you walk into the portal room, and the End when the dragon
-dies. Pearls and rods you carried in don't count.
+strongholds when you enter the End, `stronghold inside` when you walk into the portal room, `mapless` when you open
+the buried treasure chest, and the End when the dragon dies. Pearls and rods you carried in don't count.
 Assisted triangulation works in the practice overworld when it is enabled, and `/srp triangulation reset` resets it
 there.
 

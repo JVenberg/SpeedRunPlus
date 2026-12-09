@@ -83,6 +83,6 @@ guide:
   - "&lBattle&r\n\nRace on one seed, each in your own worlds.\n\n1v1: &2/srp battle\nrequest <name>&0\n\nParty: the leader types &2/srp battle start&0. Each dragon kill takes the next place."
   - "&lPractice&r\n\n&2/srp practice&0 takes you and your party to your own survival worlds, walled off.\n\n&2tp bastion&0, &2fortress&0, &2village&0 and more take the party near a fresh one, with kits and timers."
   - "&lPractice drills&r\n\n&2tp stronghold hunt&0: find it with eyes.\n&2tp stronghold blind&0: get there from the nether.\n\nBastion: get 12 pearls. Fortress: get 6 rods.\n\nAdd &2solo&0 to go alone, &2no-kit&0 to keep your stuff."
-  - "&lPortal room&r\n\n&2tp stronghold inside&0: start in a stronghold's starter staircase, where its eyes lead.\n\nFind the room with the pie chart (&2Shift+F3&0): its spawner shows under blockentities."
+  - "&lPie chart drills&r\n\n&2tp stronghold inside&0: find the portal room from the starter staircase.\n\n&2tp mapless&0: find the buried treasure.\n\nPie chart (&2Shift+F3&0): spawners and chests show under blockentities."
   - "&lPractice, again&r\n\n&2/srp practice retry&0 goes back to the last start, fresh kit and timer.\n\n&2bring&0 pulls your party to you.\n\n&2rebuild&0 makes new worlds with a new seed.\n\n&2/srp practice leave&0 comes back."
   - "&lGood to know&r\n\nLogging off saves your spot and pauses the run.\n\nOne saved run at a time: resume or surrender it before starting another.\n\n&2/srp help&0 lists everything."

@@ -1,11 +1,11 @@
 name = "Co-op Speedrun 1.16.1"
-version = "1.8.1"
+version = "1.8.2"
 pack-format = "packwiz:1.1.0"
 
 [index]
 file = "index.toml"
 hash-format = "sha256"
-hash = "35e75ccb865ee301480e18f0418d7c81915d274e102e68dab80d94d4016aeeff"
+hash = "042cc9ca3c1881754826ee2dea80347c91793fcf6f546bf91eb0c435ea757165"
 
 [versions]
 minecraft = "1.16.1"

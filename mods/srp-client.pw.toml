@@ -1,8 +1,8 @@
 name = "SpeedRunPlus Client"
-filename = "srp-client-1.7.1.jar"
+filename = "srp-client-1.8.0.jar"
 side = "client"
 
 [download]
-url = "https://github.com/JVenberg/SpeedRunPlus/releases/download/client-pack/srp-client-1.7.1.jar"
+url = "https://github.com/JVenberg/SpeedRunPlus/releases/download/client-pack/srp-client-1.8.0.jar"
 hash-format = "sha256"
-hash = "6eb68251da17e5e59e29df9e49248b27c74f3ef0d25d0e26aff9983963683d9f"
+hash = "b197f201feb803e76498eaa3703d4df6e7337b74beaeae24a6bfdd18bbb13779"

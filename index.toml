@@ -22,5 +22,5 @@ metafile = true
 
 [[files]]
 file = "mods/srp-client.pw.toml"
-hash = "7f63aa39eab27a3c9ae2ff1b540ba4849b5c9bb8590af8d88b7844c34d648a38"
+hash = "8a68fc2ff43c2b8745f81799138aaf7a4d30a6887ae30354c86eace297f5cfa0"
 metafile = true

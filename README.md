@@ -130,7 +130,7 @@ party's worlds and keeps yours for when you practice alone; leaving a party send
 | `/srp practice tp bastion [type]`           | Teleport near a bastion, optionally `treasure`, `bridge`, `hoglin` or `housing`               |
 | `/srp practice tp stronghold hunt`          | Land 700 to 1500 blocks from a stronghold with 12 eyes; split at the stronghold, done in the End |
 | `/srp practice tp stronghold blind`         | Land in the nether far from a stronghold with eyes, obsidian and flint and steel             |
-| `/srp practice tp stronghold inside`        | Land inside a stronghold, at least 30 blocks from the portal room, to practice the F3 pie chart |
+| `/srp practice tp stronghold inside`        | Start in a stronghold's starter staircase, where its eyes lead, to practice the F3 pie chart |
 | `/srp practice retry [solo]`                | Back to the exact start of your last teleport, with a fresh kit and timer                    |
 | `/srp practice kit <kit>`                   | Get a `portal`, `bastion`, `fortress`, `stronghold`, `blind` or `end` kit                     |
 | `/srp practice bring`                       | Bring your co-op party to you; with your timer going they join your attempt                  |

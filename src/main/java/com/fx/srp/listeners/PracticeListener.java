@@ -2,14 +2,17 @@ package com.fx.srp.listeners;
 
 import com.fx.srp.managers.practice.PracticeManager;
 import lombok.AllArgsConstructor;
+import org.bukkit.Location;
 import org.bukkit.entity.EnderDragon;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerPortalEvent;
@@ -54,6 +57,19 @@ public class PracticeListener implements Listener {
         if (event.getEntity() instanceof Player) {
             practiceManager.handlePickup((Player) event.getEntity());
         }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onInventoryOpen(InventoryOpenEvent event) {
+        Location at = event.getInventory().getLocation();
+        if (at != null && event.getPlayer() instanceof Player) {
+            practiceManager.handleChest((Player) event.getPlayer(), at.getBlock());
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onBreak(BlockBreakEvent event) {
+        practiceManager.handleChest(event.getPlayer(), event.getBlock());
     }
 
     @EventHandler

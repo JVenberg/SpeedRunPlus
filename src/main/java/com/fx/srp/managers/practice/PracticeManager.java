@@ -25,6 +25,7 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.BlockState;
 import org.bukkit.boss.DragonBattle;
@@ -60,7 +61,8 @@ import java.util.stream.Collectors;
 /** Practice teleports, kits, timers and rebuilds in each party's own worlds, kept by {@link PracticeSets}. */
 public class PracticeManager implements PartyListener {
 
-    private static final double PORTAL_CREDIT_RANGE = 12;
+    // Teammates this close to a goal reached by someone else finish too
+    private static final double CREDIT_RANGE = 12;
     private static final long MORNING = 1000;
     private static final int CLEAR_TICKS = 20 * 60 * 10;
     public static final String NO_KIT = "no-kit";
@@ -794,8 +796,19 @@ public class PracticeManager implements PartyListener {
         world.getPlayers().forEach(player -> {
             if (timers.runningGoal(player).filter(PracticeGoal.PORTAL::equals).isEmpty()) return;
             boolean near = blocks.stream().anyMatch(block -> block.distanceSquared(player.getLocation())
-                    <= PORTAL_CREDIT_RANGE * PORTAL_CREDIT_RANGE);
+                    <= CREDIT_RANGE * CREDIT_RANGE);
             if (near) timers.reach(player, PracticeGoal.PORTAL);
+        });
+    }
+
+    /** Finishes treasure timers when their chest is opened or broken, by the player or near them. */
+    public void handleChest(Player opener, Block block) {
+        if (block.getType() != Material.CHEST || !PracticeGrounds.isGroundsWorld(block.getWorld())) return;
+        Location chest = block.getLocation().add(0.5, 0.5, 0.5);
+        block.getWorld().getPlayers().forEach(player -> {
+            if (player == opener || player.getLocation().distanceSquared(chest) <= CREDIT_RANGE * CREDIT_RANGE) {
+                timers.reachAt(player, PracticeGoal.TREASURE, block);
+            }
         });
     }
 
@@ -980,6 +993,9 @@ public class PracticeManager implements PartyListener {
             case INSIDE:
                 return label + ", about " + distance(start) + " blocks away. Find it with the F3 pie chart:"
                         + " its spawner shows under blockentities.";
+            case MAPLESS:
+                return label + ", about " + distance(start) + " blocks away. Find it with the F3 pie chart:"
+                        + " its chest shows under blockentities.";
             default:
                 return label + ", about " + distance(start) + " blocks ahead.";
         }
@@ -1295,7 +1311,9 @@ public class PracticeManager implements PartyListener {
             case BLIND:
                 return "Lands you in the nether, far from a stronghold, with eyes and obsidian to get there";
             case INSIDE:
-                return "Lands you inside a stronghold, at least 30 blocks from the portal room";
+                return "Starts you in a stronghold's starter staircase, where its eyes lead";
+            case MAPLESS:
+                return "Mapless: lands you 16 to 48 blocks from a buried treasure, facing a random way";
             default:
                 return "Lands you near a fresh " + feature.getDisplayName();
         }

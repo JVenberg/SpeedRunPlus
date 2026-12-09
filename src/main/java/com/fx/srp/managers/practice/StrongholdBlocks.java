@@ -64,7 +64,12 @@ final class StrongholdBlocks {
 
     /** Dry, clear of cell bars, and under the stronghold's ceiling between its walls. */
     boolean fits(int[] feet) {
-        return dry(feet) && !nearBars(feet) && ahead(above(feet), UP, CEILING_SCAN) == Ahead.STRONGHOLD && walled(feet);
+        return safe(feet) && walled(feet);
+    }
+
+    /** Dry, away from bars and under a stronghold ceiling, but maybe beside a cave. */
+    boolean safe(int[] feet) {
+        return dry(feet) && !nearBars(feet) && ahead(above(feet), UP, CEILING_SCAN) == Ahead.STRONGHOLD;
     }
 
     /** The side with the longest air run from the block; earlier sides win ties. */

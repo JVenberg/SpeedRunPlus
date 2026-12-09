@@ -7,6 +7,7 @@ import org.bukkit.ChunkSnapshot;
 import org.bukkit.HeightMap;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.StructureType;
 import org.bukkit.Tag;
 import org.bukkit.World;
@@ -14,14 +15,17 @@ import org.bukkit.WorldBorder;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.BlockState;
+import org.bukkit.block.Chest;
 import org.bukkit.block.CreatureSpawner;
 import org.bukkit.entity.EntityType;
 import org.bukkit.loot.LootTable;
+import org.bukkit.loot.LootTables;
 import org.bukkit.loot.Lootable;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.util.Vector;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -213,7 +217,9 @@ public class FeatureLocator {
             Location origin = last ? job.world.getWorldBorder().getCenter() : randomInside(job.world, 160);
             origin.setY(64);
             try {
-                found = job.world.locateNearestStructure(origin, job.feature.getStructure(), job.feature.searchRadius(job.world), false);
+                int radius = job.feature.searchRadius(job.world);
+                found = job.feature == PracticeFeature.MAPLESS ? BuriedTreasures.nearest(job.world, origin, radius).orElse(null)
+                        : job.world.locateNearestStructure(origin, job.feature.getStructure(), radius, false);
             } catch (RuntimeException e) {
                 plugin.getLogger().log(Level.WARNING, "Structure search failed", e);
                 found = null;
@@ -320,6 +326,16 @@ public class FeatureLocator {
             aim.target = centroid(world, portal);
             aim.sight = portal.stream().sorted(Comparator.comparingInt(Block::getY).reversed()).limit(SIGHT_BLOCKS)
                     .map(block -> block.getLocation().add(0.5, 0.5, 0.5)).collect(Collectors.toList());
+        } else if (feature == PracticeFeature.MAPLESS) {
+            Optional<Location> chest = treasureChest(world, chunks, structure);
+            if (chest.isEmpty()) {
+                rejected(world).add(chunkKey(structure));
+                plugin.getLogger().info(String.format("Practice locate mapless: no unopened chest at %s, attempt %d",
+                        coords(structure), job.attempts));
+                next(job);
+                return;
+            }
+            aim.target = chest.orElseThrow();
         } else if (feature.isHunt()) {
             aim.target.setY(32);
             Location anchor = feature == PracticeFeature.BLIND ? blindAnchor(job, structure) : huntAnchor(world, structure, aim);
@@ -373,8 +389,7 @@ public class FeatureLocator {
     private Runnable afterRead(Job job, Location structure, StrongholdInterior stronghold, Set<Long> next, boolean again) {
         if (!next.isEmpty()) return () -> explore(job, structure, stronghold, next, again);
         Optional<Location> room = stronghold.room();
-        Optional<Location> landing = room.flatMap(target ->
-                stronghold.landing(target, random, job.feature.getMinDistance(), job.feature.getMaxDistance()));
+        Optional<Location> landing = room.flatMap(target -> stronghold.landing());
         if (landing.isEmpty()) {
             String why = room.isEmpty() ? "no portal room" : "no landing fits";
             return () -> skipStronghold(job, structure, why + ", " + stronghold.progress());
@@ -382,7 +397,6 @@ public class FeatureLocator {
         Location spot = landing.orElseThrow();
         Aim aim = new Aim();
         aim.target = room.orElseThrow();
-        aim.facing = randomFacing(spot);
         return () -> deliver(job, structure, aim, spot, ", " + stronghold.progress(), again);
     }
 
@@ -413,7 +427,7 @@ public class FeatureLocator {
     }
 
     private void deliver(Job job, Location structure, Aim aim, Location landing, String view, boolean again) {
-        face(landing, aim.facing);
+        face(landing, job.feature.facesRandomly() ? randomFacing(landing) : aim.facing);
         visited(job.world).add(chunkKey(structure));
         plugin.getLogger().info(String.format("Practice locate %s: found %s, target %s, landing %s (%s), attempts %d%s%s",
                 job.feature.getId(), coords(structure), coords(aim.target), coords(landing), landing.getWorld().getName(),
@@ -550,6 +564,20 @@ public class FeatureLocator {
             if (found.contains(type)) return type;
         }
         return null;
+    }
+
+    // A chest keeps its loot table until someone opens it
+    private static Optional<Location> treasureChest(World world, Set<Long> chunks, Location structure) {
+        NamespacedKey treasure = LootTables.BURIED_TREASURE.getKey();
+        return chunks.stream()
+                .flatMap(key -> Arrays.stream(world.getChunkAt((int) (key >> 32), (int) (long) key).getTileEntities()))
+                .filter(state -> state instanceof Chest)
+                .filter(state -> {
+                    LootTable table = ((Chest) state).getLootTable();
+                    return table != null && treasure.equals(table.getKey());
+                })
+                .map(BlockState::getLocation)
+                .min(Comparator.comparingDouble(at -> at.distanceSquared(structure)));
     }
 
     private static Optional<Integer> spawnerHeight(World world, Set<Long> chunks) {

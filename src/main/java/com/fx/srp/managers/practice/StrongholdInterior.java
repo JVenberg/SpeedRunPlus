@@ -7,15 +7,11 @@ import org.bukkit.World;
 import org.bukkit.util.Vector;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
-import java.util.Random;
 import java.util.Set;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 /** A stronghold read from chunk snapshots: its portal room and floors to start on. */
 final class StrongholdInterior {
@@ -25,7 +21,11 @@ final class StrongholdInterior {
     private static final int MAX_CHUNKS = 300;
     // Fewer stronghold blocks than this on a chunk edge means the stronghold doesn't cross it
     private static final int MIN_EDGE_BLOCKS = 3;
-    private static final int NEAR_START = 40;
+    // Where the starter staircase's 3 by 3 inside begins in its chunk
+    private static final int STAIRCASE_OFFSET = 3;
+    private static final int STAIRCASE_INSIDE = 3;
+    // A fallback landing this close to a frame could already count as in the room
+    private static final int ROOM_CLEARANCE = 12;
     private static final int LIBRARY_REACH = 7;
     private static final int LIBRARY_HEIGHT = 8;
     private static final int SPAWNER_REACH = 8;
@@ -145,24 +145,34 @@ final class StrongholdInterior {
         return Math.abs(dx) > Math.abs(dz) ? new Vector(Math.signum(dx), 0, 0) : new Vector(0, 0, Math.signum(dz));
     }
 
-    /** A random fitting floor near the start, else the nearest fitting one. */
-    Optional<Location> landing(Location room, Random random, int minDistance, int maxDistance) {
-        List<int[]> usable = floors.stream().filter(feet -> awayFromRoom(feet, room, minDistance, maxDistance))
-                .sorted(Comparator.comparingDouble(this::fromStart)).collect(Collectors.toList());
-        List<int[]> near = usable.stream().filter(feet -> fromStart(feet) <= NEAR_START).collect(Collectors.toList());
-        Collections.shuffle(near, random);
-        return Stream.concat(near.stream(), usable.stream()).filter(this::fits).findFirst()
+    /** The starter staircase's top step, else the floor nearest it. */
+    Optional<Location> landing() {
+        Optional<int[]> topStep = floors.stream().filter(this::inStaircase).filter(blocks::safe)
+                .max(Comparator.comparingInt(feet -> feet[1]));
+        return topStep.or(() -> floors.stream().filter(this::clearOfRoom).filter(this::fits)
+                        .min(Comparator.comparingDouble(this::fromStaircase)))
                 .map(feet -> new Location(world, feet[0] + 0.5, feet[1], feet[2] + 0.5));
     }
 
-    private double fromStart(int[] feet) {
-        return Math.hypot(feet[0] + 0.5 - startX, feet[2] + 0.5 - startZ);
+    private boolean inStaircase(int[] feet) {
+        int x = feet[0] - staircaseCorner(startX);
+        int z = feet[2] - staircaseCorner(startZ);
+        return x >= 0 && x < STAIRCASE_INSIDE && z >= 0 && z < STAIRCASE_INSIDE;
     }
 
-    private boolean awayFromRoom(int[] feet, Location room, int minDistance, int maxDistance) {
-        double toRoom = Math.hypot(feet[0] + 0.5 - room.getX(), feet[2] + 0.5 - room.getZ());
-        return toRoom >= minDistance && toRoom <= maxDistance
-                && frames.stream().allMatch(frame -> Math.hypot(feet[0] - frame[0], feet[2] - frame[2]) >= minDistance);
+    private static int staircaseCorner(int start) {
+        return ((start >> 4) << 4) + STAIRCASE_OFFSET;
+    }
+
+    private double fromStaircase(int[] feet) {
+        double middle = STAIRCASE_INSIDE / 2.0;
+        double dx = feet[0] + 0.5 - staircaseCorner(startX) - middle;
+        double dz = feet[2] + 0.5 - staircaseCorner(startZ) - middle;
+        return Math.hypot(dx, dz);
+    }
+
+    private boolean clearOfRoom(int[] feet) {
+        return frames.stream().allMatch(frame -> Math.hypot(feet[0] - frame[0], feet[2] - frame[2]) >= ROOM_CLEARANCE);
     }
 
     private boolean fits(int[] feet) {

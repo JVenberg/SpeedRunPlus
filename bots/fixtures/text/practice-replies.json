@@ -14,7 +14,7 @@
     "Unknown kit: nonsense. Try portal, bastion, fortress, stronghold, blind, end."
   ],
   "unknownPlace": [
-    "Unknown place: nonsense. Try ruined_portal, village, shipwreck, temple, bastion, fortress, stronghold, end."
+    "Unknown place: nonsense. Try mapless, ruined_portal, village, shipwreck, temple, bastion, fortress, stronghold, end."
   ],
   "retryBad": [
     "Retry only takes solo."

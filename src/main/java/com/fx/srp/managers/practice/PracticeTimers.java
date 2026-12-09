@@ -12,6 +12,7 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.World;
+import org.bukkit.block.Block;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -248,6 +249,12 @@ public class PracticeTimers {
     /** Finishes the player's timer if it is running towards {@code goal}. */
     public void reach(Player player, PracticeGoal goal) {
         if (runningGoal(player).filter(goal::equals).isPresent()) complete(player);
+    }
+
+    /** Finishes the player's timer if it is running towards {@code goal} and its target is {@code block}. */
+    public void reachAt(Player player, PracticeGoal goal, Block block) {
+        Timer timer = timers.get(player.getUniqueId());
+        if (timer != null && timer.target != null && block.equals(timer.target.getBlock())) reach(player, goal);
     }
 
     /** Finishes timers whose goal is getting to the End. */

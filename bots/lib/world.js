@@ -5,6 +5,7 @@ const entity = (who, field) => rcon(`data get entity ${who} ${field}`).replace(/
 const dimension = who => entity(who, 'Dimension').replace(/"/g, '').replace('minecraft:', '');
 const gamemode = who => Number(entity(who, 'playerGameType'));
 const position = who => entity(who, 'Pos').replace(/[d[\]]/g, '').split(',').map(Number);
+const yaw = who => Number(entity(who, 'Rotation[0]').replace(/f$/, ''));
 const items = who => (entity(who, 'Inventory').match(/id: "minecraft:[a-z_]+"/g) || []).map(id => id.slice(15, -1));
 const passes = command => /Test passed/.test(rcon(command));
 const hasAdvancement = (who, key) => passes(`execute if entity @a[name=${who},advancements={minecraft:${key}=true}]`);
@@ -58,4 +59,4 @@ function signLines(x, y, z) {
   });
 }
 
-module.exports = { offlineUuid, uuidNbt, entity, dimension, gamemode, position, items, passes, hasAdvancement, worlds, runWorld, hubOrigin, hub, tpHub, signLines };
+module.exports = { offlineUuid, uuidNbt, entity, dimension, gamemode, position, yaw, items, passes, hasAdvancement, worlds, runWorld, hubOrigin, hub, tpHub, signLines };

@@ -52,6 +52,12 @@
     },
     "features": [
       {
+        "id": "mapless",
+        "name": "Buried treasure",
+        "hint": "Mapless: lands you 16 to 48 blocks from a buried treasure, facing a random way. Your party comes too",
+        "goal": "open the buried treasure chest"
+      },
+      {
         "id": "ruined_portal",
         "name": "Ruined portal",
         "hint": "Lands you near a fresh ruined portal. Your party comes too",
@@ -96,7 +102,7 @@
       {
         "id": "stronghold inside",
         "name": "Portal room",
-        "hint": "Lands you inside a stronghold, at least 30 blocks from the portal room. Your party comes too",
+        "hint": "Starts you in a stronghold's starter staircase, where its eyes lead. Your party comes too",
         "goal": "reach the portal room"
       },
       {

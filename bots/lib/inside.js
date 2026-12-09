@@ -14,6 +14,11 @@ const locates = t => [...t.server.logs().matchAll(LOCATED)].map(m => ({
 }));
 
 const flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
+// The starter staircase's inside is 3 by 3, starting 3 blocks into the chunk eyes lead to
+const inStaircase = (coord, start) => {
+  const offset = coord - (Math.floor(start / 16) * 16 + 3);
+  return offset >= 0 && offset < 3;
+};
 
 /** Says the command and returns the locate it caused, once the intro arrives. */
 async function locate(t, bot, command) {
@@ -54,8 +59,8 @@ async function checkLanding(t, bot, spot, label) {
     `${label}: a stronghold floor with two air blocks above`, column.join(', '));
   const shelves = bot.raw.findBlocks({ point: new Vec3(x, y, z), matching: block => block.name === 'bookshelf', maxDistance: 6, count: 1 });
   check.eq(shelves.length, 0, `${label}: not in a library`);
-  check.ok(flat([x + 0.5, y, z + 0.5], spot.target) >= 29, `${label}: at least 30 blocks from the portal room target`,
-    `${flat([x + 0.5, y, z + 0.5], spot.target)}`);
+  check.ok(inStaircase(x, spot.start[0]) && inStaircase(z, spot.start[1]), `${label}: the landing is in the starter staircase`,
+    `${spot.landing} vs eyes at ${spot.start}`);
   return at;
 }
 
@@ -74,7 +79,7 @@ function checkRoom(t, spot, room, label) {
   check.ok(room.spawners.length === 1, `${label}: the portal room spawner is near the target`, room.spawners.length);
   const [x, , z] = spot.landing;
   const nearest = Math.min(...room.frames.map(frame => Math.hypot(frame.x - x, frame.z - z)));
-  check.ok(nearest >= 30, `${label}: the landing is at least 30 blocks from every frame`, `${nearest.toFixed(1)} blocks`);
+  check.ok(nearest >= 12, `${label}: the landing is outside the portal room`, `${nearest.toFixed(1)} blocks`);
 }
 
 module.exports = { locate, checkLanding, enterRoom, checkRoom, locates };

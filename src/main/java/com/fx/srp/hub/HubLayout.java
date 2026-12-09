@@ -120,6 +120,7 @@ final class HubLayout {
         GUIDE(Action.GUIDE, booth(EAST, 5), "§d§lGuide book", "§fEvery command", "§fin one book", CLICK),
         PRACTICE(Action.PRACTICE, new Mount(0, 2, 12, BlockFace.NORTH), "§d§lPractice", "§fParty worlds,", "§fkits, drills", CLICK),
         DRILLS_INFO(Action.NONE, new Mount(0, 3, 12, BlockFace.NORTH), "§d§lDrills", "§fon both sides", "§fSneak-click", "§ffor solo"),
+        MAPLESS(PracticeFeature.MAPLESS, 13, "§6§lMapless", "§fFind buried", "§ftreasure"),
         RUINED_PORTAL(PracticeFeature.RUINED_PORTAL, 11, "§6§lRuined", "§6§lportal", "§fLight a portal"),
         VILLAGE(PracticeFeature.VILLAGE, 9, "§6§lVillage", "§fLoot, then", "§flight a portal"),
         SHIPWRECK(PracticeFeature.SHIPWRECK, 7, "§6§lShipwreck", "§fLoot, then", "§flight a portal"),
@@ -191,6 +192,7 @@ final class HubLayout {
     }
 
     private static final Map<PracticeFeature, String> DRILL_ICONS = Map.ofEntries(
+            Map.entry(PracticeFeature.MAPLESS, "gold_block"),
             Map.entry(PracticeFeature.RUINED_PORTAL, "crying_obsidian"),
             Map.entry(PracticeFeature.VILLAGE, "hay_block"),
             Map.entry(PracticeFeature.SHIPWRECK, "stripped_spruce_wood"),

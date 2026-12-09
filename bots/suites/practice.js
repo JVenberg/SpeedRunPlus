@@ -1,4 +1,5 @@
 // Practice worlds: party entry, drills, kits, PBs, records wall, retry, solo, bring, leave.
+const { Vec3 } = require('vec3');
 const flows = require('../lib/flows');
 const inside = require('../lib/inside');
 
@@ -45,7 +46,7 @@ module.exports = async t => {
   check.match(await lead.waitChat(/^Fortress: /, 20000, from[0]), /^Fortress: \d:\d\d\.\d{3}\s+New PB!/, 'six blaze rods finish the drill with a PB');
   await t.sleep(2500);
   check.golden('text/practice-fortress-finish', { Pr1: lead.since(from[0]).map(t.scrub), Pr2: mate.since(from[1]).map(t.scrub) });
-  const wall = world.hub(-14, 3, 2);
+  const wall = world.hub(-14, 3, 1);
   check.golden('text/records-wall', world.signLines(wall.x, wall.y, wall.z).map(t.scrub));
 
   from = [lead.mark()];
@@ -79,6 +80,7 @@ module.exports = async t => {
   check.ok(world.items('Pr1').includes('flint_and_steel'), 'the portal kit is given');
 
   await insideDrills(t, lead, mate);
+  await maplessDrill(t, lead);
 
   const op = await t.join(t.server.OP);
   check.golden('text/practice-admin-list', (await op.run('/srp admin practice list')).map(t.scrub).map(scrubSet));
@@ -129,6 +131,35 @@ module.exports = async t => {
   await mate.run('/srp coop leave');
 };
 
+const MAPLESS = /Practice locate mapless: found [^,]+, target (-?\d+) (-?\d+) (-?\d+), landing (-?\d+) (-?\d+) (-?\d+)/g;
+
+async function maplessDrill(t, lead) {
+  const { check, rcon } = t;
+  const seen = [...t.server.logs().matchAll(MAPLESS)].length;
+  let from = [lead.mark()];
+  lead.say('/srp practice tp mapless solo');
+  check.match(await lead.waitChat(/^Buried treasure, about/, 180000, from[0]),
+    /^Buried treasure, about \d+ blocks away\. Find it with the F3 pie chart: its chest shows under blockentities\./, 'tp mapless lands near a buried treasure');
+  await t.sleep(2000);
+  const found = [...t.server.logs().matchAll(MAPLESS)][seen];
+  if (!check.ok(found, 'the mapless locate is logged')) return;
+  const [cx, cy, cz, lx, , lz] = found.slice(1).map(Number);
+  const away = Math.hypot(cx - lx, cz - lz);
+  check.ok(away >= 15 && away <= 49, 'the landing is 16 to 48 blocks from the chest', away.toFixed(1));
+  check.ok(await flows.startDrill(lead), 'the first step starts the treasure timer');
+
+  // A buried chest only opens with air above it
+  rcon(`execute at Pr1 run fill ${cx - 1} ${cy + 1} ${cz - 1} ${cx + 1} ${cy + 2} ${cz + 1} air`);
+  rcon(`execute at Pr1 run tp Pr1 ${cx + 0.5} ${cy + 1} ${cz + 1.5}`);
+  await t.sleep(2000);
+  from = [lead.mark()];
+  const chest = lead.raw.blockAt(new Vec3(cx, cy, cz));
+  check.eq(chest && chest.name, 'chest', 'the target is the buried treasure chest');
+  if (chest) await lead.raw.openContainer(chest).then(window => window.close());
+  check.match(await lead.waitChat(/^Buried treasure: /, 10000, from[0]), /^Buried treasure: \d:\d\d\.\d{3}\s+New PB!/,
+    'opening the chest finishes the drill with a PB');
+}
+
 async function insideDrills(t, lead, mate) {
   const { check, world } = t;
   const state = await lead.state(found => found.practice && found.practice.features);
@@ -162,17 +193,17 @@ async function insideDrills(t, lead, mate) {
   check.ok(Math.hypot(back[0] - landed[0], back[2] - landed[2]) < 0.5 && Math.abs(back[1] - landed[1]) < 0.6,
     'retry returns to the same landing', `${back} vs ${landed}`);
 
-  const spots = [first.landing.join(' ')];
+  const facings = [world.yaw('Pr1').toFixed(1)];
   for (let i = 1; i <= 3; i++) {
     const spot = await inside.locate(t, lead, '/srp practice tp stronghold inside solo');
     if (!(await inside.checkLanding(t, lead, spot, `solo drill ${i}`))) continue;
     console.log(`       locate: ${spot.chunks} chunks read in ${spot.ms} ms, attempts ${spot.attempts}`);
-    spots.push(spot.landing.join(' '));
+    facings.push(world.yaw('Pr1').toFixed(1));
     from = [lead.mark()];
     inside.checkRoom(t, spot, await inside.enterRoom(t, lead, spot), `solo drill ${i}`);
     check.match(await lead.waitChat(/^Portal room: /, 10000, from[0]), /^Portal room: \d:\d\d\.\d{3}/, `solo drill ${i}: the portal room stops the timer`);
   }
-  check.ok(new Set(spots).size >= 3, 'drills in a row land in different places', spots.join(' / '));
+  check.ok(new Set(facings).size >= 3, 'drills in a row face different ways', facings.join(' / '));
   const stayed = world.position('Pr2');
   check.ok(Math.hypot(stayed[0] - landed[0], stayed[2] - landed[2]) < 3, 'solo drills leave the party member behind', `${stayed} vs ${landed}`);
 }

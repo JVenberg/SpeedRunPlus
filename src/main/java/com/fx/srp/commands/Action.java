@@ -137,11 +137,14 @@ public enum Action {
     }
 
     private static void personalBest(Game game, Player player, Mode mode) {
-        SplitManager splits = game.splits();
-        String key = game.runs().active(player).flatMap(splits::groupKeyOf).orElseGet(() -> mode == COOP
+        game.splits().sendSummary(player, pbGroup(game, player, mode));
+    }
+
+    /** The group a PB command shows: the run being played, else solo or the party. */
+    public static String pbGroup(Game game, Player player, Mode mode) {
+        return game.runs().active(player).flatMap(game.splits()::groupKeyOf).orElseGet(() -> mode == COOP
                 ? game.parties().partyOf(player).map(SplitManager::groupKey).orElse("")
                 : SplitManager.groupKey(List.of(player.getUniqueId())));
-        splits.sendSummary(player, key);
     }
 
     private static void pause(Game game, Player player, boolean pausing) {

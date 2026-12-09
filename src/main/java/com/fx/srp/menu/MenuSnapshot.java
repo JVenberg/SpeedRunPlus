@@ -128,6 +128,9 @@ public class MenuSnapshot {
             json.add("seeds", seeds());
         }
         if (practicing || (active.isEmpty() && mayPractice(player))) json.add("practice", practice(player, practicing));
+        if (player.hasPermission("srp.use")) {
+            json.add("pbs", PbSnapshot.build(game, player, mayPractice(player)));
+        }
         if (actions.contains("view")) {
             json.add("views", views());
             json.addProperty("view", game.sidebar().viewOf(player).name().toLowerCase(Locale.ROOT));

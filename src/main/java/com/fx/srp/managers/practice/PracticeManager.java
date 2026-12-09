@@ -138,9 +138,9 @@ public class PracticeManager implements PartyListener {
             this.landing = landing;
             this.target = target;
             this.noKit = noKit;
-            this.label = feature == PracticeFeature.END ? "Dragon"
-                    : capitalize(feature.getDisplayName()) + (type != null ? " (" + type.id() + ")" : "");
-            this.key = feature.key() + (type != null ? "-" + type.id() : "");
+            Drill drill = type != null ? new Drill(feature, type) : new Drill(feature);
+            this.label = drill.label();
+            this.key = drill.key();
         }
     }
 
@@ -512,7 +512,8 @@ public class PracticeManager implements PartyListener {
                 + (sets.pendingDeletes().isEmpty() ? "" : ", waiting to delete: " + String.join(", ", sets.pendingDeletes())) + ".");
         long now = System.currentTimeMillis();
         for (PracticeGrounds set : all) {
-            String players = set.players().stream().map(Player::getName).collect(Collectors.joining(", "));
+            String players = set.players().stream().map(Player::getName).sorted(String.CASE_INSENSITIVE_ORDER)
+                    .collect(Collectors.joining(", "));
             Chat.info(sender, set.getId() + ChatColor.WHITE + " " + set.getOwnerName() + ": " + set.getState().name().toLowerCase(Locale.ROOT)
                     + ", used " + duration((int) ((now - set.getLastUsed()) / 1000)) + " ago"
                     + (players.isEmpty() ? "" : ", inside: " + players));

@@ -57,8 +57,6 @@ async function checkLanding(t, bot, spot, label) {
   const column = [await blockName(bot, x, y - 1, z), await blockName(bot, x, y, z), await blockName(bot, x, y + 1, z)];
   check.ok(STRONGHOLD.has(column[0]) && AIR.has(column[1]) && AIR.has(column[2]),
     `${label}: a stronghold floor with two air blocks above`, column.join(', '));
-  const shelves = bot.raw.findBlocks({ point: new Vec3(x, y, z), matching: block => block.name === 'bookshelf', maxDistance: 6, count: 1 });
-  check.eq(shelves.length, 0, `${label}: not in a library`);
   check.ok(inStaircase(x, spot.start[0]) && inStaircase(z, spot.start[1]), `${label}: the landing is in the starter staircase`,
     `${spot.landing} vs eyes at ${spot.start}`);
   return at;

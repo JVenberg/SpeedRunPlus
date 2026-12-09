@@ -33,5 +33,91 @@
       "used": 0,
       "max": 3
     }
+  },
+  "pbs": {
+    "runs": [
+      {
+        "name": "Solo",
+        "solo": true,
+        "attempts": 2,
+        "completions": 1,
+        "time": "<time>",
+        "splits": [
+          {
+            "name": "Nether",
+            "time": "<time>",
+            "best": "<time>"
+          },
+          {
+            "name": "Bastion"
+          },
+          {
+            "name": "Fortress"
+          },
+          {
+            "name": "Blaze Rod"
+          },
+          {
+            "name": "Stronghold"
+          },
+          {
+            "name": "End"
+          },
+          {
+            "name": "Finish",
+            "time": "<time>",
+            "best": "<time>"
+          }
+        ],
+        "current": true
+      }
+    ],
+    "practice": [
+      {
+        "name": "Buried treasure"
+      },
+      {
+        "name": "Ruined portal"
+      },
+      {
+        "name": "Village"
+      },
+      {
+        "name": "Shipwreck"
+      },
+      {
+        "name": "Desert temple"
+      },
+      {
+        "name": "Bastion (treasure)"
+      },
+      {
+        "name": "Bastion (bridge)"
+      },
+      {
+        "name": "Bastion (hoglin)"
+      },
+      {
+        "name": "Bastion (housing)"
+      },
+      {
+        "name": "Fortress"
+      },
+      {
+        "name": "Stronghold"
+      },
+      {
+        "name": "Portal room"
+      },
+      {
+        "name": "Stronghold hunt"
+      },
+      {
+        "name": "Blind travel"
+      },
+      {
+        "name": "Dragon"
+      }
+    ]
   }
 }

@@ -8,6 +8,7 @@ import com.fx.srp.model.player.Speedrunner;
 import com.fx.srp.run.Run;
 import com.fx.srp.model.splits.Split;
 import com.fx.srp.model.splits.SplitTracker;
+import lombok.Value;
 import org.bukkit.ChatColor;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Sound;
@@ -132,14 +133,14 @@ public class SplitManager {
         List<Player> players = playersOf(run);
         if (oldPb == null || time < oldPb) {
             writeTimes(path + ".pb", tracker.getTimes());
-            String message = GOLD + "" + ChatColor.BOLD + "New personal best! " + WHITE + clock(time, true)
-                    + (oldPb != null ? GRAY + " (was " + clock(oldPb, true) + ")" : "");
+            String message = GOLD + "" + ChatColor.BOLD + "New personal best! " + WHITE + format(time)
+                    + (oldPb != null ? GRAY + " (was " + format(oldPb) + ")" : "");
             players.forEach(player -> {
                 player.sendMessage(message);
                 player.playSound(player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f);
             });
         } else {
-            String message = YELLOW + "PB is still " + WHITE + clock(oldPb, true)
+            String message = YELLOW + "PB is still " + WHITE + format(oldPb)
                     + ChatColor.RED + " (" + delta(time - oldPb) + ")";
             players.forEach(player -> player.sendMessage(message));
         }
@@ -155,7 +156,7 @@ public class SplitManager {
         Long delta = tracker.getDelta(split);
         StringBuilder message = new StringBuilder()
                 .append(GOLD).append("[Split] ").append(YELLOW).append(split.getLabel())
-                .append(' ').append(WHITE).append(clock(time, true));
+                .append(' ').append(WHITE).append(format(time));
         if (delta != null) message.append(' ').append(deltaColor(gold, delta)).append(delta(delta));
         if (gold) message.append(GOLD).append(" ★ best segment");
         message.append(GRAY).append(" (").append(player.getName()).append(')');
@@ -212,49 +213,80 @@ public class SplitManager {
 
     /** Sends a group's attempts, PB splits and best segments, or the viewer's groups if it has none. */
     public void sendSummary(Player viewer, String key) {
-        ConfigurationSection group = key.isEmpty() ? null : data.getConfigurationSection(path(key));
-        if (group == null) {
+        Optional<GroupRecord> found = key.isEmpty() ? Optional.empty() : record(key);
+        if (found.isEmpty()) {
             viewer.sendMessage(YELLOW + "No runs recorded for this group yet.");
             sendGroupsOf(viewer);
             return;
         }
 
-        Map<Split, Long> pb = readTimes(path(key) + ".pb");
-        Map<Split, Long> best = readTimes(path(key) + ".best");
-        Chat.success(viewer, "===== Splits: " + String.join(", ", group.getStringList("players")) + " =====");
-        viewer.sendMessage(YELLOW + "Attempts " + WHITE + group.getInt("attempts")
-                + YELLOW + ", completions " + WHITE + group.getInt("completions"));
-        Long pbTime = pb.get(Split.FINISH);
-        viewer.sendMessage(YELLOW + "PB " + WHITE + (pbTime != null ? clock(pbTime, true) : "none yet"));
+        GroupRecord group = found.get();
+        Chat.success(viewer, "===== Splits: " + String.join(", ", group.getPlayers()) + " =====");
+        viewer.sendMessage(YELLOW + "Attempts " + WHITE + group.getAttempts()
+                + YELLOW + ", completions " + WHITE + group.getCompletions());
+        viewer.sendMessage(YELLOW + "PB " + WHITE + group.time(Split.FINISH).map(SplitManager::format).orElse("none yet"));
 
         for (Split split : Split.values()) {
-            Long time = pb.get(split);
-            Long segment = best.get(split);
-            viewer.sendMessage(GRAY + " " + split.getLabel() + ": " + WHITE + (time != null ? clock(time, true) : "-")
-                    + GRAY + "  best segment " + GOLD + (segment != null ? clock(segment, true) : "-"));
+            viewer.sendMessage(GRAY + " " + split.getLabel() + ": " + WHITE + group.time(split).map(SplitManager::format).orElse("-")
+                    + GRAY + "  best segment " + GOLD + group.bestSegment(split).map(SplitManager::format).orElse("-"));
         }
-        if (best.keySet().containsAll(Arrays.asList(Split.values()))) {
-            long sumOfBest = best.values().stream().mapToLong(Long::longValue).sum();
-            viewer.sendMessage(YELLOW + "Sum of best " + GOLD + clock(sumOfBest, true));
-        }
+        group.sumOfBest().ifPresent(sum -> viewer.sendMessage(YELLOW + "Sum of best " + GOLD + format(sum)));
     }
 
     private void sendGroupsOf(Player viewer) {
-        ConfigurationSection groups = data.getConfigurationSection(GROUPS);
-        if (groups == null) return;
-        String uuid = viewer.getUniqueId().toString();
-        List<String> lines = groups.getKeys(false).stream()
-                .filter(key -> key.contains(uuid))
-                .map(key -> {
-                    Long pbTime = readTimes(path(key) + ".pb").get(Split.FINISH);
-                    return GRAY + " " + String.join(", ", groups.getStringList(key + ".players")) + ": " + WHITE
-                            + groups.getInt(key + ".attempts") + " attempts, PB "
-                            + (pbTime != null ? clock(pbTime, true) : "-");
-                })
+        List<String> lines = recordsOf(viewer.getUniqueId()).stream()
+                .map(group -> GRAY + " " + String.join(", ", group.getPlayers()) + ": " + WHITE + group.getAttempts()
+                        + " attempts, PB " + group.time(Split.FINISH).map(SplitManager::format).orElse("-"))
                 .collect(Collectors.toList());
         if (lines.isEmpty()) return;
         viewer.sendMessage(YELLOW + "Your groups:");
         lines.forEach(viewer::sendMessage);
+    }
+
+    /* ==========================================================
+     *                       RECORDS
+     * ========================================================== */
+
+    /** What {@code splits.yml} keeps for one group. */
+    @Value
+    public static final class GroupRecord {
+        String key;
+        List<String> players;
+        int attempts;
+        int completions;
+        Map<Split, Long> pb;
+        Map<Split, Long> best;
+
+        /** When the PB run reached the split. */
+        public Optional<Long> time(Split split) {
+            return Optional.ofNullable(pb.get(split));
+        }
+
+        public Optional<Long> bestSegment(Split split) {
+            return Optional.ofNullable(best.get(split));
+        }
+
+        /** The best segments added up, once every split has one. */
+        public Optional<Long> sumOfBest() {
+            if (!best.keySet().containsAll(Arrays.asList(Split.values()))) return Optional.empty();
+            return Optional.of(best.values().stream().mapToLong(Long::longValue).sum());
+        }
+    }
+
+    public Optional<GroupRecord> record(String key) {
+        ConfigurationSection group = data.getConfigurationSection(path(key));
+        if (group == null) return Optional.empty();
+        return Optional.of(new GroupRecord(key, group.getStringList("players"), group.getInt("attempts"),
+                group.getInt("completions"), readTimes(path(key) + ".pb"), readTimes(path(key) + ".best")));
+    }
+
+    /** Every group the player has run in. */
+    public List<GroupRecord> recordsOf(UUID player) {
+        ConfigurationSection groups = data.getConfigurationSection(GROUPS);
+        if (groups == null) return List.of();
+        String uuid = player.toString();
+        return groups.getKeys(false).stream().filter(key -> key.contains(uuid))
+                .map(this::record).flatMap(Optional::stream).collect(Collectors.toList());
     }
 
     /* ==========================================================
@@ -296,6 +328,11 @@ public class SplitManager {
     private static ChatColor deltaColor(boolean gold, long delta) {
         if (gold) return GOLD;
         return delta <= 0 ? ChatColor.GREEN : ChatColor.RED;
+    }
+
+    /** A run time to the tenth, as splits and PBs show it. */
+    public static String format(long ms) {
+        return clock(ms, true);
     }
 
     private static String clock(long ms, boolean tenths) {

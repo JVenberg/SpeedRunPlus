@@ -70,7 +70,8 @@ function diff(expected, actual) {
 }
 
 /** Replaces values that change between runs, so state pushes can be compared with fixtures. */
-const VOLATILE = { time: '<time>', elapsedMs: '<ms>', seed: '<seed>', secondsLeft: '<n>', at: '<at>', progress: '<n>', border: '<n>', ahead: '<n>' };
+const VOLATILE = { time: '<time>', elapsedMs: '<ms>', seed: '<seed>', secondsLeft: '<n>', at: '<at>', progress: '<n>', border: '<n>', ahead: '<n>',
+  best: '<time>', sumOfBest: '<time>' };
 function normalize(value, key = '', parent = '') {
   if (Array.isArray(value)) return value.map(item => normalize(item, '', key));
   if (value && typeof value === 'object') {

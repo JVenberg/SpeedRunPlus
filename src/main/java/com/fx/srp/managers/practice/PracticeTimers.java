@@ -27,6 +27,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -353,16 +354,27 @@ public class PracticeTimers {
         return all;
     }
 
+    /** The player's personal bests in milliseconds, by drill in the hall's order. */
+    public Map<Drill, Long> bestsOf(UUID player) {
+        ConfigurationSection section = records.getConfigurationSection(player.toString());
+        Map<Drill, Long> bests = new LinkedHashMap<>();
+        if (section == null) return bests;
+        Drill.all().stream().filter(drill -> section.contains(drill.key()))
+                .forEach(drill -> bests.put(drill, section.getLong(drill.key())));
+        section.getKeys(false).forEach(key -> Drill.byKey(key)
+                .ifPresent(drill -> bests.putIfAbsent(drill, section.getLong(key))));
+        return bests;
+    }
+
     /** Lists the player's practice personal bests. */
     public void sendRecords(Player player) {
-        ConfigurationSection section = records.getConfigurationSection(player.getUniqueId().toString());
-        if (section == null || section.getKeys(false).isEmpty()) {
+        Map<Drill, Long> bests = bestsOf(player.getUniqueId());
+        if (bests.isEmpty()) {
             Chat.hint(player, "No practice PBs yet. A /srp practice tp starts a timer.");
             return;
         }
         Chat.success(player, "Practice PBs:");
-        section.getKeys(false).stream().sorted().forEach(key ->
-                Chat.info(player, "  " + key.replace('-', ' ') + ChatColor.WHITE + " " + format(section.getLong(key))));
+        bests.forEach((drill, time) -> Chat.info(player, "  " + drill.label() + ChatColor.WHITE + " " + format(time)));
     }
 
     private void tick() {

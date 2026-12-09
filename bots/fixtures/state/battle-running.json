@@ -25,5 +25,55 @@
     "waypoints": [],
     "maxWaypoints": 6,
     "maxWaypointName": 16
+  },
+  "pbs": {
+    "runs": [],
+    "practice": [
+      {
+        "name": "Buried treasure"
+      },
+      {
+        "name": "Ruined portal"
+      },
+      {
+        "name": "Village"
+      },
+      {
+        "name": "Shipwreck"
+      },
+      {
+        "name": "Desert temple"
+      },
+      {
+        "name": "Bastion (treasure)"
+      },
+      {
+        "name": "Bastion (bridge)"
+      },
+      {
+        "name": "Bastion (hoglin)"
+      },
+      {
+        "name": "Bastion (housing)"
+      },
+      {
+        "name": "Fortress"
+      },
+      {
+        "name": "Stronghold"
+      },
+      {
+        "name": "Portal room"
+      },
+      {
+        "name": "Stronghold hunt"
+      },
+      {
+        "name": "Blind travel"
+      },
+      {
+        "name": "Dragon"
+      }
+    ]
   }
 }

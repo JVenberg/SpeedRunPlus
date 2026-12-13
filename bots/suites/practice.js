@@ -129,7 +129,73 @@ module.exports = async t => {
   check.ok(await flows.waitLobby('Pr1'), 'leaving the station drill goes back to the lobby');
   await lead.run('/srp coop leave');
   await mate.run('/srp coop leave');
+  await piedarRange(t, lead);
 };
+
+const PIEDAR = /Piedar (\w+): target (-?\d+) (-?\d+) (-?\d+), start (-?\d+) (-?\d+)/g;
+const RANGE = 'srp-piedar';
+
+async function piedarTarget(t, seen) {
+  for (let i = 0; i < 20; i++) {
+    const found = [...t.server.logs().matchAll(PIEDAR)][seen];
+    if (found) return found.slice(2).map(Number);
+    await t.sleep(500);
+  }
+  return null;
+}
+
+async function piedarRange(t, lead) {
+  const { check, rcon, world } = t;
+  if (!flows.inLobby('Pr1')) lead.say('/srp practice leave');
+  check.ok(await flows.waitLobby('Pr1', 60000), 'the range opens from the lobby');
+  let from = [lead.mark()];
+  lead.say('/srp practice piedar');
+  check.ok(await flows.waitDimension('Pr1', /srp-piedar$/, 60000), 'piedar opens the range world');
+  await t.sleep(2000);
+  check.golden('text/piedar-enter', lead.since(from[0]).map(t.scrub));
+  const sign = rcon(`execute in minecraft:${RANGE} run data get block -3 64 -2`);
+  check.ok(/Buried chest/.test(sign), 'the board has a sign per scenario', sign.slice(0, 120));
+  check.ok(world.items('Pr1').includes('diamond_shovel'), 'the range gives digging tools');
+
+  const seen = [...t.server.logs().matchAll(PIEDAR)].length;
+  from = [lead.mark()];
+  await lead.click(-3, 64, -2);
+  check.ok(await lead.waitChat(/^A chest is buried 2 to 4 chunks away/, 15000, from[0]), 'clicking a sign hides a chest');
+  const target = await piedarTarget(t, seen);
+  if (!check.ok(target, 'the hidden chest is logged')) return;
+  const [cx, cy, cz, sx, sz] = target;
+  check.eq([((cx % 16) + 16) % 16, ((cz % 16) + 16) % 16, cy], [9, 9, 60], 'the chest sits at 9, 9 like buried treasure');
+  const chunks = Math.hypot((cx >> 4) - (sx >> 4), (cz >> 4) - (sz >> 4));
+  check.ok(chunks >= 1.5 && chunks <= 4.5, 'the chest is 2 to 4 chunks from the start', chunks.toFixed(1));
+  check.ok(await flows.startDrill(lead), 'the first step starts the piedar timer');
+
+  rcon(`execute in minecraft:${RANGE} run fill ${cx - 1} ${cy + 1} ${cz - 1} ${cx + 1} 62 ${cz + 1} air`);
+  rcon(`execute in minecraft:${RANGE} run tp Pr1 ${cx + 0.5} ${cy + 1} ${cz + 1.5}`);
+  await t.sleep(2000);
+  from = [lead.mark()];
+  const chest = lead.raw.blockAt(new Vec3(cx, cy, cz));
+  check.eq(chest && chest.name, 'chest', 'the hidden block is a chest');
+  if (chest) await lead.raw.openContainer(chest).then(window => window.close());
+  check.match(await lead.waitChat(/^Piedar treasure: /, 10000, from[0]), /^Piedar treasure: \d:\d\d\.\d{3}\s+New PB!/,
+    'opening the chest finishes the attempt with a PB');
+
+  const spawnerSeen = [...t.server.logs().matchAll(PIEDAR)].length;
+  from = [lead.mark()];
+  lead.say('/srp practice piedar spawner');
+  check.ok(await lead.waitChat(/^A spawner is buried deep/, 15000, from[0]), 'the spawner scenario starts by command');
+  const spawner = await piedarTarget(t, spawnerSeen);
+  if (!check.ok(spawner, 'the hidden spawner is logged')) return;
+  check.eq(spawner[1], 40, 'the spawner is deep underground');
+  from = [lead.mark()];
+  lead.say('/srp practice piedar reveal');
+  check.match(await lead.waitChat(/^It was /, 10000, from[0]), /^It was \d+ blocks [a-z-]+ of your start, under the light pillar\./,
+    'reveal tells where it was');
+  check.ok(world.passes(`execute in minecraft:${RANGE} if block ${spawner[0]} 63 ${spawner[2]} minecraft:sea_lantern`),
+    'reveal raises a light pillar over the spawner');
+
+  lead.say('/srp practice leave');
+  check.ok(await flows.waitLobby('Pr1', 30000), 'leave takes the range back to the lobby');
+}
 
 const MAPLESS = /Practice locate mapless: found [^,]+, target (-?\d+) (-?\d+) (-?\d+), landing (-?\d+) (-?\d+) (-?\d+)/g;
 

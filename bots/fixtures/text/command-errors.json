@@ -27,7 +27,7 @@
     "§cInvalid Command Syntax. Correct command syntax is: §7/srp triangulation reset"
   ],
   "/srp practice nonsense": [
-    "§cInvalid Command Syntax. Correct command syntax is: §7/srp practice bring|info|kit|leave|pb|rebuild|reset|retry|solo|tp"
+    "§cInvalid Command Syntax. Correct command syntax is: §7/srp practice bring|info|kit|leave|pb|piedar|rebuild|reset|retry|solo|tp"
   ],
   "/srp practice tp": [
     "§cInvalid Command Syntax. Correct command syntax is: §7/srp practice tp <feature> [option1] [option2] [option3]"

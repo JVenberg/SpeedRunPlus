@@ -1,5 +1,6 @@
 package com.fx.srp.listeners;
 
+import com.fx.srp.managers.practice.PiedarWorld;
 import com.fx.srp.managers.practice.PracticeManager;
 import lombok.AllArgsConstructor;
 import org.bukkit.Location;
@@ -11,14 +12,17 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.entity.EntityPickupItemEvent;
+import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerPortalEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.world.PortalCreateEvent;
+import org.bukkit.inventory.EquipmentSlot;
 
 /** Routes events that matter in the practice grounds to the {@link PracticeManager}. */
 @AllArgsConstructor
@@ -67,9 +71,27 @@ public class PracticeListener implements Listener {
         }
     }
 
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onRangeBreak(BlockBreakEvent event) {
+        if (!PiedarWorld.isRange(event.getBlock().getWorld())) return;
+        if (PiedarWorld.isBoard(event.getBlock())) {
+            event.setCancelled(true);
+            return;
+        }
+        event.setDropItems(false);
+    }
+
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBreak(BlockBreakEvent event) {
         practiceManager.handleChest(event.getPlayer(), event.getBlock());
+    }
+
+    @EventHandler
+    public void onRangeSign(PlayerInteractEvent event) {
+        if (event.getAction() != Action.RIGHT_CLICK_BLOCK || event.getHand() != EquipmentSlot.HAND
+                || event.getClickedBlock() == null) return;
+        Player player = event.getPlayer();
+        if (practiceManager.getPiedar().handleSignClick(player, event.getClickedBlock())) event.setCancelled(true);
     }
 
     @EventHandler

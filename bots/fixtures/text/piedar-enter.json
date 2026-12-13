@@ -1,0 +1,4 @@
+[
+  "Piedar range: click a sign to hide something nearby, then find it with the pie chart.",
+  "Pie chart: Shift + F3, then root > gameRenderer > level > entities > blockentities."
+]

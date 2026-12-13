@@ -112,6 +112,18 @@
       },
       {
         "name": "Dragon"
+      },
+      {
+        "name": "Piedar (treasure)"
+      },
+      {
+        "name": "Piedar (far)"
+      },
+      {
+        "name": "Piedar (decoys)"
+      },
+      {
+        "name": "Piedar (spawner)"
       }
     ]
   }

@@ -145,6 +145,16 @@ public class PracticeTimers {
         if (ticker == null) ticker = Tasks.every(this::tick, 2L, 2L);
     }
 
+    /** Arms a solo attempt. */
+    public void arm(Player player, PracticeGoal goal, String key, String label, Location target) {
+        arm(player, goal, key, label, target, null);
+    }
+
+    /** Drops the player's timer quietly. */
+    public void cancel(Player player) {
+        cancel(player, null);
+    }
+
     /** Drops the player's timer, telling them why if {@code reason} is given. */
     public void cancel(Player player, String reason) {
         Timer timer = timers.remove(player.getUniqueId());

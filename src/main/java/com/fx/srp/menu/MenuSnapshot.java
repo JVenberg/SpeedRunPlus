@@ -282,6 +282,7 @@ public class MenuSnapshot {
             rebuild.addProperty("secondsLeft", pending.getSecondsLeft());
             json.add("rebuildPending", rebuild);
         });
+        practice.timerStatus(viewer).ifPresent(status -> json.add("timer", timer(status)));
         if (!inside) return json;
         String together = partyOnline(viewer) ? ". Your party comes too" : "";
         JsonArray features = new JsonArray();
@@ -296,7 +297,6 @@ public class MenuSnapshot {
         Arrays.stream(PracticeKit.values()).forEach(kit -> kits.add(option(kit.id(), capitalize(kit.id()),
                 capitalize(kit.getDescription()), null)));
         json.add("kits", kits);
-        practice.timerStatus(viewer).ifPresent(status -> json.add("timer", timer(status)));
         return json;
     }
 

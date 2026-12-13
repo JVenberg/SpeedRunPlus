@@ -10,6 +10,7 @@ import org.bukkit.Material;
 public enum PracticeGoal {
     PORTAL("light a nether portal", null, null, 0),
     TREASURE("open the buried treasure chest", null, null, 0),
+    FIND("dig out the hidden block", null, null, 0),
     BASTION("get 12 ender pearls", "into the bastion", Material.ENDER_PEARL, 12),
     BLAZE_ROD("get 6 blaze rods", "first blaze rod", Material.BLAZE_ROD, 6),
     END("enter the End", null, null, 0),

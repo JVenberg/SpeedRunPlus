@@ -5,6 +5,7 @@ import com.fx.srp.config.Text;
 import com.fx.srp.core.Mode;
 import com.fx.srp.core.Phase;
 import com.fx.srp.managers.practice.PracticeGrounds;
+import com.fx.srp.managers.practice.PiedarScenario;
 import com.fx.srp.managers.practice.PracticeManager;
 import com.fx.srp.model.seed.SeedCategory.SeedType;
 import com.fx.srp.run.Run;
@@ -25,10 +26,13 @@ public final class Routes {
 
     private static final Predicate<CommandSender> USE = Route.permission("srp.use");
     private static final Predicate<CommandSender> PRACTICE = Route.permission("srp.practice");
+    private static final String REVEAL = "reveal";
     private static final Arg<String> KIT = Arg.word("kit", earlier -> PracticeManager.kitSuggestions());
     private static final Arg<String> SOLO =
             Arg.optionalWord(PracticeManager.SOLO, earlier -> List.of(PracticeManager.SOLO));
     private static final Arg<String> ANSWER = Arg.optionalWord("answer", earlier -> List.of("yes", "no"));
+    private static final Arg<String> SCENARIO = Arg.optionalWord("scenario",
+            earlier -> Stream.concat(PiedarScenario.ids().stream(), Stream.of(REVEAL)).collect(Collectors.toList()));
     private static final Arg<String> SEED = Arg.optionalWord("seed", earlier -> List.of("cancel"));
 
     private Routes() {
@@ -99,7 +103,8 @@ public final class Routes {
                 practice("reset", (player, values) -> practice.reset(player, values.find(ANSWER).isPresent()), ANSWER),
                 practice("pb", (player, values) -> practice.sendRecords(player)),
                 practice("rebuild", (player, values) -> rebuild(practice, player, values), SEED),
-                practice("info", (player, values) -> practice.sendInfo(player)));
+                practice("info", (player, values) -> practice.sendInfo(player)),
+                practice("piedar", (player, values) -> piedar(practice, player, values), SCENARIO));
     }
 
     // Bastion layout, stronghold variant, no-kit and solo, in any order
@@ -118,6 +123,19 @@ public final class Routes {
 
     private static Route practice(String words, BiConsumer<Player, Values> handler, Arg<?>... args) {
         return new Route("practice " + words, PRACTICE, Route.players(handler), List.of(args));
+    }
+
+    private static void piedar(PracticeManager practice, Player player, Values values) {
+        Optional<String> word = values.find(SCENARIO);
+        if (word.isEmpty()) {
+            practice.getPiedar().enter(player);
+        } else if (REVEAL.equals(word.get())) {
+            practice.getPiedar().reveal(player);
+        } else {
+            PiedarScenario.byId(word.get()).ifPresentOrElse(scenario -> practice.getPiedar().begin(player, scenario),
+                    () -> Chat.error(player, "No piedar scenario " + word.get() + ". Try "
+                            + String.join(", ", PiedarScenario.ids()) + "."));
+        }
     }
 
     private static void retry(PracticeManager practice, Player player, Values values) {

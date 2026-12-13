@@ -130,6 +130,7 @@ public final class HubListener implements Listener {
             case GUIDE: giveGuide(player); break;
             case HELP: player.performCommand("srp help"); break;
             case PRACTICE: practice().enter(player, player.isSneaking()); break;
+            case PIEDAR: practice().getPiedar().enter(player); break;
             case DRILL: drill(player, sign.drill.orElseThrow()); break;
             case RECORDS: practice().sendRecords(player); break;
             case PARKOUR: sendParkourTimes(player); break;

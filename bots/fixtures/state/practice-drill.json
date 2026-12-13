@@ -50,6 +50,11 @@
       "used": 2,
       "max": 3
     },
+    "timer": {
+      "label": "Fortress",
+      "goal": "get 6 blaze rods (split: first blaze rod)",
+      "started": false
+    },
     "features": [
       {
         "id": "mapless",
@@ -181,12 +186,7 @@
         "name": "End",
         "hint": "Dragon fight: beds, bow, pearls, water bucket"
       }
-    ],
-    "timer": {
-      "label": "Fortress",
-      "goal": "get 6 blaze rods (split: first blaze rod)",
-      "started": false
-    }
+    ]
   },
   "pbs": {
     "runs": [],
@@ -235,6 +235,18 @@
       },
       {
         "name": "Dragon"
+      },
+      {
+        "name": "Piedar (treasure)"
+      },
+      {
+        "name": "Piedar (far)"
+      },
+      {
+        "name": "Piedar (decoys)"
+      },
+      {
+        "name": "Piedar (spawner)"
       }
     ]
   }

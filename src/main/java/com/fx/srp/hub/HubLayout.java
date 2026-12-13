@@ -104,7 +104,7 @@ final class HubLayout {
     }
 
     /** What a right-click on a sign does. */
-    enum Action { NONE, SOLO, COOP, BATTLE, GUIDE, HELP, PRACTICE, DRILL, RECORDS, PARKOUR }
+    enum Action { NONE, SOLO, COOP, BATTLE, GUIDE, HELP, PRACTICE, PIEDAR, DRILL, RECORDS, PARKOUR }
 
     /** Every sign in the hub: what clicking it does, where it hangs, and what it says. */
     enum HubSign {
@@ -119,6 +119,7 @@ final class HubLayout {
         BATTLE(Action.BATTLE, booth(EAST, -5), "§c§lBattle", "§fRace one", "§fplayer, 1v1", CLICK),
         GUIDE(Action.GUIDE, booth(EAST, 5), "§d§lGuide book", "§fEvery command", "§fin one book", CLICK),
         PRACTICE(Action.PRACTICE, new Mount(0, 2, 12, BlockFace.NORTH), "§d§lPractice", "§fParty worlds,", "§fkits, drills", CLICK),
+        PIEDAR(Action.PIEDAR, new Mount(1, 2, 12, BlockFace.NORTH), "§6§lPiedar", "§fPie chart", "§frange", CLICK),
         DRILLS_INFO(Action.NONE, new Mount(0, 3, 12, BlockFace.NORTH), "§d§lDrills", "§fon both sides", "§fSneak-click", "§ffor solo"),
         MAPLESS(PracticeFeature.MAPLESS, 13, "§6§lMapless", "§fFind buried", "§ftreasure"),
         RUINED_PORTAL(PracticeFeature.RUINED_PORTAL, 11, "§6§lRuined", "§6§lportal", "§fLight a portal"),

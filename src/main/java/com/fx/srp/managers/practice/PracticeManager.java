@@ -73,6 +73,7 @@ public class PracticeManager implements PartyListener {
     @Getter private final PracticeSets sets;
     private final FeatureLocator locator;
     @Getter private final PracticeTimers timers;
+    @Getter private final PiedarRange piedar;
     private final NamespacedKey legacyMarker;
     private final NamespacedKey setKey;
     private final NamespacedKey returnKey;
@@ -138,7 +139,7 @@ public class PracticeManager implements PartyListener {
             this.landing = landing;
             this.target = target;
             this.noKit = noKit;
-            Drill drill = type != null ? new Drill(feature, type) : new Drill(feature);
+            Drill drill = type != null ? Drill.of(feature, type) : Drill.of(feature);
             this.label = drill.label();
             this.key = drill.key();
         }
@@ -162,6 +163,7 @@ public class PracticeManager implements PartyListener {
         this.runs = runs;
         this.locator = new FeatureLocator(plugin);
         this.timers = new PracticeTimers(plugin);
+        this.piedar = new PiedarRange(plugin, timers, runs);
         this.legacyMarker = new NamespacedKey(plugin, "practice-generation");
         this.setKey = new NamespacedKey(plugin, "practice-set");
         this.returnKey = new NamespacedKey(plugin, "practice-return");
@@ -181,12 +183,14 @@ public class PracticeManager implements PartyListener {
 
     /** Cleans up practice worlds from before the restart and restores practicing parties. */
     public void start() {
+        piedar.start();
         sets.startup();
         sets.takeSavedParties().forEach(parties::restore);
     }
 
     /** Remembers where everyone inside stands, so they come back there after the restart. */
     public void shutdown() {
+        piedar.shutdown();
         searches.values().forEach(Search::cancel);
         searches.clear();
         rebuilds.values().forEach(pending -> pending.task.cancel());
@@ -242,7 +246,7 @@ public class PracticeManager implements PartyListener {
 
     /** Sends a player in practice back to the lobby. */
     public void leave(Player player) {
-        if (!isInGrounds(player)) {
+        if (!isInGrounds(player) && !PiedarWorld.isRange(player.getWorld())) {
             Chat.error(player, "You're not in your practice worlds.");
             return;
         }
@@ -758,6 +762,7 @@ public class PracticeManager implements PartyListener {
      * ========================================================== */
 
     public void handleWorldChange(Player player, World from) {
+        piedar.handleWorldChange(player, from);
         Optional<String> fromId = PracticeGrounds.idOf(from.getName());
         Optional<String> toId = PracticeGrounds.idOf(player.getWorld().getName());
         if (fromId.isEmpty() && toId.isPresent()) onEnter(player, toId.get());
@@ -774,6 +779,7 @@ public class PracticeManager implements PartyListener {
     }
 
     public void handleQuit(Player player) {
+        piedar.handleQuit(player);
         UUID uuid = player.getUniqueId();
         if (isInGrounds(player)) rememberReturn(player);
         leaveSearch(uuid);
@@ -785,7 +791,7 @@ public class PracticeManager implements PartyListener {
     }
 
     public void handleMove(Player player, Location to) {
-        if (timers.isEmpty() || !isInGrounds(player)) return;
+        if (timers.isEmpty() || !isInGrounds(player) && !PiedarWorld.isRange(player.getWorld())) return;
         timers.onMove(player, to);
     }
 
@@ -804,6 +810,7 @@ public class PracticeManager implements PartyListener {
 
     /** Finishes treasure timers when their chest is opened or broken, by the player or near them. */
     public void handleChest(Player opener, Block block) {
+        piedar.handleFound(opener, block);
         if (block.getType() != Material.CHEST || !PracticeGrounds.isGroundsWorld(block.getWorld())) return;
         Location chest = block.getLocation().add(0.5, 0.5, 0.5);
         block.getWorld().getPlayers().forEach(player -> {

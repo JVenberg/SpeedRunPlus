@@ -74,7 +74,11 @@ async function enterRoom(t, bot, spot) {
 function checkRoom(t, spot, room, label) {
   const { check } = t;
   check.eq(room.frames.length, 12, `${label}: the target is in a portal room with 12 frames`);
-  check.ok(room.spawners.length === 1, `${label}: the portal room spawner is near the target`, room.spawners.length);
+  // Dungeons and mineshafts often sit near the room, so look only close to the target
+  const [tx, , tz] = spot.target;
+  const close = room.spawners.filter(block => Math.hypot(block.x - tx, block.z - tz) <= 8);
+  check.ok(close.length === 1, `${label}: the portal room spawner is near the target`,
+    room.spawners.map(block => `${block.x} ${block.y} ${block.z}`).join(', '));
   const [x, , z] = spot.landing;
   const nearest = Math.min(...room.frames.map(frame => Math.hypot(frame.x - x, frame.z - z)));
   check.ok(nearest >= 12, `${label}: the landing is outside the portal room`, `${nearest.toFixed(1)} blocks`);

@@ -26,13 +26,12 @@ public final class Routes {
 
     private static final Predicate<CommandSender> USE = Route.permission("srp.use");
     private static final Predicate<CommandSender> PRACTICE = Route.permission("srp.practice");
-    private static final String REVEAL = "reveal";
     private static final Arg<String> KIT = Arg.word("kit", earlier -> PracticeManager.kitSuggestions());
     private static final Arg<String> SOLO =
             Arg.optionalWord(PracticeManager.SOLO, earlier -> List.of(PracticeManager.SOLO));
     private static final Arg<String> ANSWER = Arg.optionalWord("answer", earlier -> List.of("yes", "no"));
-    private static final Arg<String> SCENARIO = Arg.optionalWord("scenario",
-            earlier -> Stream.concat(PiedarScenario.ids().stream(), Stream.of(REVEAL)).collect(Collectors.toList()));
+    private static final Arg<String> SCENARIO = Arg.optionalWord("scenario", earlier -> PiedarScenario.ids());
+    private static final Arg<String> CHOICE = Arg.word("choice", earlier -> List.of("1", "2", "3", "4"));
     private static final Arg<String> SEED = Arg.optionalWord("seed", earlier -> List.of("cancel"));
 
     private Routes() {
@@ -104,7 +103,12 @@ public final class Routes {
                 practice("pb", (player, values) -> practice.sendRecords(player)),
                 practice("rebuild", (player, values) -> rebuild(practice, player, values), SEED),
                 practice("info", (player, values) -> practice.sendInfo(player)),
-                practice("piedar", (player, values) -> piedar(practice, player, values), SCENARIO));
+                practice("piedar", (player, values) -> piedar(practice, player, values), SCENARIO),
+                practice("piedar reveal", (player, values) -> practice.getPiedar().reveal(player)),
+                practice("piedar example", (player, values) -> practice.getPiedar().example(player)),
+                practice("piedar quiz", (player, values) -> practice.getPiedar().quiz(player)),
+                practice("piedar answer", (player, values) -> practice.getPiedar().answer(player, values.get(CHOICE)),
+                        CHOICE));
     }
 
     // Bastion layout, stronghold variant, no-kit and solo, in any order
@@ -129,8 +133,6 @@ public final class Routes {
         Optional<String> word = values.find(SCENARIO);
         if (word.isEmpty()) {
             practice.getPiedar().enter(player);
-        } else if (REVEAL.equals(word.get())) {
-            practice.getPiedar().reveal(player);
         } else {
             PiedarScenario.byId(word.get()).ifPresentOrElse(scenario -> practice.getPiedar().begin(player, scenario),
                     () -> Chat.error(player, "No piedar scenario " + word.get() + ". Try "

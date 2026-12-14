@@ -8,7 +8,6 @@ import net.md_5.bungee.api.chat.TextComponent;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Location;
-import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
@@ -27,29 +26,28 @@ import java.util.logging.Level;
 /** Piedar attempts: each sign click hides a chest or spawner near a fresh, far-off start. */
 public final class PiedarRange {
 
-    private static final int SPAWNER_Y = 40;
     // Buried treasure always sits at 9, 9 inside its chunk in 1.16
     private static final int TREASURE_OFFSET = 9;
     // Attempts sit 64 chunks apart, past any render distance, so none sees another's targets
     private static final int SPACING = 1024;
     private static final int FIRST_ATTEMPT_X = 2048;
-    private static final int PILLAR_HEIGHT = 12;
 
     private final Plugin plugin;
     private final PracticeTimers timers;
     private final Runs runs;
     private final Random random = new Random();
     private final Map<UUID, Attempt> attempts = new HashMap<>();
+    private final PiedarQuiz quiz;
     private int nextAttempt;
 
     /** One hidden target and its decoys. */
     private static final class Attempt {
         final PiedarScenario scenario;
         final Location start;
-        final Block target;
+        final PiedarHide.Placed target;
         final List<Block> decoys;
 
-        Attempt(PiedarScenario scenario, Location start, Block target, List<Block> decoys) {
+        Attempt(PiedarScenario scenario, Location start, PiedarHide.Placed target, List<Block> decoys) {
             this.scenario = scenario;
             this.start = start;
             this.target = target;
@@ -61,6 +59,7 @@ public final class PiedarRange {
         this.plugin = plugin;
         this.timers = timers;
         this.runs = runs;
+        this.quiz = new PiedarQuiz(plugin.getLogger(), this::freshSpot);
     }
 
     void start() {
@@ -94,41 +93,36 @@ public final class PiedarRange {
     public void begin(Player player, PiedarScenario scenario) {
         if (refuses(player)) return;
         cancelAttempt(player);
-        World world = PiedarWorld.load();
-        int startX = FIRST_ATTEMPT_X + SPACING * nextAttempt++;
-        Location start = new Location(world, startX + random.nextInt(16) + 0.5, PiedarWorld.SURFACE + 1,
-                random.nextInt(16) + 0.5,
-                random.nextFloat() * 360 - 180, 0);
+        Location start = freshSpot().add(random.nextInt(16) - 8, 0, random.nextInt(16) - 8);
+        start.setYaw(random.nextFloat() * 360 - 180);
+        World world = start.getWorld();
         int startChunkX = start.getBlockX() >> 4;
         int startChunkZ = start.getBlockZ() >> 4;
         int[] chunk = chunkAway(startChunkX, startChunkZ, scenario.getMinChunks(), scenario.getMaxChunks());
-        int baseX = chunk[0] << 4;
-        int baseZ = chunk[1] << 4;
-        Block target = scenario.getTarget() == Material.SPAWNER
-                ? world.getBlockAt(baseX + random.nextInt(16), SPAWNER_Y, baseZ + random.nextInt(16))
-                : world.getBlockAt(baseX + TREASURE_OFFSET, PiedarWorld.SURFACE - 2, baseZ + TREASURE_OFFSET);
-        PiedarWorld.hide(target, scenario.getTarget());
+        boolean treasure = scenario.getHide() == PiedarHide.CHEST;
+        int inX = treasure ? TREASURE_OFFSET : random.nextInt(16);
+        int inZ = treasure ? TREASURE_OFFSET : random.nextInt(16);
+        PiedarHide.Placed target =
+                scenario.getHide().place(world, (chunk[0] << 4) + inX, (chunk[1] << 4) + inZ, random);
         List<Block> decoys = new ArrayList<>();
         for (int i = 0; i < scenario.getDecoys(); i++) {
             int[] other = chunkAway(startChunkX, startChunkZ, scenario.getMinChunks(), scenario.getMaxChunks());
             // Anywhere in the chunk but 9, 9, so the F3 chunk line tells it apart
-            int inX = (TREASURE_OFFSET + 1 + random.nextInt(15)) % 16;
-            int inZ = random.nextInt(16);
-            Block decoy = world.getBlockAt((other[0] << 4) + inX, PiedarWorld.SURFACE - 2, (other[1] << 4) + inZ);
-            if (decoy.equals(target)) continue;
-            PiedarWorld.hide(decoy, Material.CHEST);
-            decoys.add(decoy);
+            int decoyX = (other[0] << 4) + (TREASURE_OFFSET + 1 + random.nextInt(15)) % 16;
+            int decoyZ = (other[1] << 4) + random.nextInt(16);
+            if (target.contains(world.getBlockAt(decoyX, target.marker.getY(), decoyZ))) continue;
+            decoys.add(PiedarHide.CHEST.place(world, decoyX, decoyZ, random).marker);
         }
         player.teleport(start);
         PiedarWorld.equip(player);
         attempts.put(player.getUniqueId(), new Attempt(scenario, start, target, decoys));
+        Block marker = target.marker;
         plugin.getLogger().info(String.format("Piedar %s: target %d %d %d, start %d %d", scenario.getId(),
-                target.getX(), target.getY(), target.getZ(), start.getBlockX(), start.getBlockZ()));
+                marker.getX(), marker.getY(), marker.getZ(), start.getBlockX(), start.getBlockZ()));
         timers.arm(player, PracticeGoal.FIND, scenario.drill().key(), "Piedar " + scenario.getId(),
-                target.getLocation());
-        String what = scenario.getTarget() == Material.SPAWNER ? "A spawner is buried deep" : "A chest is buried";
-        Chat.info(player, what + " " + scenario.getMinChunks() + " to " + scenario.getMaxChunks() + " chunks away. "
-                + ChatColor.GRAY + "Dig it out to stop the timer.");
+                marker.getLocation());
+        Chat.info(player, "A " + scenario.getHide().noun() + " is buried " + scenario.getMinChunks() + " to "
+                + scenario.getMaxChunks() + " chunks away. " + ChatColor.GRAY + "Dig it out to stop the timer.");
         player.spigot().sendMessage(controls(scenario));
     }
 
@@ -140,23 +134,38 @@ public final class PiedarRange {
             return;
         }
         timers.cancel(player, "revealed");
-        Block target = attempt.target;
-        World world = target.getWorld();
-        for (int y = PiedarWorld.SURFACE + 1; y <= PiedarWorld.SURFACE + PILLAR_HEIGHT; y++) {
-            world.getBlockAt(target.getX(), y, target.getZ()).setType(Material.SEA_LANTERN, false);
-        }
+        Block target = attempt.target.marker;
+        PiedarWorld.pillar(target);
         double dx = target.getX() + 0.5 - attempt.start.getX();
         double dz = target.getZ() + 0.5 - attempt.start.getZ();
-        Chat.info(player, "It was " + Math.round(Math.hypot(dx, dz)) + " blocks " + direction(dx, dz)
-                + " of your start, under the light pillar.");
+        Chat.info(player, "It was a " + attempt.target.name + ", " + Math.round(Math.hypot(dx, dz)) + " blocks "
+                + direction(dx, dz) + " of your start, under the light pillar.");
         player.spigot().sendMessage(controls(attempt.scenario));
     }
 
-    /** Starts a scenario when the player clicks its sign on the board. */
+    /** Buries a known layout round the player to show what it looks like. */
+    public void example(Player player) {
+        if (refuses(player)) return;
+        cancelAttempt(player);
+        quiz.example(player);
+    }
+
+    /** Puts the player in a booth and asks what is buried round it. */
+    public void quiz(Player player) {
+        if (refuses(player)) return;
+        cancelAttempt(player);
+        quiz.quiz(player);
+    }
+
+    public void answer(Player player, String choice) {
+        quiz.answer(player, choice);
+    }
+
+    /** Runs a board sign's command when the player clicks it. */
     public boolean handleSignClick(Player player, Block block) {
-        Optional<PiedarScenario> scenario = PiedarWorld.scenarioAt(block);
-        scenario.ifPresent(chosen -> begin(player, chosen));
-        return scenario.isPresent();
+        Optional<String> words = PiedarWorld.commandAt(block);
+        words.ifPresent(command -> player.performCommand("srp practice piedar " + command));
+        return words.isPresent();
     }
 
     /** Opening or breaking the target finishes the attempt; a decoy only says so. */
@@ -167,8 +176,8 @@ public final class PiedarRange {
             Chat.hint(player, "A decoy: it isn't at 9, 9 in its chunk. Check the Chunk line on F3.");
             return;
         }
-        if (!block.equals(attempt.target)) return;
-        timers.reachAt(player, PracticeGoal.FIND, block);
+        if (!attempt.target.contains(block)) return;
+        timers.reachAt(player, PracticeGoal.FIND, attempt.target.marker);
         attempts.remove(player.getUniqueId());
         player.spigot().sendMessage(controls(attempt.scenario));
     }
@@ -177,11 +186,13 @@ public final class PiedarRange {
     public void handleWorldChange(Player player, World from) {
         if (!PiedarWorld.isRange(from) || PiedarWorld.isRange(player.getWorld())) return;
         cancelAttempt(player);
+        quiz.forget(player.getUniqueId());
         if (player.getWorld().equals(Bukkit.getWorlds().get(0)) && !runs.isActive(player)) LobbyKit.apply(player);
     }
 
     public void handleQuit(Player player) {
         attempts.remove(player.getUniqueId());
+        quiz.forgetAll(player.getUniqueId());
         if (PiedarWorld.isRange(player.getWorld())) timers.forget(player.getUniqueId());
     }
 
@@ -198,8 +209,16 @@ public final class PiedarRange {
         return false;
     }
 
+    // Ends any attempt or quiz round, since each sign click starts somewhere new
     private void cancelAttempt(Player player) {
+        quiz.forget(player.getUniqueId());
         if (attempts.remove(player.getUniqueId()) != null) timers.cancel(player);
+    }
+
+    // Each attempt gets untouched ground far from every earlier one
+    private Location freshSpot() {
+        return new Location(PiedarWorld.load(), FIRST_ATTEMPT_X + SPACING * nextAttempt++ + 8.5,
+                PiedarWorld.SURFACE + 1, 8.5);
     }
 
     private int[] chunkAway(int chunkX, int chunkZ, int min, int max) {

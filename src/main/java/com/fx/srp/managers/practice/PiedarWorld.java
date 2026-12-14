@@ -11,22 +11,20 @@ import org.bukkit.World;
 import org.bukkit.WorldCreator;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
-import org.bukkit.block.Chest;
-import org.bukkit.block.CreatureSpawner;
 import org.bukkit.block.Sign;
 import org.bukkit.block.data.type.WallSign;
 import org.bukkit.enchantments.Enchantment;
-import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.ItemMeta;
-import org.bukkit.loot.LootTables;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
 
@@ -37,9 +35,45 @@ public final class PiedarWorld {
     static final int SURFACE = 62;
     private static final int BOARD_Z = -3;
     private static final int BOARD_HALF = 5;
-    private static final int SIGN_Y = SURFACE + 2;
-    private static final int FIRST_SIGN_X = -3;
+    private static final int BOARD_TOP = SURFACE + 4;
+    private static final int PILLAR_HEIGHT = 12;
     private static final String CLICK = ChatColor.GRAY + "[ Click ]";
+    private static final List<BoardSign> BOARD = board();
+
+    /** A sign on the board, and the {@code /srp practice piedar} words it runs. */
+    private static final class BoardSign {
+        final int x;
+        final int y;
+        final String words;
+        final String[] lines;
+
+        BoardSign(int x, int y, String words, String... lines) {
+            this.x = x;
+            this.y = y;
+            this.words = words;
+            this.lines = lines;
+        }
+    }
+
+    // Hunts along the middle row, learning above them, and the title on top
+    private static List<BoardSign> board() {
+        List<BoardSign> signs = new ArrayList<>();
+        PiedarScenario[] scenarios = PiedarScenario.values();
+        for (int i = 0; i < scenarios.length; i++) {
+            PiedarScenario scenario = scenarios[i];
+            signs.add(new BoardSign(2 * i - scenarios.length + 1, SURFACE + 2, scenario.getId(),
+                    ChatColor.GOLD + "" + ChatColor.BOLD + scenario.getTitle(), ChatColor.WHITE + scenario.getDetail(),
+                    "", CLICK));
+        }
+        signs.add(new BoardSign(-2, SURFACE + 3, "example", ChatColor.AQUA + "" + ChatColor.BOLD + "Examples",
+                ChatColor.WHITE + "See what each", ChatColor.WHITE + "one looks like", CLICK));
+        signs.add(new BoardSign(2, SURFACE + 3, "quiz", ChatColor.GREEN + "" + ChatColor.BOLD + "Quiz",
+                ChatColor.WHITE + "What's hidden,", ChatColor.WHITE + "and which way?", CLICK));
+        signs.add(new BoardSign(0, BOARD_TOP, "", ChatColor.LIGHT_PURPLE + "" + ChatColor.BOLD + "Piedar",
+                ChatColor.WHITE + "Find it with", ChatColor.WHITE + "the pie chart",
+                ChatColor.GRAY + "/srp practice leave"));
+        return signs;
+    }
 
     private PiedarWorld() {
     }
@@ -51,16 +85,21 @@ public final class PiedarWorld {
     /** The sign board at spawn, which nobody may break. */
     public static boolean isBoard(Block block) {
         boolean onPlatform = Math.abs(block.getX()) <= BOARD_HALF && Math.abs(block.getZ()) <= -BOARD_Z;
-        return isRange(block.getWorld()) && onPlatform && block.getY() >= SURFACE && block.getY() <= SURFACE + 3;
+        return isRange(block.getWorld()) && onPlatform && block.getY() >= SURFACE && block.getY() <= BOARD_TOP;
     }
 
-    /** The scenario whose board sign this is. */
-    static Optional<PiedarScenario> scenarioAt(Block block) {
-        int offset = block.getX() - FIRST_SIGN_X;
-        boolean signRow = block.getY() == SIGN_Y && block.getZ() == BOARD_Z + 1 && offset >= 0 && offset % 2 == 0;
-        PiedarScenario[] scenarios = PiedarScenario.values();
-        if (!isRange(block.getWorld()) || !signRow || offset / 2 >= scenarios.length) return Optional.empty();
-        return Optional.of(scenarios[offset / 2]);
+    /** The piedar command words of the board sign at this block. */
+    static Optional<String> commandAt(Block block) {
+        if (!isRange(block.getWorld()) || block.getZ() != BOARD_Z + 1) return Optional.empty();
+        return BOARD.stream().filter(sign -> sign.x == block.getX() && sign.y == block.getY() && !sign.words.isEmpty())
+                .map(sign -> sign.words).findFirst();
+    }
+
+    /** A light column standing over something buried, to show where it was. */
+    static void pillar(Block buried) {
+        for (int y = SURFACE + 1; y <= SURFACE + PILLAR_HEIGHT; y++) {
+            buried.getWorld().getBlockAt(buried.getX(), y, buried.getZ()).setType(Material.SEA_LANTERN, false);
+        }
     }
 
     static Location arrival(World world) {
@@ -102,45 +141,21 @@ public final class PiedarWorld {
             for (int z = BOARD_Z; z <= -BOARD_Z; z++) {
                 world.getBlockAt(x, SURFACE, z).setType(Material.SMOOTH_QUARTZ, false);
             }
-            for (int y = SURFACE + 1; y <= SURFACE + 3; y++) {
+            for (int y = SURFACE + 1; y <= BOARD_TOP; y++) {
                 world.getBlockAt(x, y, BOARD_Z).setType(Material.POLISHED_BLACKSTONE_BRICKS, false);
             }
         }
-        PiedarScenario[] scenarios = PiedarScenario.values();
-        for (int i = 0; i < scenarios.length; i++) {
-            PiedarScenario scenario = scenarios[i];
-            writeSign(world.getBlockAt(FIRST_SIGN_X + 2 * i, SIGN_Y, BOARD_Z + 1),
-                    ChatColor.GOLD + "" + ChatColor.BOLD + scenario.getTitle(),
-                    ChatColor.WHITE + scenario.getDetail(), "", CLICK);
-        }
-        writeSign(world.getBlockAt(0, SURFACE + 3, BOARD_Z + 1),
-                ChatColor.LIGHT_PURPLE + "" + ChatColor.BOLD + "Piedar", ChatColor.WHITE + "Find it with",
-                ChatColor.WHITE + "the pie chart", ChatColor.GRAY + "/srp practice leave");
+        BOARD.forEach(sign -> writeSign(world.getBlockAt(sign.x, sign.y, BOARD_Z + 1), BlockFace.SOUTH, sign.lines));
     }
 
-    private static void writeSign(Block block, String... lines) {
+    static void writeSign(Block block, BlockFace facing, String... lines) {
         block.setType(Material.DARK_OAK_WALL_SIGN, false);
         WallSign data = (WallSign) block.getBlockData();
-        data.setFacing(BlockFace.SOUTH);
+        data.setFacing(facing);
         block.setBlockData(data, false);
         Sign sign = (Sign) block.getState();
         for (int i = 0; i < lines.length; i++) sign.setLine(i, lines[i]);
         sign.update(true, false);
-    }
-
-    static void hide(Block block, Material type) {
-        block.setType(type, false);
-        if (block.getState() instanceof Chest) {
-            Chest chest = (Chest) block.getState();
-            chest.setLootTable(LootTables.BURIED_TREASURE.getLootTable());
-            chest.update(true, false);
-        } else if (block.getState() instanceof CreatureSpawner) {
-            CreatureSpawner spawner = (CreatureSpawner) block.getState();
-            spawner.setSpawnedType(EntityType.BLAZE);
-            // Never active, so the hunt stays about the pie chart
-            spawner.setRequiredPlayerRange(0);
-            spawner.update(true, false);
-        }
     }
 
     // Unbreakable fast tools, so digging never slows the attempt

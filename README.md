@@ -132,7 +132,9 @@ party's worlds and keeps yours for when you practice alone; leaving a party send
 | `/srp practice tp stronghold blind`         | Land in the nether far from a stronghold with eyes, obsidian and flint and steel             |
 | `/srp practice tp mapless`                  | Land 16 to 48 blocks from a buried treasure, facing a random way, to find it with the F3 pie chart |
 | `/srp practice tp stronghold inside`        | Start in a stronghold's starter staircase, where its eyes lead, to practice the F3 pie chart |
-| `/srp practice piedar [scenario\|reveal]`   | Go to the flat piedar range, or hide a `treasure`, `far`, `decoys` or `spawner` target; `reveal` gives up |
+| `/srp practice piedar [scenario\|reveal]`   | Go to the flat piedar range, or hide a `treasure`, `far`, `decoys`, `spawner` or `portal` target; `reveal` gives up |
+| `/srp practice piedar example\|quiz`        | Bury a layout round you and name it, or hide it behind a booth and ask what and which way |
+| `/srp practice piedar answer <1-4>`          | Answer the quiz; the booth drops and light pillars show the truth |
 | `/srp practice retry [solo]`                | Back to the exact start of your last teleport, with a fresh kit and timer                    |
 | `/srp practice kit <kit>`                   | Get a `portal`, `bastion`, `fortress`, `stronghold`, `blind` or `end` kit                     |
 | `/srp practice bring`                       | Bring your co-op party to you; with your timer going they join your attempt                  |

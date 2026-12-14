@@ -134,6 +134,7 @@ module.exports = async t => {
 
 const PIEDAR = /Piedar (\w+): target (-?\d+) (-?\d+) (-?\d+), start (-?\d+) (-?\d+)/g;
 const RANGE = 'srp-piedar';
+const QUIZ = /Piedar quiz: (.+)/g;
 
 async function piedarTarget(t, seen) {
   for (let i = 0; i < 20; i++) {
@@ -153,13 +154,13 @@ async function piedarRange(t, lead) {
   check.ok(await flows.waitDimension('Pr1', /srp-piedar$/, 60000), 'piedar opens the range world');
   await t.sleep(2000);
   check.golden('text/piedar-enter', lead.since(from[0]).map(t.scrub));
-  const sign = rcon(`execute in minecraft:${RANGE} run data get block -3 64 -2`);
+  const sign = rcon(`execute in minecraft:${RANGE} run data get block -4 64 -2`);
   check.ok(/Buried chest/.test(sign), 'the board has a sign per scenario', sign.slice(0, 120));
   check.ok(world.items('Pr1').includes('diamond_shovel'), 'the range gives digging tools');
 
   const seen = [...t.server.logs().matchAll(PIEDAR)].length;
   from = [lead.mark()];
-  await lead.click(-3, 64, -2);
+  await lead.click(-4, 64, -2);
   check.ok(await lead.waitChat(/^A chest is buried 2 to 4 chunks away/, 15000, from[0]), 'clicking a sign hides a chest');
   const target = await piedarTarget(t, seen);
   if (!check.ok(target, 'the hidden chest is logged')) return;
@@ -182,19 +183,75 @@ async function piedarRange(t, lead) {
   const spawnerSeen = [...t.server.logs().matchAll(PIEDAR)].length;
   from = [lead.mark()];
   lead.say('/srp practice piedar spawner');
-  check.ok(await lead.waitChat(/^A spawner is buried deep/, 15000, from[0]), 'the spawner scenario starts by command');
+  check.ok(await lead.waitChat(/^A spawner is buried 3 to 6 chunks away/, 15000, from[0]), 'the spawner scenario starts by command');
   const spawner = await piedarTarget(t, spawnerSeen);
   if (!check.ok(spawner, 'the hidden spawner is logged')) return;
-  check.eq(spawner[1], 40, 'the spawner is deep underground');
+  check.eq(spawner[1], 52, 'the spawner sits in the section under the surface');
   from = [lead.mark()];
   lead.say('/srp practice piedar reveal');
-  check.match(await lead.waitChat(/^It was /, 10000, from[0]), /^It was \d+ blocks [a-z-]+ of your start, under the light pillar\./,
+  check.match(await lead.waitChat(/^It was /, 10000, from[0]), /^It was a [a-z ]+ spawner, \d+ blocks [a-z-]+ of your start, under the light pillar\./,
     'reveal tells where it was');
   check.ok(world.passes(`execute in minecraft:${RANGE} if block ${spawner[0]} 63 ${spawner[2]} minecraft:sea_lantern`),
     'reveal raises a light pillar over the spawner');
 
+  await piedarPortal(t, lead);
+  await piedarQuiz(t, lead);
   lead.say('/srp practice leave');
   check.ok(await flows.waitLobby('Pr1', 30000), 'leave takes the range back to the lobby');
+}
+
+async function piedarPortal(t, lead) {
+  const { check, rcon, world } = t;
+  const seen = [...t.server.logs().matchAll(PIEDAR)].length;
+  let from = lead.mark();
+  lead.say('/srp practice piedar portal');
+  check.ok(await lead.waitChat(/^A portal room is buried 3 to 6 chunks away/, 15000, from), 'the end portal hunt starts');
+  const target = await piedarTarget(t, seen);
+  if (!check.ok(target, 'the portal room is logged')) return;
+  const [mx, my, mz] = target;
+  const at = (x, y, z, block) => world.passes(`execute in minecraft:${RANGE} if block ${x} ${y} ${z} minecraft:${block}`);
+  check.ok(at(mx, my, mz, 'spawner') && at(mx, my, mz + 5, 'end_portal_frame') && at(mx - 2, my, mz + 7, 'end_portal_frame'),
+    'the room has its silverfish spawner and portal frames');
+  check.ok(await flows.startDrill(lead), 'the first step starts the portal timer');
+  rcon(`execute in minecraft:${RANGE} run fill ${mx - 1} 58 ${mz - 1} ${mx + 1} 62 ${mz + 1} air`);
+  rcon(`execute in minecraft:${RANGE} run tp Pr1 ${mx + 0.5} 58 ${mz + 0.5}`);
+  await t.sleep(2000);
+  from = lead.mark();
+  const roof = lead.raw.blockAt(new Vec3(mx, 57, mz));
+  check.eq(roof && roof.name, 'stone_bricks', 'the room has a stone brick roof');
+  if (roof) await lead.raw.dig(roof).catch(() => {});
+  check.match(await lead.waitChat(/^Piedar portal: /, 10000, from), /^Piedar portal: \d:\d\d\.\d{3}\s+New PB!/,
+    'breaking into the room finishes the hunt with a PB');
+}
+
+async function piedarQuiz(t, lead) {
+  const { check } = t;
+  let from = lead.mark();
+  lead.say('/srp practice piedar example');
+  check.match(await lead.waitChat(/^Example: /, 15000, from),
+    /^Example: (chest|[a-z ]+ spawner|portal room) (north|east|south|west)(, .+)?\. Turn each way/, 'examples name what is buried and where');
+
+  lead.say('/srp practice piedar');
+  check.ok(await lead.waitChat(/^Piedar range: /, 15000, from), 'signs returns to the board');
+  await t.sleep(1000);
+  const seen = [...t.server.logs().matchAll(QUIZ)].length;
+  from = lead.mark();
+  await lead.click(2, 65, -2);
+  check.ok(await lead.waitChat(/^Quiz: /, 15000, from), 'the quiz sign starts a quiz');
+  await t.sleep(1000);
+  const logged = [...t.server.logs().matchAll(QUIZ)][seen];
+  if (!check.ok(logged, 'the quiz answer is logged')) return;
+  const choices = lead.since(from).filter(line => /^\[\d\] /.test(line));
+  check.eq(choices.length, 4, 'the quiz offers four choices', choices.join(' | '));
+  const right = choices.find(line => line.slice(4) === logged[1]);
+  if (!check.ok(right, 'one choice is the answer', logged[1])) return;
+  from = lead.mark();
+  lead.say(`/srp practice piedar answer ${right[1]}`);
+  check.ok(await lead.waitChat(/^Correct! /, 10000, from), 'the right choice is marked correct');
+  check.ok(await lead.waitChat(/^Score 1\/1, streak 1 \(best 1\)/, 10000, from), 'the score counts the answer');
+  from = lead.mark();
+  lead.say(`/srp practice piedar answer ${right[1]}`);
+  check.ok(await lead.waitChat(/^No quiz to answer/, 10000, from), 'a round takes one answer');
 }
 
 const MAPLESS = /Practice locate mapless: found [^,]+, target (-?\d+) (-?\d+) (-?\d+), landing (-?\d+) (-?\d+) (-?\d+)/g;

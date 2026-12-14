@@ -14,7 +14,6 @@ import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -28,17 +27,12 @@ import java.util.stream.Collectors;
 /** Layouts buried round the player, shown as examples or asked about as a quiz. */
 final class PiedarQuiz {
 
-    private static final List<BlockFace> DIRECTIONS = List.of(BlockFace.NORTH, BlockFace.EAST, BlockFace.SOUTH,
-            BlockFace.WEST);
     private static final int CHOICES = 4;
     private static final int MIN_DISTANCE = 16;
     private static final int DISTANCE_SPREAD = 33;
     private static final int JITTER = 4;
     private static final int BOOTH_HALF = 2;
     private static final int BOOTH_HEIGHT = 3;
-    private static final int CHEST_WEIGHT = 4;
-    private static final int SPAWNER_WEIGHT = 4;
-    private static final int PORTAL_WEIGHT = 2;
 
     private final Logger logger;
     private final Supplier<Location> spots;
@@ -46,14 +40,23 @@ final class PiedarQuiz {
     private final Map<UUID, Round> rounds = new HashMap<>();
     private final Map<UUID, Score> scores = new HashMap<>();
 
-    /** One thing buried in one direction from the player. */
+    /** One thing buried on one side of the player, and how far out. */
     private static final class Item {
-        final BlockFace direction;
+        final PiedarLayout.Spot spot;
+        final BlockFace way;
+        final int distance;
         final PiedarHide.Placed placed;
 
-        Item(BlockFace direction, PiedarHide.Placed placed) {
-            this.direction = direction;
+        Item(PiedarLayout.Spot spot, BlockFace way, int distance, PiedarHide.Placed placed) {
+            this.spot = spot;
+            this.way = way;
+            this.distance = distance;
             this.placed = placed;
+        }
+
+        String exact() {
+            return placed.name + " " + spot.side.words() + " (" + distance + " blocks "
+                    + way.name().toLowerCase(Locale.ROOT) + ")";
         }
     }
 
@@ -88,10 +91,11 @@ final class PiedarQuiz {
     void example(Player player) {
         forget(player.getUniqueId());
         Location spot = spots.get();
-        List<Item> items = bury(spot);
-        arrive(player, spot);
+        BlockFace facing = PiedarLayout.randomFacing(random);
+        List<Item> items = bury(spot, facing, PiedarLayout.random(random));
+        arrive(player, spot, facing);
         items.forEach(item -> PiedarWorld.pillar(item.placed.marker));
-        Chat.info(player, "Example: " + describe(items, true) + ". " + ChatColor.GRAY
+        Chat.info(player, "Example: " + exact(items) + ". " + ChatColor.GRAY
                 + "Turn each way and watch blockentities.");
         player.spigot().sendMessage(buttons("[Another]", "example", "[Quiz]", "quiz"));
     }
@@ -100,21 +104,19 @@ final class PiedarQuiz {
     void quiz(Player player) {
         forget(player.getUniqueId());
         Location spot = spots.get();
-        List<Item> items = bury(spot);
-        String answer = describe(items, false);
+        BlockFace facing = PiedarLayout.randomFacing(random);
+        PiedarLayout layout = PiedarLayout.random(random);
+        List<Item> items = bury(spot, facing, layout);
+        String answer = layout.describe();
         List<String> choices = new ArrayList<>(List.of(answer));
-        while (choices.size() < CHOICES) {
-            String other = describe(randomLayoutEntries().stream()
-                    .map(entry -> Map.entry(entry.getKey(), entry.getValue().noun())).collect(Collectors.toList()));
-            if (!choices.contains(other)) choices.add(other);
-        }
+        choices.addAll(layout.distractors(CHOICES - 1, random));
         Collections.shuffle(choices, random);
-        List<Block> booth = booth(spot);
-        arrive(player, spot);
+        List<Block> booth = booth(spot, facing);
+        arrive(player, spot, facing);
         rounds.put(player.getUniqueId(), new Round(items, choices, answer, booth));
         logger.info("Piedar quiz: " + answer);
-        Chat.info(player, "Quiz: what's buried round this booth, and which way? " + ChatColor.GRAY
-                + "Turn with the pie chart open, then pick one.");
+        Chat.info(player, "Quiz: what's buried round this booth, and where? " + ChatColor.GRAY
+                + "Front is the way you face now. Turn with the pie chart open, then pick one.");
         for (int i = 0; i < choices.size(); i++) {
             int number = i + 1;
             player.spigot().sendMessage(Buttons.of("[" + number + "] " + choices.get(i),
@@ -148,10 +150,10 @@ final class PiedarQuiz {
             score.right++;
             score.streak++;
             score.best = Math.max(score.best, score.streak);
-            Chat.success(player, "Correct! " + describe(round.items, true) + ".");
+            Chat.success(player, "Correct! " + exact(round.items) + ".");
         } else {
             score.streak = 0;
-            Chat.error(player, "Not quite: it was " + describe(round.items, true) + ".");
+            Chat.error(player, "Not quite: it was " + exact(round.items) + ".");
         }
         Chat.info(player, "Score " + score.right + "/" + score.asked + ", streak " + score.streak + " (best "
                 + score.best + ")");
@@ -167,56 +169,33 @@ final class PiedarQuiz {
         scores.remove(uuid);
     }
 
-    private void arrive(Player player, Location spot) {
-        player.teleport(spot.clone().setDirection(BlockFace.NORTH.getDirection()));
+    private void arrive(Player player, Location spot, BlockFace facing) {
+        player.teleport(spot.clone().setDirection(facing.getDirection()));
         player.getInventory().clear();
         player.setGameMode(GameMode.ADVENTURE);
     }
 
-    // One or two things, each its own way and 16 to 48 blocks out
-    private List<Item> bury(Location spot) {
+    // Each 16 to 48 blocks out on its side, a little off the line
+    private List<Item> bury(Location spot, BlockFace facing, PiedarLayout layout) {
         World world = spot.getWorld();
         List<Item> items = new ArrayList<>();
-        for (Map.Entry<BlockFace, PiedarHide> entry : randomLayoutEntries()) {
-            BlockFace way = entry.getKey();
+        for (PiedarLayout.Spot buried : layout.spots) {
+            BlockFace way = buried.side.from(facing);
             int distance = MIN_DISTANCE + random.nextInt(DISTANCE_SPREAD);
             int jitter = random.nextInt(2 * JITTER + 1) - JITTER;
             int x = spot.getBlockX() + way.getModX() * distance + (way.getModX() == 0 ? jitter : 0);
             int z = spot.getBlockZ() + way.getModZ() * distance + (way.getModZ() == 0 ? jitter : 0);
-            items.add(new Item(way, entry.getValue().place(world, x, z, random)));
+            items.add(new Item(buried, way, distance, buried.hide.place(world, x, z, random)));
         }
         return items;
     }
 
-    private List<Map.Entry<BlockFace, PiedarHide>> randomLayoutEntries() {
-        List<BlockFace> ways = new ArrayList<>(DIRECTIONS);
-        Collections.shuffle(ways, random);
-        int count = 1 + random.nextInt(2);
-        List<Map.Entry<BlockFace, PiedarHide>> layout = new ArrayList<>();
-        for (int i = 0; i < count; i++) layout.add(Map.entry(ways.get(i), randomHide()));
-        return layout;
-    }
-
-    private PiedarHide randomHide() {
-        int roll = random.nextInt(CHEST_WEIGHT + SPAWNER_WEIGHT + PORTAL_WEIGHT);
-        if (roll < CHEST_WEIGHT) return PiedarHide.CHEST;
-        return roll < CHEST_WEIGHT + SPAWNER_WEIGHT ? PiedarHide.SPAWNER : PiedarHide.PORTAL;
-    }
-
-    // Exact names tell the spawner's mob; quiz choices only name the kind
-    private static String describe(List<Item> items, boolean exact) {
-        return describe(items.stream().map(item -> Map.entry(item.direction,
-                exact ? item.placed.name : item.placed.hide.noun())).collect(Collectors.toList()));
-    }
-
-    private static String describe(List<Map.Entry<BlockFace, String>> layout) {
-        return layout.stream().sorted(Comparator.comparingInt(entry -> DIRECTIONS.indexOf(entry.getKey())))
-                .map(entry -> entry.getValue() + " " + entry.getKey().name().toLowerCase(Locale.ROOT))
-                .collect(Collectors.joining(", "));
+    private static String exact(List<Item> items) {
+        return items.stream().map(Item::exact).collect(Collectors.joining(", "));
     }
 
     // Walls all round, too high to jump, with the compass written on the inside
-    private static List<Block> booth(Location spot) {
+    private static List<Block> booth(Location spot, BlockFace facing) {
         World world = spot.getWorld();
         int cx = spot.getBlockX();
         int cz = spot.getBlockZ();
@@ -231,9 +210,10 @@ final class PiedarQuiz {
                 }
             }
         }
-        for (BlockFace way : DIRECTIONS) {
+        for (PiedarLayout.Side side : PiedarLayout.Side.values()) {
+            BlockFace way = side.from(facing);
             Block sign = world.getBlockAt(cx + way.getModX(), PiedarWorld.SURFACE + 2, cz + way.getModZ());
-            PiedarWorld.writeSign(sign, way.getOppositeFace(), "", ChatColor.BOLD + way.name());
+            PiedarWorld.writeSign(sign, way.getOppositeFace(), "", ChatColor.BOLD + side.name());
             blocks.add(sign);
         }
         return blocks;

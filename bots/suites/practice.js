@@ -229,7 +229,8 @@ async function piedarQuiz(t, lead) {
   let from = lead.mark();
   lead.say('/srp practice piedar example');
   check.match(await lead.waitChat(/^Example: /, 15000, from),
-    /^Example: (chest|[a-z ]+ spawner|portal room) (north|east|south|west)(, .+)?\. Turn each way/, 'examples name what is buried and where');
+    /^Example: (chest|[a-z ]+ spawner|portal room) (in front|to the right|behind|to the left) \(\d+ blocks (north|east|south|west)\)(, .+)?\. Turn each way/,
+    'examples name what is buried, which side and how far');
 
   lead.say('/srp practice piedar');
   check.ok(await lead.waitChat(/^Piedar range: /, 15000, from), 'signs returns to the board');
@@ -243,6 +244,8 @@ async function piedarQuiz(t, lead) {
   if (!check.ok(logged, 'the quiz answer is logged')) return;
   const choices = lead.since(from).filter(line => /^\[\d\] /.test(line));
   check.eq(choices.length, 4, 'the quiz offers four choices', choices.join(' | '));
+  check.ok(choices.every(line => /^\[\d\] [a-z ]+ (in front|to the right|behind|to the left)(, |$)/.test(line)),
+    'quiz choices say front, behind, left or right', choices.join(' | '));
   const right = choices.find(line => line.slice(4) === logged[1]);
   if (!check.ok(right, 'one choice is the answer', logged[1])) return;
   from = lead.mark();

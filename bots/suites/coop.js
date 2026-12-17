@@ -85,7 +85,7 @@ module.exports = async t => {
   const titles = lead.titles.length;
   await flows.finish('Co1');
   check.match(await lead.waitTitle(/./, 5000, titles), /./, 'the end portal finishes the coop run');
-  check.ok(await flows.waitLobby('Co1', 20000), 'the team is back in the lobby');
+  check.ok(await flows.waitLobby('Co1', 60000), 'the team is back in the lobby');
   await t.sleep(1500);
   check.golden('text/coop-finish', { Co1: scrubbed(t, lead.since(from.lead)), Co2: scrubbed(t, mate.since(from.mate)) });
   check.match(t.server.file('plugins/SRP/splits.yml'), /players:\n\s+- Co1\n\s+- Co2\n(\s+.*\n)*?\s+pb:\n(\s+\w+: \d+\n)*?\s+FINISH: \d+/, 'splits.yml stores the team PB');

@@ -40,7 +40,7 @@ module.exports = async t => {
   const titles = bot.titles.length;
   await flows.finish('Solo1');
   check.match(await bot.waitTitle(/You won/, 5000, titles), /^You won!/, 'the end portal finishes the run');
-  check.ok(await flows.waitLobby('Solo1', 20000), 'the finisher is back in the lobby');
+  check.ok(await flows.waitLobby('Solo1', 60000), 'the finisher is back in the lobby');
   await t.sleep(1500);
   check.golden('text/solo-finish', bot.since(from).map(t.scrub));
   check.eq(world.gamemode('Solo1'), 2, 'the lobby kit is back after the run');

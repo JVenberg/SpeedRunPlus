@@ -56,18 +56,18 @@ async function locate(t, bot, tries = 5) {
   return null;
 }
 
-async function expectHud(t, bot, found, dimension, label) {
+async function expectHud(t, bot, found, dimension, label, ms = 5000) {
   if (!t.check.ok(found, `${label}: chat located the stronghold`)) return null;
   const want = dimension === 'nether'
     ? `Stronghold ${found.nether} (Overworld ${found.overworld})`
     : `Stronghold ${found.overworld} (Nether ${found.nether})`;
-  const seen = await bot.state(state => strongholdLine(state) === want, 5000);
+  const seen = await bot.state(state => strongholdLine(state) === want, ms);
   t.check.eq(strongholdLine(seen || bot.lastState()), want, label);
   return seen;
 }
 
-async function expectNoHud(t, bot, label, check = () => true) {
-  const state = await bot.state(check);
+async function expectNoHud(t, bot, label, check = () => true, ms = 10000) {
+  const state = await bot.state(check, ms);
   t.check.ok(state && !strongholdLine(state), label, `state: ${JSON.stringify(state && { where: state.where, hud: state.hud })}`);
 }
 
@@ -99,15 +99,18 @@ module.exports = async t => {
   await expectHud(t, bot, found, 'overworld', 'triangulating again brings the HUD line back');
   // The run nether can drop a teleported player into lava
   rcon('effect give Ey1 minecraft:fire_resistance 60 0 true');
-  rcon(`mvtp Ey1 ${world.runWorld('nether', uuid)}`);
-  await t.sleep(3000);
-  await expectHud(t, bot, found, 'nether', 'in the nether the HUD line leads with nether coordinates');
+  // A first visit to a dimension can stall the server for many seconds while it loads
+  // mvtp refuses an unsafe nether spawn, so tp straight in and wall the player in glass
+  const tp = rcon(`execute in minecraft:${world.runWorld('nether', uuid)} run tp Ey1 0.5 100 0.5`);
+  rcon('execute as Ey1 at Ey1 run fill ~-2 ~-1 ~-2 ~2 ~3 ~2 minecraft:glass hollow');
+  check.ok(await flows.waitDimension('Ey1', /^srp-nether-/, 60000), 'a tp takes Ey1 to the run nether', tp);
+  await expectHud(t, bot, found, 'nether', 'in the nether the HUD line leads with nether coordinates', 60000);
   rcon(`mvtp Ey1 ${world.runWorld('end', uuid)}`);
-  await t.sleep(3000);
-  await expectNoHud(t, bot, 'the End shows no stronghold line');
+  check.ok(await flows.waitDimension('Ey1', /^srp-end-/, 60000), 'mvtp takes Ey1 to the run End');
+  await expectNoHud(t, bot, 'the End shows no stronghold line', state => state.where === 'running', 60000);
   rcon(`mvtp Ey1 ${world.runWorld('overworld', uuid)}`);
-  await t.sleep(3000);
-  await expectHud(t, bot, found, 'overworld', 'back in the overworld the line returns');
+  check.ok(await flows.waitDimension('Ey1', /^srp-overworld-/, 60000), 'mvtp takes Ey1 back to the run overworld');
+  await expectHud(t, bot, found, 'overworld', 'back in the overworld the line returns', 60000);
 
   let from = bot.mark();
   bot.say('/srp stop');

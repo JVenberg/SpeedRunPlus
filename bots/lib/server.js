@@ -60,6 +60,18 @@ function writeConfig(overrides) {
   fs.writeFileSync(target, text);
 }
 
+// Plugin-made worlds start on easy, where blazes and pillagers kill idle bots
+function peacefulPack() {
+  const pack = path.join(DATA, 'world', 'datapacks', 'srp-bots');
+  const write = (relative, text) => {
+    fs.mkdirSync(path.dirname(path.join(pack, relative)), { recursive: true });
+    fs.writeFileSync(path.join(pack, relative), text);
+  };
+  write('pack.mcmeta', JSON.stringify({ pack: { pack_format: 5, description: 'srp-bots test helpers' } }));
+  write('data/minecraft/tags/functions/tick.json', JSON.stringify({ values: ['srp_bots:peaceful'] }));
+  write('data/srp_bots/functions/peaceful.mcfunction', 'execute as @a at @s run difficulty peaceful\n');
+}
+
 function prepare() {
   const cached = path.join(DIR, PAPER);
   if (fs.existsSync(path.join(DATA, PAPER)) && !fs.existsSync(cached)) fs.copyFileSync(path.join(DATA, PAPER), cached);
@@ -74,6 +86,7 @@ function prepare() {
   fs.writeFileSync(path.join(DATA, 'spigot.yml'), 'settings:\n  timeout-time: 900\n  restart-on-crash: false\n');
   // Without a permissions plugin, this is how ops get srp.admin
   fs.writeFileSync(path.join(DATA, 'permissions.yml'), 'bots.admin:\n  default: op\n  children:\n    srp.admin: true\n');
+  peacefulPack();
   writeConfig({});
 }
 

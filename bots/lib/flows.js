@@ -26,6 +26,8 @@ async function finish(name, owner = name) {
   const end = world.runWorld('end', world.offlineUuid(owner));
   if (!end) throw new Error(`no End world for ${owner}`);
   rcon(`mvtp ${name} ${end}`);
+  // A first End visit stalls the server while it scans for the dragon fight
+  if (!await waitDimension(name, new RegExp(`^${end}$`), 60000)) throw new Error(`${name} never reached ${end}`);
   await sleep(3000);
   rcon(`execute as ${name} at ${name} run setblock ~ ~ ~ minecraft:end_portal`);
   await sleep(1500);

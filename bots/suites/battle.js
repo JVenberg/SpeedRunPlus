@@ -51,11 +51,11 @@ async function party(t) {
   await flows.finish('Pb1');
   check.match(await third.waitChat(/takes 1st place/, 30000, from[2]), /^Pb1 takes 1st place with a time of .+\. 1 still racing\.$/, 'a finish is announced to every racer');
   check.golden('state/party-battle-running', t.normalize(await third.state(state => state.run && (state.run.standings || []).some(entry => entry.place))));
-  check.ok(await flows.waitLobby('Pb1', 20000), 'a finisher goes back to the lobby');
+  check.ok(await flows.waitLobby('Pb1', 60000), 'a finisher goes back to the lobby');
   check.match(world.dimension('Pb3'), /^srp-overworld-/, 'the last racer races on for their place once someone finished');
   check.golden('state/party-battle-blocked', t.normalize(await lead.state(state => state.where === 'lobby' && state.blocked)));
   await flows.finish('Pb3');
-  check.ok(await flows.waitLobby('Pb3', 20000), 'the last finisher goes back to the lobby');
+  check.ok(await flows.waitLobby('Pb3', 60000), 'the last finisher goes back to the lobby');
   await t.sleep(1500);
   check.golden('text/party-battle-places', { ...chat(from), titles: bots.map((bot, i) => bot.titles.slice(titles[i]).map(t.scrub)) });
   check.ok(bots.every(bot => !world.runWorld('overworld', world.offlineUuid(bot.name))), 'party battle worlds are deleted');
@@ -162,8 +162,8 @@ module.exports = async t => {
   from = [a.mark(), b.mark()];
   const titles = [a.titles.length, b.titles.length];
   await flows.finish('Ba1');
-  check.ok(await flows.waitLobby('Ba1', 20000), 'the winner returns to the lobby');
-  check.ok(await flows.waitLobby('Ba2', 20000), 'the loser returns to the lobby');
+  check.ok(await flows.waitLobby('Ba1', 60000), 'the winner returns to the lobby');
+  check.ok(await flows.waitLobby('Ba2', 60000), 'the loser returns to the lobby');
   await t.sleep(1500);
   check.golden('text/battle-finish', { ...both(t, a, b, from), titles: [a.titles.slice(titles[0]).map(t.scrub), b.titles.slice(titles[1]).map(t.scrub)] });
   check.ok(!world.runWorld('overworld', world.offlineUuid('Ba2')), 'battle worlds are deleted');

@@ -50,7 +50,7 @@ module.exports = async t => {
   // A member leaving pauses the run
   await flows.start(lead, '/srp resume', 30000);
   await flows.finish('Of1');
-  await flows.waitLobby('Of1', 20000);
+  await flows.waitLobby('Of1', 60000);
   let practicing = await t.join('Pb1');
   check.match(await fortressPb(t, practicing), /^Fortress: \d:\d\d\.\d{3}\s+New PB!/, 'fortress drill records a PB');
   const pbsBefore = (await practicing.run('/srp practice pb')).map(t.scrub);

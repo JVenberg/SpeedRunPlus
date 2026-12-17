@@ -16,7 +16,8 @@
     "start.coop",
     "request.battle",
     "start.battle",
-    "practice"
+    "practice",
+    "piedar"
   ],
   "party": {
     "leader": "Co1",
@@ -109,6 +110,36 @@
       "used": 0,
       "max": 3
     }
+  },
+  "piedar": {
+    "inside": false,
+    "scenarios": [
+      {
+        "id": "treasure",
+        "name": "Buried chest",
+        "hint": "2 to 4 chunks"
+      },
+      {
+        "id": "far",
+        "name": "Far chest",
+        "hint": "5 to 8 chunks"
+      },
+      {
+        "id": "decoys",
+        "name": "Chest + decoys",
+        "hint": "only 9, 9 counts"
+      },
+      {
+        "id": "spawner",
+        "name": "Spawner",
+        "hint": "any mob, 3 to 6"
+      },
+      {
+        "id": "portal",
+        "name": "End portal",
+        "hint": "room, 3 to 6"
+      }
+    ]
   },
   "pbs": {
     "runs": [],

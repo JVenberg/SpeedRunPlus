@@ -154,6 +154,7 @@ async function piedarRange(t, lead) {
   check.ok(await flows.waitDimension('Pr1', /srp-piedar$/, 60000), 'piedar opens the range world');
   await t.sleep(2000);
   check.golden('text/piedar-enter', lead.since(from[0]).map(t.scrub));
+  check.golden('state/piedar-range', t.normalize(await lead.state(state => state.piedar && state.piedar.inside)));
   const sign = rcon(`execute in minecraft:${RANGE} run data get block -4 64 -2`);
   check.ok(/Buried chest/.test(sign), 'the board has a sign per scenario', sign.slice(0, 120));
   check.ok(world.items('Pr1').includes('diamond_shovel'), 'the range gives digging tools');

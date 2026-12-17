@@ -5,6 +5,8 @@ import com.fx.srp.core.Phase;
 import com.fx.srp.commands.Action;
 import com.fx.srp.core.Mode;
 import com.fx.srp.managers.practice.BastionType;
+import com.fx.srp.managers.practice.PiedarScenario;
+import com.fx.srp.managers.practice.PiedarWorld;
 import com.fx.srp.managers.practice.PracticeFeature;
 import com.fx.srp.managers.practice.PracticeGrounds;
 import com.fx.srp.managers.practice.PracticeKit;
@@ -104,10 +106,13 @@ public class MenuSnapshot {
         if (active.isPresent()) runActions(active.get(), actions);
         else if (practicing) practiceActions(player, stopped.isPresent(), actions, blocked);
         else stopped.ifPresentOrElse(run -> stoppedActions(run, actions), () -> lobbyActions(player, actions, blocked));
-        if (!practicing && active.isEmpty() && mayPractice(player) && inLobbyWorld(player)) {
+        boolean idle = !practicing && active.isEmpty() && mayPractice(player);
+        if (idle && inLobbyWorld(player)) {
             actions.add("practice");
             if (practice.getSets().forPlayer(player).isPresent()) rebuildActions(player, actions, blocked);
         }
+        boolean inRange = PiedarWorld.isRange(player.getWorld());
+        if (idle && (inRange || inLobbyWorld(player))) actions.add("piedar");
 
         JsonObject json = new JsonObject();
         json.addProperty("v", VERSION);
@@ -128,6 +133,7 @@ public class MenuSnapshot {
             json.add("seeds", seeds());
         }
         if (practicing || (active.isEmpty() && mayPractice(player))) json.add("practice", practice(player, practicing));
+        if (actions.contains("piedar")) json.add("piedar", piedar(inRange));
         if (player.hasPermission("srp.use")) {
             json.add("pbs", PbSnapshot.build(game, player, mayPractice(player)));
         }
@@ -297,6 +303,16 @@ public class MenuSnapshot {
         Arrays.stream(PracticeKit.values()).forEach(kit -> kits.add(option(kit.id(), capitalize(kit.id()),
                 capitalize(kit.getDescription()), null)));
         json.add("kits", kits);
+        return json;
+    }
+
+    private static JsonObject piedar(boolean inside) {
+        JsonObject json = new JsonObject();
+        json.addProperty("inside", inside);
+        JsonArray scenarios = new JsonArray();
+        Arrays.stream(PiedarScenario.values()).forEach(scenario -> scenarios.add(option(scenario.getId(),
+                scenario.getTitle(), scenario.getDetail(), null)));
+        json.add("scenarios", scenarios);
         return json;
     }
 

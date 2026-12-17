@@ -10,7 +10,7 @@ const PORT = Number(process.env.SRP_BOTS_PORT || 25596);
 const DIR = process.env.SRP_BOTS_DIR || path.join(os.tmpdir(), 'srp-bots');
 const JAR = process.env.SRP_JAR || path.join(REPO, 'target', 'srp-local.jar');
 const LIBS = process.env.SRP_LIBS || path.join(REPO, 'libs');
-const DATA = path.join(DIR, 'data');
+let DATA = path.join(DIR, 'data');
 const PAPER = 'paper-1.16.1-138.jar';
 const OP = 'Admin1';
 
@@ -39,13 +39,31 @@ function logs() {
 
 const doneCount = () => (logs().match(/Done \(/g) || []).length;
 
+// Paper 1.16.1 sometimes spins forever in its chunk priority code while loading worlds
+const STALL_MS = 120000;
+
+/** Waits for the next "Done"; reports 'up', 'stalled' (no progress) or 'exited'. */
 async function waitUp(previousDone) {
-  const end = Date.now() + 300000;
-  while (Date.now() < end) {
-    if (doneCount() > previousDone) return;
+  let seen = -1;
+  let changed = Date.now();
+  while (Date.now() - changed < STALL_MS) {
+    const text = logs();
+    if ((text.match(/Done \(/g) || []).length > previousDone) return 'up';
+    if (!running()) return 'exited';
+    // Paper's watchdog keeps printing ERROR thread dumps while the main thread is stuck
+    const progress = text.split('\n').filter(line => !line.includes('ERROR]')).length;
+    if (progress !== seen) {
+      seen = progress;
+      changed = Date.now();
+    }
     await sleep(1000);
   }
-  throw new Error(`server ${NAME} did not start`);
+  return 'stalled';
+}
+
+function failure(state) {
+  const tail = logs().trim().split('\n').slice(-3).join('\n');
+  return new Error(`server ${NAME} did not start (${state}):\n${tail}`);
 }
 
 function writeConfig(overrides) {
@@ -75,7 +93,12 @@ function peacefulPack() {
 function prepare() {
   const cached = path.join(DIR, PAPER);
   if (fs.existsSync(path.join(DATA, PAPER)) && !fs.existsSync(cached)) fs.copyFileSync(path.join(DATA, PAPER), cached);
-  fs.rmSync(DATA, { recursive: true, force: true });
+  fs.mkdirSync(DIR, { recursive: true });
+  for (const old of fs.readdirSync(DIR).filter(name => /^data(-\d+)?$/.test(name))) {
+    fs.rmSync(path.join(DIR, old), { recursive: true, force: true });
+  }
+  // OrbStack serves a stale copy of a bind-mount folder recreated at the same path
+  DATA = path.join(DIR, `data-${Date.now()}`);
   const plugins = path.join(DATA, 'plugins');
   fs.mkdirSync(plugins, { recursive: true });
   if (fs.existsSync(cached)) fs.copyFileSync(cached, path.join(DATA, PAPER));
@@ -91,8 +114,23 @@ function prepare() {
 }
 
 async function start() {
-  stop();
-  prepare();
+  for (let attempt = 1; ; attempt++) {
+    stop();
+    prepare();
+    launch();
+    const state = await waitUp(0);
+    if (state === 'up') break;
+    if (state === 'exited' || attempt === 3) throw failure(state);
+    console.log(`  server stalled while starting, retrying (${logs().trim().split('\n').pop()})`);
+  }
+  if (!(await waitForLog(/Lobby hub built/, 120000))) throw new Error('the lobby hub was not built');
+  // Flat worlds spawn slimes on the hub, which kill bots at random
+  rcon('gamerule doMobSpawning false');
+  rcon('kill @e[type=slime]');
+  await sleep(2000);
+}
+
+function launch() {
   docker('run', '-d', '--name', NAME, '-p', `${PORT}:25565`,
     '-e', 'EULA=TRUE', '-e', 'TYPE=PAPER', '-e', 'VERSION=1.16.1', '-e', 'PAPER_BUILD=138', '-e', 'MEMORY=2G',
     '-e', 'ONLINE_MODE=FALSE', '-e', 'LEVEL_TYPE=FLAT', '-e', 'SPAWN_PROTECTION=0',
@@ -103,12 +141,6 @@ async function start() {
     '-e', 'ENABLE_RCON=true', '-e', 'RCON_PASSWORD=bots', '-e', 'MAX_PLAYERS=20', '-e', 'VIEW_DISTANCE=6',
     '-v', `${DATA}:/data`,
     'itzg/minecraft-server:java11');
-  await waitUp(0);
-  if (!(await waitForLog(/Lobby hub built/, 120000))) throw new Error('the lobby hub was not built');
-  // Flat worlds spawn slimes on the hub, which kill bots at random
-  rcon('gamerule doMobSpawning false');
-  rcon('kill @e[type=slime]');
-  await sleep(2000);
 }
 
 /** Restarts the server, optionally with config overrides, and waits until it is back. */
@@ -121,7 +153,8 @@ async function restart(overrides) {
   } else {
     docker('restart', '-t', '90', NAME);
   }
-  await waitUp(before);
+  const state = await waitUp(before);
+  if (state !== 'up') throw failure(state);
   await sleep(5000);
 }
 
@@ -160,4 +193,4 @@ const running = () => {
   }
 };
 
-module.exports = { NAME, PORT, DATA, OP, rcon, logs, start, restart, stop, file, files, running, waitForLog, stripColor, sleep };
+module.exports = { NAME, PORT, DIR, OP, rcon, logs, start, restart, stop, file, files, running, waitForLog, stripColor, sleep };

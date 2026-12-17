@@ -78,6 +78,6 @@ async function runSuite(name, options) {
   const failures = results.flatMap(result => result.failures);
   console.log(`\n${passed} passed, ${failures.length} failed`);
   failures.forEach(failure => console.log(`  FAIL ${failure}`));
-  fs.writeFileSync(path.join(server.DATA, '..', 'last-run.txt'), `${passed} passed, ${failures.length} failed\n${failures.join('\n')}\n`);
+  fs.writeFileSync(path.join(server.DIR, 'last-run.txt'), `${passed} passed, ${failures.length} failed\n${failures.join('\n')}\n`);
   process.exit(failures.length ? 1 : 0);
 })();
